@@ -1,7 +1,9 @@
 import { Box3, Vector3 } from 'three';
 import { isAuraKind, type AccessoryDesign } from '../core/schema';
 import { ATTACHMENTS, HEAD_BOX } from './attachments';
+import { layoutAtlas, islandKind } from './atlas';
 import { coverShare } from './coverage';
+import { EMISSIVE_STRENGTH_RANGE, HANDLE } from './exportGlb';
 import { measureParts, type PartMeasure } from './parts';
 
 /**
@@ -26,7 +28,7 @@ const NEAR = 0.9;
 export type CheckStatus = 'pass' | 'warn' | 'fail';
 
 export interface CheckResult {
-  id: 'parts' | 'triangles' | 'size' | 'head' | 'coverage' | 'single-mesh' | 'texture' | 'emissive';
+  id: 'parts' | 'triangles' | 'size' | 'head' | 'coverage' | 'single-mesh' | 'closed' | 'texture' | 'emissive';
   status: CheckStatus;
   title: string;
   detail: string;
@@ -128,15 +130,29 @@ export function runChecks(design: AccessoryDesign, measures: PartMeasure[] = mea
   results.push({
     id: 'single-mesh',
     status: 'pass',
-    title: measures.length === 1 ? 'One mesh' : `${measures.length} parts joined into one mesh`,
-    detail: 'Roblox needs a rigid accessory to be a single mesh. The export joins all visible parts into one. Each part is a closed shape.',
+    title: measures.length === 1 ? `One mesh named “${HANDLE}”` : `${measures.length} parts joined into one mesh named “${HANDLE}”`,
+    detail: 'Roblox needs a rigid accessory to be a single mesh. The export joins all visible parts into one mesh (triangles only, no faces with 5+ sides).',
   });
 
+  const open = measures.reduce((n, m) => n + m.openEdges, 0);
+  const touching = measures.reduce((n, m) => n + m.nonManifoldEdges, 0);
+  results.push({
+    id: 'closed',
+    status: open > 0 ? 'fail' : 'pass',
+    title: open > 0 ? `Closed mesh: ${open.toLocaleString('en')} open edges` : 'Closed mesh',
+    detail:
+      (open > 0
+        ? 'The mesh has holes (edges with only one face). Roblox wants rigid accessories watertight, with no exposed holes or backfaces. Change or remove the part with the hole.'
+        : 'Watertight: every piece is a closed shell (vertices merged within 0.001 studs, 0 open edges), with no single-sided faces.') +
+      (touching > 0 ? ` ${touching.toLocaleString('en')} edges are shared by touching pieces; that’s allowed.` : ''),
+  });
+
+  const layout = layoutAtlas(design.parts.filter((p) => p.visible).map(islandKind));
   results.push({
     id: 'texture',
-    status: 'pass',
-    title: 'Texture: none used',
-    detail: `No image texture, so the ${MAX_TEXTURE_SIDE}×${MAX_TEXTURE_SIDE} Marketplace limit can’t be exceeded. Colours are saved as vertex colours; Roblox’s docs don’t say Studio keeps them, so plan to add a texture there or in Blender.`,
+    status: layout.size > MAX_TEXTURE_SIDE ? 'fail' : 'pass',
+    title: `Texture: ${layout.size}×${layout.size}`,
+    detail: `Colours are baked into one texture (each part has its own area; hair and auras get their gradients and highlights), within Roblox’s ${MAX_TEXTURE_SIDE}×${MAX_TEXTURE_SIDE} Marketplace limit. Mesh vertex colours are left out: Roblox uses the texture with the MeshPart’s VertexColor at 1, 1, 1.`,
   });
 
   const emissive = design.parts.some((p) => p.visible && p.material === 'emissive');
@@ -145,7 +161,7 @@ export function runChecks(design: AccessoryDesign, measures: PartMeasure[] = mea
       id: 'emissive',
       status: 'warn',
       title: 'Glowing material',
-      detail: 'The glow is a preview only and isn’t saved in the file. A glowing item needs an emissive mask set up in Studio, and Roblox charges 500 Robux to upload items with one (80 otherwise).',
+      detail: `The file includes a greyscale emissive mask (white = glows). In Studio, set it as the EmissiveMaskContent with an EmissiveTint; Marketplace items must keep EmissiveStrength between ${EMISSIVE_STRENGTH_RANGE[0]} and ${EMISSIVE_STRENGTH_RANGE[1]}. Roblox charges 500 Robux to upload items with an emissive mask (80 otherwise).`,
     });
   }
   return results;

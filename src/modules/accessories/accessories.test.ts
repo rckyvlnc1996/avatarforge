@@ -2,10 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { Box3, Vector3 } from 'three';
 import { ACCESSORY_PART_KINDS, emptyAccessory, isAuraKind, isHairKind, minPartCount, type AccessoryDesign, type AccessoryPart } from '../core/schema';
 import { ATTACHMENT_LIST } from './attachments';
-import { buildAccessoryGeometry, exportAccessoryGlb, glbFileName, readGlbHeader } from './exportGlb';
+import { ATLAS_PADDING, islandsOverlap, layoutAtlas } from './atlas';
+import { bakeAccessory, buildAccessoryGeometry, exportAccessoryGlb, exportAccessoryGltf, glbFileName, gltfFileName, readGlbHeader } from './exportGlb';
+import { readGlbJson } from './gltf';
+import { edgeReport } from './mesh';
+import { pngSize } from './png';
 import { MAX_TRIANGLES, overallStatus, runChecks } from './limits';
 import { buildPartGeometry, createPart, measureParts, PART_KINDS, triangleCount } from './parts';
 import { UndoStack } from './history';
+
+interface Gltf {
+  meshes: { name: string; primitives: { attributes: Record<string, number>; indices: number }[] }[];
+  nodes: { name: string; mesh: number }[];
+  accessors: { count: number }[];
+  materials: { pbrMetallicRoughness: { baseColorTexture?: { index: number } }; emissiveTexture?: { index: number } }[];
+  images: { bufferView?: number; uri?: string }[];
+  bufferViews: { byteOffset: number; byteLength: number }[];
+}
 
 function design(parts: AccessoryPart[], attachment: AccessoryDesign['attachment'] = 'HatAttachment'): AccessoryDesign {
   return { ...emptyAccessory(attachment), parts };
@@ -22,6 +35,7 @@ describe('part generators', () => {
     const pos = geo.getAttribute('position');
     for (let i = 0; i < pos.count; i++) expect(Number.isFinite(pos.getX(i) + pos.getY(i) + pos.getZ(i))).toBe(true);
     expect(Object.keys(geo.attributes).sort()).toEqual(['normal', 'position']);
+    expect(geo.index).not.toBeNull();
     geo.computeBoundingBox();
     const size = geo.boundingBox!.getSize(new Vector3());
     expect(Math.max(size.x, size.y, size.z)).toBeLessThan(4);
@@ -92,7 +106,7 @@ describe('limit checks', () => {
     const n = Math.ceil((MAX_TRIANGLES + 1) / tris);
     const parts = Array.from({ length: n }, () => ({ ...heavy, position: [0, 0, 0] as [number, number, number] }));
     expect(byId(design(parts, 'BodyBackAttachment')).triangles?.status).toBe('fail');
-    const exact = { id: 'a', triangles: 3700, bounds: new Box3(new Vector3(-0.1, -0.1, -0.1), new Vector3(0.1, 0.1, 0.1)) };
+    const exact = { id: 'a', triangles: 3700, openEdges: 0, nonManifoldEdges: 0, bounds: new Box3(new Vector3(-0.1, -0.1, -0.1), new Vector3(0.1, 0.1, 0.1)) };
     expect(runChecks(design([heavy], 'BodyBackAttachment'), [exact]).find((r) => r.id === 'triangles')?.status).toBe('warn');
   });
 
@@ -115,37 +129,90 @@ describe('limit checks', () => {
 });
 
 describe('GLB export', () => {
-  it('joins visible parts into one geometry with vertex colours', () => {
+  it('joins visible parts into one geometry with UVs and no vertex colours', () => {
     const d = design([createPart('cap'), createPart('crown'), { ...createPart('halo'), visible: false }]);
     const geo = buildAccessoryGeometry(d)!;
     const expected = measureParts(d.parts).reduce((n, m) => n + m.triangles, 0);
     expect(triangleCount(geo)).toBe(expected);
-    expect(geo.getAttribute('color').count).toBe(geo.getAttribute('position').count);
+    expect(Object.keys(geo.attributes).sort()).toEqual(['normal', 'position', 'uv']);
+    expect(edgeReport(geo).openEdges).toBe(0);
     expect(buildAccessoryGeometry(design([]))).toBeNull();
   });
 
-  it('produces a valid binary glTF header', async () => {
-    const blob = await exportAccessoryGlb(design([createPart('cap'), createPart('cat-ears')]), 'My Cap');
+  it('writes one mesh named Handle with a base-colour texture, matching the checks', async () => {
+    const d = design([createPart('cap'), { ...createPart('halo'), material: 'emissive' }]);
+    const blob = await exportAccessoryGlb(d);
     expect(blob.type).toBe('model/gltf-binary');
     const buf = await blob.arrayBuffer();
-    const header = readGlbHeader(buf);
-    expect(header).toEqual({ magic: 'glTF', version: 2, length: buf.byteLength });
-    // First chunk is JSON and names the single mesh.
+    expect(readGlbHeader(buf)).toEqual({ magic: 'glTF', version: 2, length: buf.byteLength });
     const view = new DataView(buf);
-    const jsonLen = view.getUint32(12, true);
     expect(view.getUint32(16, true)).toBe(0x4e4f534a);
-    const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jsonLen))) as { meshes: unknown[]; nodes: { name: string }[] };
+    const json = readGlbJson(buf) as unknown as Gltf;
     expect(json.meshes).toHaveLength(1);
-    expect(json.nodes[0]!.name).toBe('My Cap');
+    expect(json.meshes[0]!.name).toBe('Handle');
+    expect(json.nodes).toEqual([{ name: 'Handle', mesh: 0 }]);
+    const prim = json.meshes[0]!.primitives[0]!;
+    expect(Object.keys(prim.attributes).sort()).toEqual(['NORMAL', 'POSITION', 'TEXCOORD_0']);
+    expect(json.accessors[prim.indices]!.count / 3).toBe(measureParts(d.parts).reduce((n, m) => n + m.triangles, 0));
+    const mat = json.materials[0]!;
+    expect(mat.pbrMetallicRoughness.baseColorTexture).toEqual({ index: 0 });
+    expect(mat.emissiveTexture).toEqual({ index: 1 });
+    expect(json.images).toHaveLength(2);
+    // The base colour is a PNG of at most 1024 × 1024.
+    const bv = json.bufferViews[json.images[0]!.bufferView!]!;
+    const binStart = 20 + view.getUint32(12, true) + 8;
+    const png = new Uint8Array(buf, binStart + bv.byteOffset, bv.byteLength);
+    expect([...png.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+    expect(pngSize(png).width).toBeLessThanOrEqual(1024);
+  });
+
+  it('also writes a self-contained .gltf', async () => {
+    const text = await (await exportAccessoryGltf(design([createPart('cap')]))).text();
+    const json = JSON.parse(text) as Gltf;
+    expect(json.meshes[0]!.name).toBe('Handle');
+    expect(json.images[0]!.uri).toMatch(/^data:image\/png;base64,/);
+    expect(json.materials[0]!.emissiveTexture).toBeUndefined();
   });
 
   it('refuses to export nothing', async () => {
-    await expect(exportAccessoryGlb(design([]), 'x')).rejects.toThrow(/Nothing to export/);
+    await expect(exportAccessoryGlb(design([]))).rejects.toThrow(/Nothing to export/);
   });
 
   it('makes safe file names', () => {
     expect(glbFileName('  Cool hat!! v2 ')).toBe('Cool-hat-v2.glb');
     expect(glbFileName('***')).toBe('accessory.glb');
+    expect(gltfFileName('Hat')).toBe('Hat.gltf');
+  });
+});
+
+describe('texture atlas', () => {
+  it('gives every part its own island, 4 px apart, inside the smallest fitting square', () => {
+    const kinds = ['solid', 'hair', 'aura', 'solid', 'hair', 'hair', 'aura', 'solid', 'hair', 'hair', 'aura', 'solid'] as const;
+    const { size, islands } = layoutAtlas([...kinds]);
+    expect(size).toBeLessThanOrEqual(1024);
+    expect(islands).toHaveLength(kinds.length);
+    for (const [i, a] of islands.entries()) {
+      expect(a.x).toBeGreaterThanOrEqual(ATLAS_PADDING);
+      expect(a.y).toBeGreaterThanOrEqual(ATLAS_PADDING);
+      expect(a.x + a.w).toBeLessThanOrEqual(size - ATLAS_PADDING);
+      expect(a.y + a.h).toBeLessThanOrEqual(size - ATLAS_PADDING);
+      for (const b of islands.slice(i + 1)) expect(islandsOverlap(a, b)).toBe(false);
+    }
+    expect(layoutAtlas(['solid']).size).toBe(256);
+  });
+
+  it('puts every UV of a part inside its own island', () => {
+    const d = design([createPart('cap'), createPart('crown')]);
+    const baked = bakeAccessory(d)!;
+    const uv = baked.geometry.getAttribute('uv');
+    const capVerts = buildPartGeometry(d.parts[0]!).getAttribute('position').count;
+    const inside = (i: number, k: number) => {
+      const is = baked.layout.islands[k]!;
+      const x = uv.getX(i) * baked.layout.size;
+      const y = uv.getY(i) * baked.layout.size;
+      return x >= is.x && x <= is.x + is.w && y >= is.y && y <= is.y + is.h;
+    };
+    for (let i = 0; i < uv.count; i++) expect(inside(i, i < capVerts ? 0 : 1)).toBe(true);
   });
 });
 

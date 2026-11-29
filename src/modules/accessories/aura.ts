@@ -576,17 +576,26 @@ export function buildAuraGeometry(kind: AuraPartKind, part: AccessoryPart, count
 
 // ---------- colours ----------
 
+/** Aura colour (linear) from core (0) to edge (1). Used for the preview and painted into the export's texture. */
+export function auraPalette(color: GlowColor): (t: number, out: Color) => Color {
+  const core = new Color(color.core).convertSRGBToLinear();
+  const edge = color.edge ? new Color(color.edge).convertSRGBToLinear() : null;
+  return (t, out) => {
+    out.copy(core);
+    if (edge) out.lerp(edge, smooth(0.1, 0.95, t));
+    return out;
+  };
+}
+
 /** Linear-space vertex colours for aura geometry: core → edge (two-tone glow). */
 export function auraVertexColors(geo: BufferGeometry, color: GlowColor): Float32Array {
   const tone = geo.getAttribute(AURA_TONE);
   const n = geo.getAttribute('position').count;
   const out = new Float32Array(n * 3);
-  const core = new Color(color.core).convertSRGBToLinear();
-  const edge = color.edge ? new Color(color.edge).convertSRGBToLinear() : null;
+  const paint = auraPalette(color);
   const c = new Color();
   for (let i = 0; i < n; i++) {
-    c.copy(core);
-    if (edge) c.lerp(edge, smooth(0.1, 0.95, tone ? tone.getX(i) : 0));
+    paint(tone ? tone.getX(i) : 0, c);
     out[i * 3] = c.r;
     out[i * 3 + 1] = c.g;
     out[i * 3 + 2] = c.b;

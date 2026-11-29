@@ -29,7 +29,7 @@ import { href, navigate, useRoute } from '../shared/router';
 import { Button, Card, ConfirmDialog, Dialog, EmptyState, Spinner, useToast } from '../shared/ui';
 import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
 import { ATTACHMENT_LIST, ATTACHMENTS } from './attachments';
-import { EXPORT_NOTE, exportAccessoryGlb, glbFileName } from './exportGlb';
+import { EMISSIVE_STRENGTH_RANGE, EXPORT_NOTE, HANDLE, exportAccessoryGlb, exportAccessoryGltf, glbFileName, gltfFileName } from './exportGlb';
 import { UndoStack } from './history';
 import { overallStatus, runChecks, type CheckResult, type CheckStatus } from './limits';
 import { auraDefaultsFor, AURA_KIND_LIST, clampCount, createPart, HAIR_KIND_LIST, hairDefaultsFor, PART_KIND_LIST, PART_KINDS, SUGGESTED_ATTACHMENT } from './parts';
@@ -308,9 +308,15 @@ function Studio({ session }: { session: ProjectSessionApi }) {
             </button>
           ))}
         </div>
-        <button type="button" className={`acc-overall acc-status--${overall}`} onClick={() => setTab('checks')}>
-          {overall === 'pass' ? 'Checks pass' : overall === 'warn' ? 'Check warnings' : 'Checks fail'}
-        </button>
+        {design.parts.length === 0 ? (
+          <button type="button" className="acc-overall acc-status--none" onClick={() => setTab('parts')}>
+            Add a part to start
+          </button>
+        ) : (
+          <button type="button" className={`acc-overall acc-status--${overall}`} onClick={() => setTab('checks')}>
+            {overall === 'pass' ? 'Checks pass' : overall === 'warn' ? 'Check warnings' : 'Checks fail'}
+          </button>
+        )}
       </div>
       {mode !== 'view' && selected && <p className="acc-hint small">Drag on the 3D view to {mode === 'move' ? 'move' : mode === 'turn' ? 'rotate' : 'resize'} “{selected.name}”.</p>}
       {hasHair && <HairColorRow color={design.hairColor} onChange={(c, key) => change((d) => ({ ...d, hairColor: c }), key)} />}
@@ -708,7 +714,7 @@ function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: Ac
             </button>
           ))}
         </div>
-        <span className="muted small">Materials are a preview look. The exported file keeps the colours only.</span>
+        <span className="muted small">Materials are a preview look. The exported file keeps the colours (as a texture) and, for Glow, an emissive mask.</span>
       </Group>
     </div>
   );
@@ -910,14 +916,21 @@ function ChecksPanel({ checks }: { checks: CheckResult[] }) {
 
 function ExportPanel({ design, name, overall, onChecks }: { design: AccessoryDesign; name: string; overall: CheckStatus; onChecks: () => void }) {
   const toast = useToast();
-  const [busy, setBusy] = useState<'download' | 'share' | null>(null);
+  const [busy, setBusy] = useState<'download' | 'share' | 'gltf' | null>(null);
   const fileName = glbFileName(name);
   const empty = !design.parts.some((p) => p.visible);
+  const glows = design.parts.some((p) => p.visible && p.material === 'emissive');
 
-  const run = async (how: 'download' | 'share') => {
+  const run = async (how: 'download' | 'share' | 'gltf') => {
     setBusy(how);
     try {
-      const blob = await exportAccessoryGlb(design, name);
+      if (how === 'gltf') {
+        const file = gltfFileName(name);
+        downloadFile(await exportAccessoryGltf(design), file);
+        toast.show(`${file} downloaded`);
+        return;
+      }
+      const blob = await exportAccessoryGlb(design);
       if (how === 'download') {
         downloadFile(blob, fileName);
         toast.show(`${fileName} downloaded`);
@@ -949,17 +962,20 @@ function ExportPanel({ design, name, overall, onChecks }: { design: AccessoryDes
       )}
       <ul className="acc-facts small">
         <li>
-          File: <strong>{fileName}</strong> (GLB, one mesh, colours as vertex colours)
+          File: <strong>{fileName}</strong> (GLB): one closed mesh named “{HANDLE}” with its colours baked into a texture{glows ? ' and a greyscale emissive mask' : ''}; no vertex colours.
         </li>
-        <li>Origin = the {ATTACHMENTS[design.attachment].label} attachment point ({design.attachment}); 1 unit = 1 stud. Check the scale when importing.</li>
-        <li>Roblox’s 3D Importer lists .fbx, .obj and .gltf; the docs mention .glb files but don’t list them as supported. If Studio won’t open it, convert it in Blender.</li>
-        <li>In Studio you still set up the Accessory, its attachment and its texture, then upload it for moderation (upload fee from 80 Robux, ID verification required).</li>
+        <li>Origin = the {ATTACHMENTS[design.attachment].label} attachment point ({design.attachment}); 1 unit = 1 stud; Y is up and +Z is the avatar’s front. If it faces backwards in Studio, turn it 180° in the importer.</li>
+        <li>Roblox’s 3D Importer lists .fbx, .obj and .gltf; the docs mention .glb files but don’t list them. If Studio won’t open the GLB, use the .gltf below (same mesh and textures in one file).</li>
+        <li>In Studio, keep the MeshPart’s VertexColor at 1, 1, 1 and Material Plastic.{glows ? ` For the glow, use the mask as EmissiveMaskContent and keep EmissiveStrength between ${EMISSIVE_STRENGTH_RANGE[0]} and ${EMISSIVE_STRENGTH_RANGE[1]}.` : ''}</li>
       </ul>
       <Button size="lg" block disabled={empty || busy !== null} onClick={() => void run('download')}>
         {busy === 'download' ? 'Making file…' : 'Download GLB'}
       </Button>
       <Button variant="secondary" block disabled={empty || busy !== null} onClick={() => void run('share')}>
         {busy === 'share' ? 'Making file…' : 'Share GLB'}
+      </Button>
+      <Button variant="secondary" block disabled={empty || busy !== null} onClick={() => void run('gltf')}>
+        {busy === 'gltf' ? 'Making file…' : 'Download .gltf'}
       </Button>
       {empty && <p className="muted small">Add a visible part first.</p>}
     </div>

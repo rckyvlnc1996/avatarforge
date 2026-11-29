@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3, type BufferGeometry } from 'three';
 import { AURA_PART_KINDS, AURA_RANGES, emptyAccessory, type AccessoryPart, type AuraPartKind, type AuraShape } from '../core/schema';
 import { ATTACHMENTS } from './attachments';
+import { edgeReport, signedVolume } from './mesh';
 import { AURA_ATTACHMENT, AURA_BUDGET, AURA_TONE, auraVertexColors } from './aura';
-import { buildAccessoryGeometry } from './exportGlb';
+import { bakeAccessory } from './exportGlb';
 import { MAX_TRIANGLES, runChecks } from './limits';
 import { buildPartGeometry, createPart, PART_KINDS, SUGGESTED_ATTACHMENT, triangleCount } from './parts';
 
@@ -28,20 +28,6 @@ function extremes(kind: AuraPartKind): AccessoryPart[] {
   return out;
 }
 
-function signedVolume(geo: BufferGeometry): number {
-  const p = geo.getAttribute('position');
-  let v = 0;
-  const a = new Vector3();
-  const b = new Vector3();
-  const c = new Vector3();
-  for (let i = 0; i < p.count; i += 3) {
-    a.fromBufferAttribute(p, i);
-    b.fromBufferAttribute(p, i + 1);
-    c.fromBufferAttribute(p, i + 2);
-    v += a.dot(b.clone().cross(c)) / 6;
-  }
-  return v;
-}
 
 describe('aura kinds', () => {
   it('has ten glowing kinds on verified body attachments', () => {
@@ -71,6 +57,7 @@ describe('aura kinds', () => {
       expect(bb.min.z).toBeGreaterThanOrEqual(box.z[0]);
       expect(bb.max.z).toBeLessThanOrEqual(box.z[1]);
       expect(signedVolume(geo)).toBeGreaterThan(0);
+      expect(edgeReport(geo).openEdges).toBe(0);
       expect(geo.getAttribute(AURA_TONE).itemSize).toBe(1);
       const pos = geo.getAttribute('position');
       let finite = true;
@@ -91,20 +78,20 @@ describe('aura kinds', () => {
 });
 
 describe('aura glow colours', () => {
-  it('writes core → edge vertex colours into the export', () => {
+  it('paints core → edge into the export texture (no vertex colours)', () => {
     const d = { ...emptyAccessory('WaistBackAttachment'), parts: [createPart('aura-flame-ring')], glowColor: { core: '#000000', edge: '#ff0000' } };
-    const geo = buildAccessoryGeometry(d)!;
-    expect(geo.getAttribute(AURA_TONE)).toBeUndefined();
-    const col = geo.getAttribute('color');
-    let darkest = 3;
-    let reddest = 0;
-    for (let i = 0; i < col.count; i++) {
-      darkest = Math.min(darkest, col.getX(i) + col.getY(i) + col.getZ(i));
-      reddest = Math.max(reddest, col.getX(i) - col.getY(i));
-    }
-    expect(darkest).toBeLessThan(0.01);
-    expect(reddest).toBeGreaterThan(0.9);
-    geo.dispose();
+    const baked = bakeAccessory(d)!;
+    expect(baked.geometry.getAttribute(AURA_TONE)).toBeUndefined();
+    expect(baked.geometry.getAttribute('color')).toBeUndefined();
+    const is = baked.layout.islands[0]!;
+    const px = (x: number) => {
+      const o = ((is.y + (is.h >> 1)) * baked.layout.size + x) * 4;
+      return [...baked.image.pixels.slice(o, o + 3)];
+    };
+    expect(px(is.x)).toEqual([0, 0, 0]); // core
+    expect(px(is.x + is.w - 1)).toEqual([255, 0, 0]); // edge
+    expect(baked.image.mask).not.toBeNull(); // auras glow: the emissive mask is included
+    baked.geometry.dispose();
   });
 
   it('one colour when there is no edge colour', () => {

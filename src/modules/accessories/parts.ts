@@ -34,11 +34,13 @@ import {
 import { ATTACHMENTS } from './attachments';
 import { AURA_ATTACHMENT, AURA_TONE, buildAuraGeometry } from './aura';
 import { rasterizeCover, type CoverMask } from './coverage';
+import { edgeReport, weld } from './mesh';
 import { HAIR_GENERATORS, HAIR_TONE, hairShapeOf } from './hair';
 
 /**
  * Parametric accessory parts. Every shape is our own original geometry built from closed solids (lathes with both
- * profile ends on the axis, closed rings, cones, tori, boxes, extrusions), so each part is watertight as Roblox asks.
+ * profile ends on the axis, closed rings, cones, tori, boxes, extrusions); after welding each piece is watertight as
+ * Roblox asks (no open edges, tested for every preset).
  * Units are studs. Pure math: no WebGL needed, so it runs in tests and for the export.
  */
 
@@ -292,12 +294,15 @@ export function createPart(kind: AccessoryPartKind, existing: AccessoryPart[] = 
 
 const SEG = 20;
 
-/** Only position + normal (+ the hair tone), non-indexed, so every piece can be merged into one mesh. */
+/**
+ * Each piece is welded on its own ("merge by distance", mesh.ts): seams and poles of lathes, cones, boxes and tubes
+ * join up, so every piece is a closed, indexed shell with smooth normals. Only position, normal and the hair/aura
+ * tone are kept, so all pieces can be merged into one mesh.
+ */
 function clean(geo: BufferGeometry): BufferGeometry {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== HAIR_TONE && name !== AURA_TONE) g.deleteAttribute(name);
-  g.clearGroups();
-  if (g !== geo) geo.dispose();
+  for (const name of Object.keys(geo.attributes)) if (name !== 'position' && name !== HAIR_TONE && name !== AURA_TONE) geo.deleteAttribute(name);
+  const g = weld(geo);
+  geo.dispose();
   return g;
 }
 
@@ -548,6 +553,9 @@ export interface PartMeasure {
   triangles: number;
   /** Bounds relative to the attachment point (studs). */
   bounds: Box3;
+  /** Holes (edges with one triangle) and edges shared by 3+ triangles, after welding. */
+  openEdges: number;
+  nonManifoldEdges: number;
   /** Avatar silhouette cells this part hides (only when measured for an attachment). */
   cover?: CoverMask;
 }
@@ -559,11 +567,13 @@ export function measureParts(parts: AccessoryPart[], attachment?: AccessoryAttac
     .map((p) => {
       const geo = buildPartGeometry(p);
       const triangles = triangleCount(geo);
+      const edges = edgeReport(geo);
       geo.applyMatrix4(partMatrix(p));
       geo.computeBoundingBox();
       const bounds = geo.boundingBox?.clone() ?? new Box3();
       const cover = attachment ? rasterizeCover(geo, ATTACHMENTS[attachment].position) : undefined;
       geo.dispose();
-      return cover ? { id: p.id, triangles, bounds, cover } : { id: p.id, triangles, bounds };
+      const m = { id: p.id, triangles, bounds, ...edges };
+      return cover ? { ...m, cover } : m;
     });
 }

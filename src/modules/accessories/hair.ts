@@ -80,7 +80,7 @@ class Solid {
 
   v(p: Vector3, t: number, h: number): number {
     this.pos.push(p.x, p.y, p.z);
-    this.tone.push(clamp(t, 0, 1), h);
+    this.tone.push(clamp(t, 0, 1), 0.6, h);
     return this.n++;
   }
 
@@ -131,7 +131,7 @@ class Solid {
     }
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(P, 3));
-    g.setAttribute(HAIR_TONE, new Float32BufferAttribute(this.tone, 2));
+    g.setAttribute(HAIR_TONE, new Float32BufferAttribute(this.tone, 3));
     g.setIndex(I);
     g.computeVertexNormals();
     return g;
@@ -741,9 +741,11 @@ export const HAIR_GENERATORS: Record<HairPartKind, HairGen> = {
     const at = (i: number, j: number, r: number) => {
       const v = j / nv;
       const th = 1.0 + (i / nu) * (Math.PI * 2 - 2.0);
-      const p = fall(th, v * (HALF + drop), r, 0.04 * h.volume);
-      drape(p, false);
-      return p;
+      // Drape the outer surface and move the inner one with it, so the slab keeps its thickness.
+      const o = fall(th, v * (HALF + drop), rOut, 0.04 * h.volume);
+      const d = o.clone();
+      drape(d, false);
+      return fall(th, v * (HALF + drop), r, 0.04 * h.volume).add(d.sub(o));
     };
     pieces.push(
       slab(
@@ -910,21 +912,35 @@ export function hairShapeOf(part: Pick<AccessoryPart, 'hair'>): HairShape {
 
 // ---------- colours ----------
 
-/** Linear-space vertex colours for hair geometry: root→tip gradient (two-tone) and highlight streaks. */
+/**
+ * Hair colour (linear) at roots → tips `t`, across-the-clump `shade` (0 underneath … 1 on the top ridge) and whether
+ * the clump is a highlight streak. Used for the preview's vertex colours and painted into the export's texture.
+ */
+export function hairPalette(color: HairColor): (t: number, shade: number, streak: boolean, out: Color) => Color {
+  const root = new Color(color.root).convertSRGBToLinear();
+  const tip = color.tip ? new Color(color.tip).convertSRGBToLinear() : null;
+  const hi = color.highlight ? new Color(color.highlight).convertSRGBToLinear() : null;
+  const sheen = new Color(1, 1, 1);
+  return (t, shade, streak, out) => {
+    out.copy(root);
+    if (tip) out.lerp(tip, smooth(0.3, 0.95, t));
+    if (hi && streak) out.lerp(hi, 0.7);
+    // Soft shading across the clump, then a lighter band near its top ridge (a bevel highlight painted, not modelled).
+    out.multiplyScalar(0.7 + 0.3 * shade);
+    out.lerp(hi && streak ? hi : sheen, 0.14 * smooth(0.6, 0.85, shade) * (1 - smooth(0.85, 1, t)));
+    return out;
+  };
+}
+
+/** Linear-space vertex colours for hair geometry (the preview): see hairPalette. */
 export function hairVertexColors(geo: BufferGeometry, color: HairColor): Float32Array {
   const tone = geo.getAttribute(HAIR_TONE);
   const n = geo.getAttribute('position').count;
   const out = new Float32Array(n * 3);
-  const root = new Color(color.root).convertSRGBToLinear();
-  const tip = color.tip ? new Color(color.tip).convertSRGBToLinear() : null;
-  const hi = color.highlight ? new Color(color.highlight).convertSRGBToLinear() : null;
+  const paint = hairPalette(color);
   const c = new Color();
   for (let i = 0; i < n; i++) {
-    const t = tone ? tone.getX(i) : 0;
-    const h = tone ? tone.getY(i) : 0;
-    c.copy(root);
-    if (tip) c.lerp(tip, smooth(0.3, 0.95, t));
-    if (hi && h > 0) c.lerp(hi, 0.7 * h);
+    paint(tone ? tone.getX(i) : 0, tone ? tone.getY(i) : 0.6, tone ? tone.getZ(i) > 0.5 : false, c);
     out[i * 3] = c.r;
     out[i * 3 + 1] = c.g;
     out[i * 3 + 2] = c.b;

@@ -27,6 +27,9 @@ describe('3D Accessory Studio', () => {
     // A new accessory offers the presets first; start empty instead.
     const start = await screen.findByRole('dialog', { name: 'Start from a preset' });
     fireEvent.click(within(start).getByRole('button', { name: 'Start empty' }));
+    // An empty accessory isn't "failing" yet: a neutral prompt instead of the red badge.
+    expect(screen.getByRole('button', { name: 'Add a part to start' })).toBeTruthy();
+    expect(screen.queryByText('Checks fail')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Halo/ }));
     fireEvent.click(screen.getByRole('tab', { name: 'Parts' }));
@@ -47,10 +50,13 @@ describe('3D Accessory Studio', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
     expect(screen.getByText(/Triangles: .* of 4,000/)).toBeTruthy();
     expect(screen.getByText(/^Size:/)).toBeTruthy();
+    expect(screen.getByText('Closed mesh')).toBeTruthy();
+    expect(screen.getByText(/^Texture: 256×256/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Export' }));
-    expect(screen.getByText(/not automatically Marketplace-ready/)).toBeTruthy();
+    expect(screen.getByText(/starting point, not a finished upload.*Accessory Fitting Tool → Generate MeshPart Accessory.*ID verification.*80 Robux, or 500 Robux/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Download GLB' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download .gltf' })).toBeTruthy();
   }, 30_000);
 
   it('starts from a preset, then adds or replaces with another one', async () => {

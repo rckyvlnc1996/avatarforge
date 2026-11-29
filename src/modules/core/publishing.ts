@@ -71,13 +71,16 @@ export function stableStringify(value: unknown): string {
  * defaults as loading from storage) and keys are sorted, so saving and reopening never looks like a change.
  */
 export function designHash(doc: ProjectDocument): string {
-  let design: Pick<ProjectDocument, 'clothingType' | 'canvas' | 'layers'> = doc;
+  let design: Pick<ProjectDocument, 'clothingType' | 'canvas' | 'layers'> & { accessory?: ProjectDocument['accessory'] } = doc;
   try {
     design = migrateProject(doc);
   } catch {
     // Unloadable document: fall back to hashing it as it is.
   }
-  return fnv1a(stableStringify([design.clothingType, design.canvas, design.layers]));
+  // Accessories add their 3D design; clothing hashes stay exactly as before (no accessory entry).
+  const parts: unknown[] = [design.clothingType, design.canvas, design.layers];
+  if (design.accessory) parts.push(design.accessory);
+  return fnv1a(stableStringify(parts));
 }
 
 export function changedSinceExport(doc: ProjectDocument): boolean {

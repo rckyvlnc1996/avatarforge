@@ -1,6 +1,6 @@
 import { designHash } from '../core/publishing';
 import type { ProjectDocument } from '../core/schema';
-import { getAvatarThumb, putAvatarThumb } from '../core/storage';
+import { getAsset, getAvatarThumb, putAvatarThumb } from '../core/storage';
 
 /**
  * Avatar pictures for cards: each design rendered on the 3D avatar, cached in IndexedDB (store `avatarThumbs`) and
@@ -46,6 +46,8 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
  * Resolves to null when this browser can't render it (no WebGL) or rendering failed.
  */
 export async function getAvatarThumbBlob(doc: ProjectDocument, render: AvatarRenderer = renderDesignOnAvatar): Promise<Blob | null> {
+  // 3D accessories: the Accessory Studio saves its own picture (avatar wearing the accessory) as the thumbnail.
+  if (doc.projectType === 'accessory') return doc.thumbnailAssetId ? ((await getAsset(doc.thumbnailAssetId).catch(() => null))?.blob ?? null) : null;
   const key = avatarThumbKey(doc);
   const cached = await getAvatarThumb(doc.id).catch(() => null);
   if (cached && cached.sourceKey === key) return cached.blob;

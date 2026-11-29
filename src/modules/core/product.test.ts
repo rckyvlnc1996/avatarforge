@@ -57,8 +57,8 @@ describe('schema v5 product info', () => {
     const v4 = { ...JSON.parse(JSON.stringify(templateDoc())), schemaVersion: 4 } as Record<string, unknown>;
     delete v4.product;
     const doc = migrateProject(v4);
-    expect(CURRENT_SCHEMA_VERSION).toBe(5);
-    expect(doc.schemaVersion).toBe(5);
+    expect(CURRENT_SCHEMA_VERSION).toBe(6);
+    expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(doc.product).toEqual({ category: null, variantOf: null, variantName: null, outfitId: null, pictureAssetIds: [] });
   });
 
@@ -126,7 +126,7 @@ describe('collections', () => {
     });
     expect(await listCollections()).toEqual([]);
     const loaded = await getProject(old.id);
-    expect(loaded?.schemaVersion).toBe(5);
+    expect(loaded?.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(loaded?.product.outfitId).toBeNull();
     await createCollection('Works');
     expect(await listCollections()).toHaveLength(1);

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { CLOTHING_TYPES } from '../core/clothing';
-import { restoreVersion } from '../core/projects';
+import { editPath, projectTypeLabel, restoreVersion } from '../core/projects';
 import { listVersions, type VersionRecord } from '../core/storage';
 import { ProjectThumb, relativeTime, SaveIndicator } from '../shared/ProjectCard';
 import { navigate } from '../shared/router';
@@ -113,9 +113,15 @@ function ProjectDetails({ session }: { session: ProjectSessionApi }) {
       <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
         <Card className="stack">
           <p className="muted small" style={{ margin: 0 }}>
-            {info.label} · {doc.canvas.width} × {doc.canvas.height} px · {doc.layers.length} layer{doc.layers.length === 1 ? '' : 's'}
+            {doc.accessory
+              ? `${projectTypeLabel(doc)} · ${doc.accessory.parts.length} part${doc.accessory.parts.length === 1 ? '' : 's'}`
+              : `${info.label} · ${doc.canvas.width} × ${doc.canvas.height} px · ${doc.layers.length} layer${doc.layers.length === 1 ? '' : 's'}`}
           </p>
-          {info.editorAvailable ? (
+          {doc.accessory ? (
+            <Button block size="lg" onClick={() => void session.flush().then(() => navigate(editPath(doc)))}>
+              Open in 3D Accessory Studio
+            </Button>
+          ) : info.editorAvailable ? (
             <>
               <Button block size="lg" onClick={() => navigate(`/edit/${doc.id}`)}>
                 Open in editor

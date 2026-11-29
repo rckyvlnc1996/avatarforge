@@ -1,9 +1,9 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { StatusBadge } from './StatusBadge';
-import { CLOTHING_TYPES } from '../core/clothing';
 import type { SaveState } from '../core/autosave';
 import type { ProjectDocument } from '../core/schema';
 import { getAsset } from '../core/storage';
+import { editPath, projectTypeLabel } from '../core/projects';
 import { href } from './router';
 import { useSync, type CloudBadge } from './syncContext';
 
@@ -74,7 +74,7 @@ export function ProjectThumb({ doc, large }: { doc: ProjectDocument; large?: boo
       {thumb ? (
         <img className="af-thumb-img" src={thumb} alt="" />
       ) : (
-        <span className="af-thumb-label">{CLOTHING_TYPES[doc.clothingType].label.replace('Classic ', '')}</span>
+        <span className="af-thumb-label">{projectTypeLabel(doc).replace('Classic ', '')}</span>
       )}
     </div>
   );
@@ -89,7 +89,7 @@ export function ProjectCard({ doc, onMore, thumb }: { doc: ProjectDocument; onMo
   return (
     <div className="af-project-card">
       {/* Long-press on Android fires contextmenu, which opens the same options as the ⋯ button. */}
-      <a className="af-project-link" href={href(`/edit/${doc.id}`)} onContextMenu={onMore ? openMore : undefined}>
+      <a className="af-project-link" href={href(editPath(doc))} onContextMenu={onMore ? openMore : undefined}>
         {thumb ?? <ProjectThumb doc={doc} />}
         <span className="af-project-name">
           {doc.metadata.favorite && <span aria-label="Favorite">★ </span>}

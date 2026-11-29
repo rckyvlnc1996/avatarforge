@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { ForgeAiCard } from '../ai/ComingSoon';
 import { AvatarThumb, ShowcaseAvatar } from '../avatar-preview/AvatarThumb';
-import { CLOTHING_TYPES } from '../core/clothing';
+import { editPath, projectTypeLabel } from '../core/projects';
 import { needsPublishingAttention } from '../core/publishing';
 import type { ProjectDocument } from '../core/schema';
 import { ProjectThumb, relativeTime } from '../shared/ProjectCard';
@@ -15,12 +15,12 @@ import './home.css';
 const RecommendedTemplates = lazy(() => import('../templates/RecommendedTemplates').then((m) => ({ default: m.RecommendedTemplates })));
 
 function typeLabel(doc: ProjectDocument) {
-  return CLOTHING_TYPES[doc.clothingType].label.replace('Classic ', '');
+  return projectTypeLabel(doc).replace('Classic ', '');
 }
 
 function CreationCard({ doc, first }: { doc: ProjectDocument; first?: boolean }) {
   return (
-    <a className="af-creation" href={href(`/edit/${doc.id}`)}>
+    <a className="af-creation" href={href(editPath(doc))}>
       <AvatarThumb doc={doc} fallback={<ProjectThumb doc={doc} />} />
       <span className="af-creation-name">{doc.name}</span>
       <span className="af-creation-meta">{first ? `Continue · ${relativeTime(doc.updatedAt)}` : typeLabel(doc)}</span>

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACCESSORY_ATTACHMENTS,
+  createAccessoryDocument,
   CURRENT_SCHEMA_VERSION,
+  DEFAULT_ACCESSORY_PALETTE,
+  emptyAccessory,
+  MAX_ACCESSORY_PARTS,
   createProjectDocument,
   migrateProject,
   ProjectFormatError,
@@ -142,5 +147,58 @@ describe('schema v2 → v3 migration', () => {
     const again = migrateProject(JSON.parse(JSON.stringify(doc)));
     expect(again.layers[0]).toMatchObject({ clipRegionId: 'left-F', fitMode: 'fit' });
     expect(again.layers[0]).not.toHaveProperty('colorRoles');
+  });
+});
+
+describe('3D accessory projects (schema v6)', () => {
+  it('migrates a v5 clothing project to v6 with no accessory', () => {
+    const v5 = { ...JSON.parse(JSON.stringify(createProjectDocument('shirt', 'Old'))), schemaVersion: 5 } as Record<string, unknown>;
+    delete v5.accessory;
+    const doc = migrateProject(v5);
+    expect(CURRENT_SCHEMA_VERSION).toBe(6);
+    expect(doc.schemaVersion).toBe(6);
+    expect(doc.projectType).toBe('classic-clothing');
+    expect(doc.accessory).toBeNull();
+    expect(doc.clothingType).toBe('shirt');
+  });
+
+  it('creates an accessory document that round-trips as plain JSON', () => {
+    const doc = createAccessoryDocument('  Halo  ', 'HatAttachment');
+    expect(doc).toMatchObject({ projectType: 'accessory', name: 'Halo', clothingType: 'tshirt', templateVersion: null });
+    expect(doc.accessory).toEqual(emptyAccessory('HatAttachment'));
+    const again = migrateProject(JSON.parse(JSON.stringify(doc)));
+    expect(again).toEqual(doc);
+  });
+
+  it('cleans accessory data: unknown kinds dropped, values clamped, bad colours replaced', () => {
+    const raw = JSON.parse(JSON.stringify(createAccessoryDocument('A'))) as Record<string, unknown>;
+    raw.accessory = {
+      attachment: 'NotAnAttachment',
+      palette: { primary: '#123456', secondary: 'red' },
+      parts: [
+        { id: 'p1', kind: 'crown', size: 99, count: 3.6, position: [100, 'x', -1], rotation: [0, 720, 0], material: 'glass' },
+        { id: 'p2', kind: 'rocket' },
+        'nope',
+      ],
+    };
+    const doc = migrateProject(raw);
+    expect(doc.accessory?.attachment).toBe('HatAttachment');
+    expect(doc.accessory?.palette).toEqual({ ...DEFAULT_ACCESSORY_PALETTE, primary: '#123456' });
+    expect(doc.accessory?.parts).toHaveLength(1);
+    expect(doc.accessory?.parts[0]).toMatchObject({ kind: 'crown', size: 3, count: 4, position: [6, 0, -1], rotation: [0, 180, 0], material: 'matte', visible: true });
+  });
+
+  it('caps the number of parts and gives an accessory project a default design when it is missing', () => {
+    const raw = JSON.parse(JSON.stringify(createAccessoryDocument('A'))) as Record<string, unknown>;
+    raw.accessory = { parts: Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, kind: 'halo' })) };
+    expect(migrateProject(raw).accessory?.parts).toHaveLength(MAX_ACCESSORY_PARTS);
+    delete raw.accessory;
+    expect(migrateProject(raw).accessory).toEqual(emptyAccessory());
+  });
+
+  it('accepts every verified attachment name', () => {
+    for (const attachment of ACCESSORY_ATTACHMENTS) {
+      expect(migrateProject(JSON.parse(JSON.stringify(createAccessoryDocument('A', attachment)))).accessory?.attachment).toBe(attachment);
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { CLOTHING_TYPES } from '../core/clothing';
+import { editPath, projectTypeLabel } from '../core/projects';
 import { ProjectThumb, relativeTime } from '../shared/ProjectCard';
 import { href, navigate } from '../shared/router';
 import { Button, buttonClass, Card, EmptyState, Spinner, useToast } from '../shared/ui';
@@ -66,14 +66,14 @@ export function ExportHub() {
         )}
         <div className="stack">
           {projects.map((p) => (
-            <a key={p.id} className="af-card row" href={href(`/export/${p.id}`)} style={{ textDecoration: 'none', flexWrap: 'nowrap' }}>
+            <a key={p.id} className="af-card row" href={href(p.projectType === 'accessory' ? `${editPath(p)}?tab=export` : `/export/${p.id}`)} style={{ textDecoration: 'none', flexWrap: 'nowrap' }}>
               <span style={{ width: 64, flex: 'none' }}>
                 <ProjectThumb doc={p} />
               </span>
               <span>
                 <strong>{p.name}</strong>
                 <span className="muted small" style={{ display: 'block' }}>
-                  {CLOTHING_TYPES[p.clothingType].label} · edited {relativeTime(p.updatedAt)}
+                  {projectTypeLabel(p)} · edited {relativeTime(p.updatedAt)}
                 </span>
               </span>
             </a>

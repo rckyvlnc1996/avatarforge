@@ -6,9 +6,101 @@ import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type Clothing
  *
  * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
  */
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
-export type ProjectType = 'classic-clothing';
+/** 'accessory' (schema v6) = a 3D accessory built in the Accessory Studio (src/modules/accessories). */
+export const PROJECT_TYPES = ['classic-clothing', 'accessory'] as const;
+export type ProjectType = (typeof PROJECT_TYPES)[number];
+
+// ---------- 3D accessories (schema v6) ----------
+
+/**
+ * Roblox attachment names an accessory can sit on, exactly as listed on
+ * https://create.roblox.com/docs/art/accessories/specifications (checked 2026-11-30, see docs/ROBLOX_REFERENCES.md).
+ */
+export const ACCESSORY_ATTACHMENTS = [
+  'HatAttachment',
+  'HairAttachment',
+  'FaceFrontAttachment',
+  'NeckAttachment',
+  'LeftShoulderAttachment',
+  'RightShoulderAttachment',
+  'BodyFrontAttachment',
+  'BodyBackAttachment',
+  'WaistFrontAttachment',
+  'WaistBackAttachment',
+] as const;
+export type AccessoryAttachment = (typeof ACCESSORY_ATTACHMENTS)[number];
+
+/** Our own parametric shapes (original geometry, generated in src/modules/accessories/parts.ts). */
+export const ACCESSORY_PART_KINDS = [
+  'cap',
+  'beanie',
+  'crown',
+  'horns',
+  'halo',
+  'cat-ears',
+  'visor',
+  'mask',
+  'wings',
+  'backpack',
+  'tail',
+  'shoulder-pads',
+] as const;
+export type AccessoryPartKind = (typeof ACCESSORY_PART_KINDS)[number];
+
+export const ACCESSORY_MATERIALS = ['matte', 'gloss', 'metal', 'emissive'] as const;
+export type AccessoryMaterial = (typeof ACCESSORY_MATERIALS)[number];
+
+export type Vec3Tuple = [number, number, number];
+
+/** Slider ranges (studs for size/thickness/position, degrees for rotation). */
+export const PART_RANGES = {
+  size: [0.2, 3],
+  curve: [0, 1],
+  count: [1, 12],
+  thickness: [0.02, 0.6],
+  position: [-6, 6],
+  rotation: [-180, 180],
+  scale: [0.1, 4],
+} as const;
+
+export interface AccessoryPart {
+  id: string;
+  name: string;
+  kind: AccessoryPartKind;
+  /** Overall size in studs (meaning depends on the kind, e.g. the cap's diameter). */
+  size: number;
+  /** 0..1 bend/roundness. */
+  curve: number;
+  /** Repeats (crown points, wing feathers, tail segments…); integer. */
+  count: number;
+  /** Wall/limb thickness in studs. */
+  thickness: number;
+  /** Offset from the attachment point in studs (x = avatar's left, y = up, z = front). */
+  position: Vec3Tuple;
+  /** Euler rotation in degrees (XYZ order). */
+  rotation: Vec3Tuple;
+  scale: number;
+  colorRole: ColorRole;
+  material: AccessoryMaterial;
+  visible: boolean;
+}
+
+export interface AccessoryDesign {
+  attachment: AccessoryAttachment;
+  /** The project's colour roles; parts pick a role, so recolouring keeps the structure. */
+  palette: Record<ColorRole, string>;
+  /** At most MAX_ACCESSORY_PARTS. */
+  parts: AccessoryPart[];
+}
+
+export const MAX_ACCESSORY_PARTS = 12;
+export const DEFAULT_ACCESSORY_PALETTE: Record<ColorRole, string> = { primary: '#7c3aed', secondary: '#f6f3ff', accent: '#fde68a' };
+
+export function emptyAccessory(attachment: AccessoryAttachment = 'HatAttachment'): AccessoryDesign {
+  return { attachment, palette: { ...DEFAULT_ACCESSORY_PALETTE }, parts: [] };
+}
 
 /** Roblox publishing workflow statuses (spec Module 10). */
 export const PUBLISH_STATUSES = [
@@ -204,7 +296,13 @@ export interface ProjectDocument {
   name: string;
   description: string;
   projectType: ProjectType;
+  /**
+   * For accessory projects this is always 'tshirt' and unused (check projectType first). It stays a valid clothing
+   * type so older code paths and the cloud table's clothing_type check keep working unchanged.
+   */
   clothingType: ClothingType;
+  /** The 3D accessory (projectType 'accessory' only; null for clothing). */
+  accessory: AccessoryDesign | null;
   /** Identifier of the template geometry used (see core/clothing.ts). */
   templateVersion: string | null;
   canvas: {
@@ -268,6 +366,9 @@ export const MIGRATIONS: Record<number, Migration> = {
   // 4 → 5 (Milestone 9): `product` (category, variant/outfit links, saved product pictures). Older projects get an
   // empty one from normalize(). Bumped so older app versions refuse v5 files instead of dropping product links.
   4: (doc) => doc,
+  // 5 → 6 (3D Accessory Studio): projectType 'accessory' and the `accessory` field. Clothing projects get
+  // accessory: null from normalize(). Bumped so older app versions refuse accessory projects instead of opening them as T-shirts.
+  5: (doc) => doc,
 };
 
 export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {
@@ -413,6 +514,7 @@ function normalize(doc: Json): ProjectDocument {
   const sync = isObj(doc.sync) ? doc.sync : {};
   const now = new Date().toISOString();
   const publishStatus = PUBLISH_STATUSES.includes(meta.publishStatus as PublishStatus) ? (meta.publishStatus as PublishStatus) : 'draft';
+  const isAccessory = doc.projectType === 'accessory';
   const cloud = ['local-only', 'pending', 'synced', 'conflict'].includes(sync.cloud as string) ? (sync.cloud as CloudSyncStatus) : 'local-only';
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -420,8 +522,9 @@ function normalize(doc: Json): ProjectDocument {
     ownerId: typeof doc.ownerId === 'string' ? doc.ownerId : null,
     name: str(doc.name, 'Untitled design').slice(0, 80) || 'Untitled design',
     description: str(doc.description, '').slice(0, 1000),
-    projectType: 'classic-clothing',
-    clothingType: doc.clothingType,
+    projectType: isAccessory ? 'accessory' : 'classic-clothing',
+    clothingType: isAccessory ? 'tshirt' : doc.clothingType,
+    accessory: isAccessory ? normalizeAccessory(doc.accessory) : null,
     templateVersion: typeof doc.templateVersion === 'string' ? doc.templateVersion : null,
     canvas: { width, height, background: typeof canvas.background === 'string' ? canvas.background : null },
     layers: Array.isArray(doc.layers)
@@ -441,6 +544,51 @@ function normalize(doc: Json): ProjectDocument {
     updatedAt: str(doc.updatedAt, now),
     version: Math.max(1, Math.floor(num(doc.version, 1))),
     sync: { local: sync.local === 'unsaved' ? 'unsaved' : 'saved', cloud },
+  };
+}
+
+const clampNum = (v: unknown, range: readonly [number, number], fallback: number) => Math.min(range[1], Math.max(range[0], num(v, fallback)));
+function vec3(v: unknown, range: readonly [number, number]): Vec3Tuple {
+  const a = Array.isArray(v) ? v : [];
+  return [clampNum(a[0], range, 0), clampNum(a[1], range, 0), clampNum(a[2], range, 0)];
+}
+
+export function normalizeAccessoryPart(raw: unknown): AccessoryPart | null {
+  if (!isObj(raw) || typeof raw.id !== 'string' || !raw.id) return null;
+  if (!ACCESSORY_PART_KINDS.includes(raw.kind as AccessoryPartKind)) return null;
+  const R = PART_RANGES;
+  return {
+    id: raw.id.slice(0, 100),
+    name: str(raw.name, 'Part').slice(0, 40) || 'Part',
+    kind: raw.kind as AccessoryPartKind,
+    size: clampNum(raw.size, R.size, 1),
+    curve: clampNum(raw.curve, R.curve, 0.5),
+    count: Math.round(clampNum(raw.count, R.count, 1)),
+    thickness: clampNum(raw.thickness, R.thickness, 0.1),
+    position: vec3(raw.position, R.position),
+    rotation: vec3(raw.rotation, R.rotation),
+    scale: clampNum(raw.scale, R.scale, 1),
+    colorRole: oneOf(raw.colorRole, COLOR_ROLES, 'primary'),
+    material: oneOf(raw.material, ACCESSORY_MATERIALS, 'matte'),
+    visible: bool(raw.visible, true),
+  };
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+export function normalizeAccessory(raw: unknown): AccessoryDesign {
+  const a = isObj(raw) ? raw : {};
+  const pal = isObj(a.palette) ? a.palette : {};
+  const palette = { ...DEFAULT_ACCESSORY_PALETTE };
+  for (const role of COLOR_ROLES) if (typeof pal[role] === 'string' && HEX.test(pal[role])) palette[role] = pal[role];
+  return {
+    attachment: oneOf(a.attachment, ACCESSORY_ATTACHMENTS, 'HatAttachment'),
+    palette,
+    parts: Array.isArray(a.parts)
+      ? a.parts
+          .map(normalizeAccessoryPart)
+          .filter((p): p is AccessoryPart => p !== null)
+          .slice(0, MAX_ACCESSORY_PARTS)
+      : [],
   };
 }
 
@@ -507,6 +655,7 @@ export function createProjectDocument(clothingType: ClothingType, name: string, 
     description: '',
     projectType: 'classic-clothing',
     clothingType,
+    accessory: null,
     templateVersion: info.templateVersion,
     canvas: { width: info.width, height: info.height, background: clothingType === 'tshirt' ? null : '#ffffff' },
     layers: [],
@@ -519,5 +668,18 @@ export function createProjectDocument(clothingType: ClothingType, name: string, 
     updatedAt: iso,
     version: 1,
     sync: { local: 'saved', cloud: 'local-only' },
+  };
+}
+
+/** A new 3D accessory project (schema v6). The canvas fields are unused by accessories but kept valid. */
+export function createAccessoryDocument(name: string, attachment: AccessoryAttachment = 'HatAttachment', now = new Date()): ProjectDocument {
+  const doc = createProjectDocument('tshirt', name, now);
+  return {
+    ...doc,
+    name: name.trim().slice(0, 80) || 'My accessory',
+    projectType: 'accessory',
+    templateVersion: null,
+    canvas: { width: 512, height: 512, background: null },
+    accessory: emptyAccessory(attachment),
   };
 }

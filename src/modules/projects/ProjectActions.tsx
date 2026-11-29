@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import { deleteProject, duplicateProject, renameProject, setArchived, setFavorite } from '../core/projects';
+import { deleteProject, duplicateProject, editPath, renameProject, setArchived, setFavorite } from '../core/projects';
 import type { ProjectDocument } from '../core/schema';
 import { navigate } from '../shared/router';
 import { BottomSheet, Button, ConfirmDialog, Dialog, useToast } from '../shared/ui';
@@ -98,15 +98,17 @@ export function ProjectActionsSheet({
     <>
       <BottomSheet open={pending === null} onClose={onClose} title={doc.name}>
         <div className="af-sheet-list">
-          <button type="button" className="af-sheet-item" onClick={() => navigate(`/edit/${doc.id}`)}>
-            Open in editor
+          <button type="button" className="af-sheet-item" onClick={() => navigate(editPath(doc))}>
+            {doc.projectType === 'accessory' ? 'Open in 3D Accessory Studio' : 'Open in editor'}
           </button>
           <button type="button" className="af-sheet-item" onClick={() => navigate(`/projects/${doc.id}`)}>
             Details and version history
           </button>
-          <button type="button" className="af-sheet-item" data-tour="project-product" onClick={() => navigate(`/product/${doc.id}`)}>
-            Product page: pictures, variations, outfits
-          </button>
+          {doc.projectType !== 'accessory' && (
+            <button type="button" className="af-sheet-item" data-tour="project-product" onClick={() => navigate(`/product/${doc.id}`)}>
+              Product page: pictures, variations, outfits
+            </button>
+          )}
           <button type="button" className="af-sheet-item" onClick={() => setPending('rename')}>
             Rename
           </button>

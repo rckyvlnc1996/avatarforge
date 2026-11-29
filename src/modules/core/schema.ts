@@ -71,10 +71,30 @@ export interface GradientLayer extends LayerBase {
   /** Direction of a linear gradient in degrees (0 = left→right, 90 = top→bottom). */
   angle: number;
 }
+/** Non-destructive crop: fraction (0..1) of the source image trimmed from each edge. */
+export interface ImageCrop {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+/** Non-destructive colour adjustment in percent (100 = unchanged). */
+export interface ImageAdjust {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+}
+export const NO_CROP: ImageCrop = { left: 0, top: 0, right: 0, bottom: 0 };
+export const NO_ADJUST: ImageAdjust = { brightness: 100, contrast: 100, saturation: 100 };
+/** Largest total crop per axis, so an image can never be cropped away entirely. */
+export const MAX_CROP_PER_AXIS = 0.9;
+
 export interface ImageLayer extends LayerBase {
   type: 'image';
-  /** Key into the `assets` store. */
+  /** Key into the `assets` store. The stored pixels are never modified by crop or adjustments. */
   assetId: string;
+  crop: ImageCrop;
+  adjust: ImageAdjust;
 }
 /** Freehand painting stored as a raster asset so strokes stay editable as a layer. */
 export interface PaintLayer extends LayerBase {
@@ -187,6 +207,27 @@ const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fa
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T): T => (options.includes(v as T) ? (v as T) : fallback);
 
+/** Clamps a crop so each edge is 0..1 and each axis keeps at least 10% of the image. */
+export function normalizeCrop(raw: unknown): ImageCrop {
+  const c = isObj(raw) ? raw : {};
+  const edge = (v: unknown) => Math.min(MAX_CROP_PER_AXIS, Math.max(0, num(v, 0)));
+  const axis = (a: number, b: number): [number, number] => {
+    const total = a + b;
+    if (total <= MAX_CROP_PER_AXIS) return [a, b];
+    const k = MAX_CROP_PER_AXIS / total;
+    return [a * k, b * k];
+  };
+  const [left, right] = axis(edge(c.left), edge(c.right));
+  const [top, bottom] = axis(edge(c.top), edge(c.bottom));
+  return { left, top, right, bottom };
+}
+
+export function normalizeAdjust(raw: unknown): ImageAdjust {
+  const a = isObj(raw) ? raw : {};
+  const pct = (v: unknown) => Math.min(200, Math.max(0, Math.round(num(v, 100))));
+  return { brightness: pct(a.brightness), contrast: pct(a.contrast), saturation: pct(a.saturation) };
+}
+
 function normalizeLayer(raw: unknown, canvasW: number, canvasH: number): Layer | null {
   if (!isObj(raw) || typeof raw.id !== 'string' || typeof raw.type !== 'string') return null;
   const base: LayerBase = {
@@ -223,10 +264,13 @@ function normalizeLayer(raw: unknown, canvasW: number, canvasH: number): Layer |
         to: str(raw.to, '#ffffff'),
         angle: num(raw.angle, 90),
       };
-    case 'image':
+    case 'image': {
+      if (typeof raw.assetId !== 'string') return null;
+      return { ...base, type: 'image', assetId: raw.assetId, crop: normalizeCrop(raw.crop), adjust: normalizeAdjust(raw.adjust) };
+    }
     case 'paint':
       if (typeof raw.assetId !== 'string') return null;
-      return { ...base, type: raw.type, assetId: raw.assetId };
+      return { ...base, type: 'paint', assetId: raw.assetId };
     case 'text': {
       const align = raw.align === 'left' || raw.align === 'right' ? raw.align : 'center';
       return {

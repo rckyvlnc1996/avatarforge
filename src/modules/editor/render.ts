@@ -1,5 +1,5 @@
 import type { ClothingType } from '../core/clothing';
-import type { GradientLayer, Layer, PatternKind, PatternLayer, ProjectDocument } from '../core/schema';
+import type { GradientLayer, ImageAdjust, ImageLayer, Layer, PatternKind, PatternLayer, ProjectDocument } from '../core/schema';
 import { CLASSIC_TEMPLATE, faceShortLabel, partLabel, usesClassicTemplate } from '../templates/geometry';
 import { fontCss, layerCenter } from './layers';
 
@@ -109,6 +109,37 @@ function drawGradient(ctx: Ctx, l: GradientLayer) {
   ctx.fillRect(-w / 2, -h / 2, w, h);
 }
 
+// ---------- images ----------
+
+/** CSS filter for an image layer's colour adjustment, or 'none' when unchanged. */
+export function adjustFilter(a: ImageAdjust): string {
+  const parts: string[] = [];
+  if (a.brightness !== 100) parts.push(`brightness(${a.brightness}%)`);
+  if (a.contrast !== 100) parts.push(`contrast(${a.contrast}%)`);
+  if (a.saturation !== 100) parts.push(`saturate(${a.saturation}%)`);
+  return parts.length ? parts.join(' ') : 'none';
+}
+
+const sourceSize = (src: CanvasImageSource) => {
+  const s = src as { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number };
+  return { w: s.naturalWidth || s.width || 0, h: s.naturalHeight || s.height || 0 };
+};
+
+/** Draws the visible (cropped) part of the image into the layer box, with colour adjustments. Origin = layer centre. */
+function drawImageLayer(ctx: Ctx, l: ImageLayer, src: CanvasImageSource) {
+  const { w: sw, h: sh } = sourceSize(src);
+  if (!sw || !sh) return;
+  const { crop } = l;
+  const sx = crop.left * sw;
+  const sy = crop.top * sh;
+  const cw = Math.max(1, (1 - crop.left - crop.right) * sw);
+  const ch = Math.max(1, (1 - crop.top - crop.bottom) * sh);
+  const filter = adjustFilter(l.adjust);
+  // Canvas filters are supported by Chrome on Android; elsewhere the image is drawn unadjusted.
+  if (filter !== 'none' && 'filter' in ctx) ctx.filter = filter;
+  ctx.drawImage(src, sx, sy, cw, ch, -l.width / 2, -l.height / 2, l.width, l.height);
+}
+
 // ---------- layers ----------
 
 export function drawLayer(ctx: Ctx, l: Layer, source: SourceLookup) {
@@ -138,7 +169,11 @@ export function drawLayer(ctx: Ctx, l: Layer, source: SourceLookup) {
       ctx.fillStyle = l.color;
       ctx.fillRect(-w / 2, -h / 2, w, h);
       break;
-    case 'image':
+    case 'image': {
+      const src = source(l);
+      if (src) drawImageLayer(ctx, l, src);
+      break;
+    }
     case 'paint': {
       const src = source(l);
       if (src) ctx.drawImage(src, -w / 2, -h / 2, w, h);

@@ -1,8 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
-import { PATTERN_KINDS, type Layer, type PatternKind, type ProjectDocument } from '../core/schema';
+import { NO_ADJUST, NO_CROP, PATTERN_KINDS, type ImageCrop, type ImageLayer, type Layer, type PatternKind, type ProjectDocument } from '../core/schema';
 import { BottomSheet, Button, Dialog } from '../shared/ui';
 import type { PlacementTarget } from '../templates/geometry';
-import { FONT_CHOICES } from './layers';
+import { cropPatch, FONT_CHOICES } from './layers';
 import { normalizeHex, PALETTE } from './tools';
 
 // ---------- colour ----------
@@ -287,6 +287,42 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
  * Everything about one layer. Changes are applied live; `onBeginEdit` records one undo step when the sheet opens
  * so a whole editing session undoes in one go.
  */
+/** Non-destructive crop and colour adjustment for an imported image (the stored pixels never change). */
+function ImageControls({ layer, onChange }: { layer: ImageLayer; onChange: (patch: Partial<Layer>) => void }) {
+  const pct = (v: number) => Math.round(v * 100);
+  const setCrop = (edge: keyof ImageCrop, value: number) => onChange(cropPatch(layer, { ...layer.crop, [edge]: value / 100 }) as Partial<Layer>);
+  const cropped = layer.crop.left + layer.crop.top + layer.crop.right + layer.crop.bottom > 0;
+  const { adjust } = layer;
+  const adjusted = adjust.brightness !== 100 || adjust.contrast !== 100 || adjust.saturation !== 100;
+  return (
+    <>
+      <details className="af-details" open={cropped}>
+        <summary>Crop</summary>
+        <Slider label="Trim left" value={pct(layer.crop.left)} min={0} max={90} unit="%" onChange={(v) => setCrop('left', v)} />
+        <Slider label="Trim right" value={pct(layer.crop.right)} min={0} max={90} unit="%" onChange={(v) => setCrop('right', v)} />
+        <Slider label="Trim top" value={pct(layer.crop.top)} min={0} max={90} unit="%" onChange={(v) => setCrop('top', v)} />
+        <Slider label="Trim bottom" value={pct(layer.crop.bottom)} min={0} max={90} unit="%" onChange={(v) => setCrop('bottom', v)} />
+        {cropped && (
+          <Button variant="secondary" onClick={() => onChange(cropPatch(layer, NO_CROP) as Partial<Layer>)}>
+            Undo crop
+          </Button>
+        )}
+      </details>
+      <details className="af-details" open={adjusted}>
+        <summary>Adjust colours</summary>
+        <Slider label="Brightness" value={adjust.brightness} min={0} max={200} step={5} unit="%" onChange={(v) => onChange({ adjust: { ...adjust, brightness: v } } as Partial<Layer>)} />
+        <Slider label="Contrast" value={adjust.contrast} min={0} max={200} step={5} unit="%" onChange={(v) => onChange({ adjust: { ...adjust, contrast: v } } as Partial<Layer>)} />
+        <Slider label="Colour strength" value={adjust.saturation} min={0} max={200} step={5} unit="%" onChange={(v) => onChange({ adjust: { ...adjust, saturation: v } } as Partial<Layer>)} />
+        {adjusted && (
+          <Button variant="secondary" onClick={() => onChange({ adjust: { ...NO_ADJUST } } as Partial<Layer>)}>
+            Reset colours
+          </Button>
+        )}
+      </details>
+    </>
+  );
+}
+
 export function LayerSheet(props: {
   layer: Layer | null;
   advanced: boolean;
@@ -380,6 +416,8 @@ export function LayerSheet(props: {
       );
       break;
     case 'image':
+      specific = <ImageControls layer={l} onChange={set} />;
+      break;
     case 'paint':
       break;
   }

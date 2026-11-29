@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { NO_ADJUST, NO_CROP } from './schema';
 import {
   createProject,
   defaultProjectName,
@@ -72,7 +73,7 @@ describe('project storage (IndexedDB)', () => {
     });
     await saveProject({
       ...doc,
-      layers: [{ id: 'img', type: 'image', name: 'Pic', visible: true, locked: false, opacity: 1, x: 0, y: 0, width: 10, height: 10, rotation: 0, assetId: 'asset-1' }],
+      layers: [{ id: 'img', type: 'image', name: 'Pic', visible: true, locked: false, opacity: 1, x: 0, y: 0, width: 10, height: 10, rotation: 0, assetId: 'asset-1', crop: { ...NO_CROP }, adjust: { ...NO_ADJUST } }],
     });
     const copy = await duplicateProject(doc.id);
     expect(copy.id).not.toBe(doc.id);

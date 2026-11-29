@@ -1,4 +1,18 @@
-import { newId, type GradientLayer, type Layer, type PatternKind, type PatternLayer, type ProjectDocument, type ShapeLayer, type TextLayer } from '../core/schema';
+import {
+  newId,
+  NO_ADJUST,
+  NO_CROP,
+  normalizeCrop,
+  type GradientLayer,
+  type ImageCrop,
+  type ImageLayer,
+  type Layer,
+  type PatternKind,
+  type PatternLayer,
+  type ProjectDocument,
+  type ShapeLayer,
+  type TextLayer,
+} from '../core/schema';
 
 /**
  * Pure layer operations. Layers are stored bottom-to-top in `doc.layers`.
@@ -90,8 +104,36 @@ export function makeGradient(box: Box, from: string, to: string, kind: GradientL
   return { ...base('Gradient', box), type: 'gradient', kind, from, to, angle: 90 };
 }
 
-export function makeImage(assetId: string, box: Box, name = 'Image'): Layer {
-  return { ...base(name, box), type: 'image', assetId };
+export function makeImage(assetId: string, box: Box, name = 'Image'): ImageLayer {
+  return { ...base(name, box), type: 'image', assetId, crop: { ...NO_CROP }, adjust: { ...NO_ADJUST } };
+}
+
+/** Fraction of the source image's width/height that stays visible with this crop. */
+export function visibleFraction(c: ImageCrop): { fx: number; fy: number } {
+  return { fx: 1 - c.left - c.right, fy: 1 - c.top - c.bottom };
+}
+
+/**
+ * Changes an image layer's crop without changing how big the remaining pixels appear: the layer box grows or shrinks
+ * with the visible part, and the visible part stays where it was on the design.
+ */
+export function cropPatch(l: ImageLayer, next: ImageCrop): Partial<ImageLayer> {
+  const crop = normalizeCrop(next);
+  const before = visibleFraction(l.crop);
+  const after = visibleFraction(crop);
+  // Size of the whole (uncropped) source image in design pixels, in the layer's own (unrotated) frame.
+  const fullW = l.width / before.fx;
+  const fullH = l.height / before.fy;
+  const width = fullW * after.fx;
+  const height = fullH * after.fy;
+  // Where the new visible box's centre sits relative to the old one, in the layer's frame, then rotated to the design.
+  const oldCx = fullW * (l.crop.left + before.fx / 2);
+  const oldCy = fullH * (l.crop.top + before.fy / 2);
+  const newCx = fullW * (crop.left + after.fx / 2);
+  const newCy = fullH * (crop.top + after.fy / 2);
+  const shift = rotate({ x: newCx - oldCx, y: newCy - oldCy }, l.rotation);
+  const c = layerCenter(l);
+  return { crop, width, height, x: c.x + shift.x - width / 2, y: c.y + shift.y - height / 2 };
 }
 
 export function makePaint(assetId: string, canvas: { width: number; height: number }, name = 'Drawing'): Layer {
@@ -157,6 +199,10 @@ export function toLocal(l: Box & { rotation: number }, p: Point): Point {
 }
 
 /** Canvas position of a point given in the layer's local frame. */
+function rotate(p: Point, deg: number): Point {
+  const a = rad(deg);
+  return { x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) };
+}
 export function toWorld(l: Box & { rotation: number }, local: Point): Point {
   const c = layerCenter(l);
   const a = rad(l.rotation);

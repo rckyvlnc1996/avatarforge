@@ -2,7 +2,8 @@ import { useId, useMemo, useState } from 'react';
 import { filterProjects, type ProjectFilter } from '../core/projects';
 import { STATUS_INFO } from '../core/publishing';
 import { PUBLISH_STATUSES, type ProjectDocument, type PublishStatus } from '../core/schema';
-import { ProjectCard } from '../shared/ProjectCard';
+import { AvatarThumb } from '../avatar-preview/AvatarThumb';
+import { ProjectCard, ProjectThumb } from '../shared/ProjectCard';
 import { useRoute } from '../shared/router';
 import { buttonClass, EmptyState, Spinner } from '../shared/ui';
 import { useProjectList } from '../shared/useProjects';
@@ -33,7 +34,7 @@ function ProjectList() {
   return (
     <main className="af-screen">
       <header className="af-screen-header">
-        <h1>Projects</h1>
+        <h1>My Library</h1>
         <a className={buttonClass({ variant: 'secondary' })} href="#/collections">
           Collections
         </a>
@@ -101,7 +102,7 @@ function ProjectList() {
           ) : (
             <div className="af-project-grid">
               {visible.map((p) => (
-                <ProjectCard key={p.id} doc={p} onMore={setSelected} />
+                <ProjectCard key={p.id} doc={p} onMore={setSelected} thumb={<AvatarThumb doc={p} fallback={<ProjectThumb doc={p} />} />} />
               ))}
             </div>
           )}

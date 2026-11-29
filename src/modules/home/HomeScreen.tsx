@@ -1,65 +1,151 @@
 import { lazy, Suspense } from 'react';
 import { ForgeAiCard } from '../ai/ComingSoon';
+import { AvatarThumb, ShowcaseAvatar } from '../avatar-preview/AvatarThumb';
+import { CLOTHING_TYPES } from '../core/clothing';
 import { needsPublishingAttention } from '../core/publishing';
-import { ProjectCard, ProjectThumb, relativeTime } from '../shared/ProjectCard';
+import type { ProjectDocument } from '../core/schema';
+import { ProjectThumb, relativeTime } from '../shared/ProjectCard';
 import { href } from '../shared/router';
 import { StatusBadge } from '../shared/StatusBadge';
-import { buttonClass, Card } from '../shared/ui';
+import { buttonClass, EmptyState } from '../shared/ui';
 import { useProjectList } from '../shared/useProjects';
+import './home.css';
 
 // Template previews are drawn on the phone, so this loads after Home's own content.
 const RecommendedTemplates = lazy(() => import('../templates/RecommendedTemplates').then((m) => ({ default: m.RecommendedTemplates })));
 
+function typeLabel(doc: ProjectDocument) {
+  return CLOTHING_TYPES[doc.clothingType].label.replace('Classic ', '');
+}
+
+function CreationCard({ doc, first }: { doc: ProjectDocument; first?: boolean }) {
+  return (
+    <a className="af-creation" href={href(`/edit/${doc.id}`)}>
+      <AvatarThumb doc={doc} fallback={<ProjectThumb doc={doc} />} />
+      <span className="af-creation-name">{doc.name}</span>
+      <span className="af-creation-meta">{first ? `Continue · ${relativeTime(doc.updatedAt)}` : typeLabel(doc)}</span>
+    </a>
+  );
+}
+
+const LinkIcon = ({ d }: { d: string }) => (
+  <span className="af-list-icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} />
+    </svg>
+  </span>
+);
+
 export function HomeScreen() {
   const list = useProjectList();
   const active = list.status === 'ready' ? list.data.filter((p) => !p.metadata.archived) : [];
-  const [latest, ...others] = active;
+  const latest = active[0];
   const publishing = active.filter(needsPublishingAttention).slice(0, 3);
+  const readyCount = active.filter((p) => p.metadata.publishStatus === 'exported' || p.metadata.publishStatus === 'ready-for-submission').length;
 
   return (
-    <main className="af-screen">
-      <header className="af-screen-header">
+    <main className="af-screen af-home">
+      <header className="af-home-header">
+        <span className="af-logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32">
+            <path d="M16 3 28 9.5v13L16 29 4 22.5v-13z" fill="url(#af-logo-g)" />
+            <path d="M16 3 28 9.5 16 16 4 9.5z" fill="#fff" fillOpacity=".28" />
+            <defs>
+              <linearGradient id="af-logo-g" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stopColor="#a855f7" />
+                <stop offset="1" stopColor="#6d28d9" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
         <h1>AvatarForge</h1>
+        <a className="af-btn af-btn--ghost af-icon-btn" href={href('/profile')} aria-label="Profile and settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </svg>
+        </a>
       </header>
-      <p className="muted">Design Roblox clothing right on your phone.</p>
 
-      <a className={buttonClass({ variant: 'primary', block: true, size: 'lg' })} href={href('/create')}>
-        + Create New Design
-      </a>
-
-      {latest && (
-        <section className="af-section" aria-labelledby="home-continue">
-          <h2 id="home-continue">Continue editing</h2>
-          <a className="af-card row" href={href(`/edit/${latest.id}`)} style={{ textDecoration: 'none', flexWrap: 'nowrap' }}>
-            <span style={{ width: 72, flex: 'none' }}>
-              <ProjectThumb doc={latest} />
-            </span>
-            <span>
-              <strong>{latest.name}</strong>
-              <span className="muted small" style={{ display: 'block' }}>
-                Edited {relativeTime(latest.updatedAt)}
-              </span>
-            </span>
+      <section className="af-hero" aria-labelledby="home-hero-title">
+        <div className="af-hero-copy">
+          <h2 id="home-hero-title">Design. Export. Publish.</h2>
+          <p>
+            {active.length > 0
+              ? `${active.length} design${active.length === 1 ? '' : 's'} on this phone${readyCount ? ` · ${readyCount} ready to upload` : ''}`
+              : 'Roblox shirts, pants and T-shirts, made on your phone.'}
+          </p>
+          <a className="af-hero-cta" href={href('/create')}>
+            Create New Design
           </a>
-        </section>
-      )}
+        </div>
+        {latest ? (
+          <AvatarThumb doc={latest} fallback={null} className="af-hero-art" />
+        ) : (
+          <ShowcaseAvatar className="af-hero-art" />
+        )}
+      </section>
+
+      <div className="af-tiles">
+        <a className="af-tile af-tile--primary" href={href('/guided')}>
+          <span className="af-tile-icon" aria-hidden="true">
+            🎨
+          </span>
+          <strong>Guided</strong>
+          <span>Pick a style, step by step</span>
+        </a>
+        <a className="af-tile" href={href('/templates')}>
+          <span className="af-tile-icon" aria-hidden="true">
+            🧩
+          </span>
+          <strong>Templates</strong>
+          <span>Start from a design</span>
+        </a>
+      </div>
+
+      <section className="af-section" aria-labelledby="home-creations">
+        <div className="af-section-head">
+          <h2 id="home-creations">Your creations</h2>
+          {active.length > 0 && <a href={href('/projects')}>See all</a>}
+        </div>
+        {list.status === 'ready' && active.length === 0 ? (
+          <EmptyState
+            icon="👕"
+            title="Nothing here yet"
+            action={
+              <a className={buttonClass({ variant: 'secondary' })} href={href('/templates')}>
+                Browse templates
+              </a>
+            }
+          >
+            Your designs appear here, worn by your avatar. They save on this phone automatically, even offline.
+          </EmptyState>
+        ) : (
+          <div className="af-carousel" role="list">
+            {active.slice(0, 8).map((p, i) => (
+              <div role="listitem" key={p.id}>
+                <CreationCard doc={p} first={i === 0} />
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {publishing.length > 0 && (
         <section className="af-section" aria-labelledby="home-publishing">
-          <h2 id="home-publishing" style={{ fontSize: 'var(--text-lg)' }}>
-            Publishing
-          </h2>
+          <div className="af-section-head">
+            <h2 id="home-publishing">Publishing</h2>
+            <a href={href('/export')}>Open</a>
+          </div>
           <div className="stack">
             {publishing.map((p) => (
-              <a key={p.id} className="af-card row" href={href(`/publish/${p.id}`)} style={{ textDecoration: 'none', flexWrap: 'nowrap' }}>
-                <span style={{ width: 56, flex: 'none' }}>
+              <a key={p.id} className="af-card af-list-card" href={href(`/publish/${p.id}`)}>
+                <span className="af-list-thumb">
                   <ProjectThumb doc={p} />
                 </span>
-                <span>
+                <span className="af-list-text">
                   <strong>{p.name}</strong>
-                  <span style={{ display: 'block' }}>
-                    <StatusBadge status={p.metadata.publishStatus} />
-                  </span>
+                  <StatusBadge status={p.metadata.publishStatus} />
                 </span>
               </a>
             ))}
@@ -67,56 +153,32 @@ export function HomeScreen() {
         </section>
       )}
 
-      {others.length > 0 && (
-        <section className="af-section" aria-labelledby="home-recent">
-          <div className="row-between">
-            <h2 id="home-recent" style={{ fontSize: 'var(--text-lg)', margin: 0 }}>
-              Recent projects
-            </h2>
-            <a href={href('/projects')}>See all</a>
-          </div>
-          <div className="af-project-grid" style={{ marginTop: 'var(--space-3)' }}>
-            {others.slice(0, 4).map((p) => (
-              <ProjectCard key={p.id} doc={p} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {list.status === 'ready' && active.length === 0 && (
-        <section className="af-section" aria-labelledby="home-start">
-          <h2 id="home-start">Start here</h2>
-          <Card>
-            <h3>How it works</h3>
-            <ol className="muted" style={{ margin: 0, paddingLeft: 'var(--space-5)' }}>
-              <li>Pick what to make: a T-shirt, Shirt or Pants.</li>
-              <li>Design it with touch tools.</li>
-              <li>It saves automatically on this phone, even offline.</li>
-            </ol>
-          </Card>
-        </section>
-      )}
-
-      <section className="af-section stack" aria-label="More tools">
-        <a className="af-card" href={href('/academy')} style={{ textDecoration: 'none', display: 'block' }}>
-          <strong>🎓 Forge Academy</strong>
-          <span className="muted small" style={{ display: 'block' }}>
-            Short hands-on tutorials: your first shirt, matching outfits, layers, exporting and uploading.
-          </span>
-        </a>
-        <a className="af-card" href={href('/collections')} style={{ textDecoration: 'none', display: 'block' }}>
-          <strong>🗂️ Collections</strong>
-          <span className="muted small" style={{ display: 'block' }}>
-            Group designs into drops and outfit sets.
-          </span>
-        </a>
-        <a className="af-card" data-tour="home-export" href={href('/export')} style={{ textDecoration: 'none', display: 'block' }}>
-          <strong>📤 Export & publish</strong>
-          <span className="muted small" style={{ display: 'block' }}>
-            Check a design, save the PNG for Roblox, make product pictures or restore a backup.
-          </span>
-        </a>
-        <ForgeAiCard />
+      <section className="af-section" aria-labelledby="home-more">
+        <h2 id="home-more">More tools</h2>
+        <div className="stack">
+          <a className="af-card af-list-card" href={href('/academy')}>
+            <LinkIcon d="M3 9.5 12 5l9 4.5-9 4.5zM7 11.5v4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4M21 9.5V15" />
+            <span className="af-list-text">
+              <strong>Forge Academy</strong>
+              <span className="muted small">Short hands-on tutorials, from your first shirt to uploading.</span>
+            </span>
+          </a>
+          <a className="af-card af-list-card" data-tour="home-export" href={href('/export')}>
+            <LinkIcon d="M12 15V4m0 0-4.5 4.5M12 4l4.5 4.5M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14" />
+            <span className="af-list-text">
+              <strong>Export & publish</strong>
+              <span className="muted small">Check a design, save the PNG for Roblox, make product pictures.</span>
+            </span>
+          </a>
+          <a className="af-card af-list-card" href={href('/collections')}>
+            <LinkIcon d="M4 6h16M4 12h16M4 18h10" />
+            <span className="af-list-text">
+              <strong>Collections</strong>
+              <span className="muted small">Group designs into drops and outfit sets.</span>
+            </span>
+          </a>
+          <ForgeAiCard />
+        </div>
       </section>
 
       <Suspense fallback={null}>

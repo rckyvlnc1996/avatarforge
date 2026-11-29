@@ -409,3 +409,34 @@ button.af-card:active { transform: scale(0.99); }
 .af-status--rejected { color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
 .af-start-guided,
 .af-start-guided .muted { color: #f5f0ff; }
+
+/* Avatar pictures (designs worn by the 3D avatar) on cards. */
+.af-avatar-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-md);
+  background: radial-gradient(70% 60% at 50% 40%, rgb(168 85 247 / 0.35), transparent 70%), var(--bg-2);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.af-avatar-thumb > img { width: 100%; height: 100%; object-fit: contain; }
+.af-avatar-thumb-fallback { width: 78%; display: grid; place-items: center; }
+.af-avatar-thumb-fallback .af-thumb { border-radius: var(--radius-sm); }
+
+/* List cards: icon or thumb + text. */
+.af-list-card { display: flex; align-items: center; gap: var(--space-3); color: var(--text); }
+.af-list-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.af-list-thumb { width: 56px; flex: none; }
+.af-list-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  color: #d8b4fe;
+}
+.af-list-icon svg { width: 22px; height: 22px; }

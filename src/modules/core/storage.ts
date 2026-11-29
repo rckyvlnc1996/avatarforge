@@ -7,9 +7,11 @@ import { migrateProject, type ProjectDocument } from './schema';
  * - assets:   binary assets (images, paint layers, thumbnails), indexed by projectId
  * - exports:  export history records (no file contents), indexed by projectId (added in DB version 2)
  * - collections: user-made groups of projects for organising products (added in DB version 3)
+ * - avatarThumbs: cached 3D avatar pictures of each design for cards (added in DB version 4), keyed by projectId.
+ *   Kept apart from `assets` so they never end up in backups, duplicates or unused-image clean-up.
  */
 export const DB_NAME = 'avatarforge';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export type VersionReason = 'created' | 'autosave' | 'before-restore' | 'manual';
 
@@ -61,6 +63,14 @@ export interface CollectionRecord {
   updatedAt: string;
 }
 
+/** Cached avatar picture of a project; `sourceKey` says which version of the design it shows. */
+export interface AvatarThumbRecord {
+  projectId: string;
+  sourceKey: string;
+  blob: Blob;
+  createdAt: string;
+}
+
 export class StorageError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
@@ -108,6 +118,9 @@ export function openDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('collections')) {
         db.createObjectStore('collections', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('avatarThumbs')) {
+        db.createObjectStore('avatarThumbs', { keyPath: 'projectId' });
       }
     };
     open.onsuccess = () => {
@@ -196,8 +209,9 @@ export async function listProjects(): Promise<ProjectDocument[]> {
 export async function deleteProjectRecords(id: string): Promise<void> {
   try {
     const db = await openDatabase();
-    const tx = db.transaction(['projects', 'versions', 'assets', 'exports', 'collections'], 'readwrite');
+    const tx = db.transaction(['projects', 'versions', 'assets', 'exports', 'collections', 'avatarThumbs'], 'readwrite');
     tx.objectStore('projects').delete(id);
+    tx.objectStore('avatarThumbs').delete(id);
     for (const store of ['versions', 'assets', 'exports'] as const) {
       const index = tx.objectStore(store).index('projectId');
       const keys = await req(index.getAllKeys(IDBKeyRange.only(id)));
@@ -285,6 +299,25 @@ export async function deleteAssets(ids: Iterable<string>): Promise<void> {
     await done(tx);
   } catch (err) {
     wrap(err, 'clean up unused images');
+  }
+}
+
+// ---------- avatar thumbnails (cache) ----------
+
+export async function getAvatarThumb(projectId: string): Promise<AvatarThumbRecord | null> {
+  const db = await openDatabase();
+  return ((await req(db.transaction('avatarThumbs').objectStore('avatarThumbs').get(projectId))) as AvatarThumbRecord | undefined) ?? null;
+}
+
+/** Saves a cached avatar picture. Failing to cache is not an error worth showing: the card just re-renders next time. */
+export async function putAvatarThumb(record: AvatarThumbRecord): Promise<void> {
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction('avatarThumbs', 'readwrite');
+    tx.objectStore('avatarThumbs').put(record);
+    await done(tx);
+  } catch {
+    // Out of space or storage unavailable: skip caching.
   }
 }
 

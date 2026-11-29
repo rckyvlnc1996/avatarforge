@@ -27,32 +27,36 @@ function makeCanvas(w: number, h: number) {
 }
 
 /**
- * Product thumbnails for listings: the design on the blocky avatar, one square PNG per view.
- * Loads Three.js on demand and releases the GPU context when done. Throws ThumbnailUnavailableError without WebGL.
+ * Renders an outfit (any mix of T-shirt / Shirt / Pants designs) on the blocky avatar, one PNG per view.
+ * `background: null` gives a transparent picture for cards. Loads Three.js on demand and releases the GPU
+ * context when done. Throws ThumbnailUnavailableError without WebGL.
  */
-export async function renderProductThumbnails(design: CanvasImageSource, clothing: ClothingType, opts: ThumbnailOptions = {}): Promise<Blob[]> {
+export async function renderOutfitPictures(
+  outfit: Outfit,
+  opts: { size?: number; views?: ViewPreset[]; skin?: string; background?: string | null } = {},
+): Promise<Blob[]> {
   const size = opts.size ?? 420;
   const views = opts.views ?? ['front'];
   const skin = opts.skin ?? '#e0ac69';
+  const background = opts.background === undefined ? '#2a2640' : opts.background;
   if (!hasWebGL()) throw new ThumbnailUnavailableError('This phone’s browser has no 3D support (WebGL), so product pictures can’t be made here.');
   const sources = { upper: makeCanvas(TEX_W, TEX_H), legs: makeCanvas(TEX_W, TEX_H), head: makeCanvas(HEAD_TEXTURE_SIZE, HEAD_TEXTURE_SIZE) };
   const upper = sources.upper.getContext('2d');
   const legs = sources.legs.getContext('2d');
   const head = sources.head.getContext('2d');
   if (!upper || !legs || !head) throw new ThumbnailUnavailableError('This browser can’t draw the avatar textures.');
-  const outfit: Outfit = { [clothing]: design };
   composeUpper(upper, skin, outfit);
   composeLegs(legs, skin, outfit);
   drawHead(head, skin);
 
   const { AvatarScene } = await import('./scene');
   const canvas = makeCanvas(size, size);
-  const scene = new AvatarScene(canvas, sources);
+  const scene = new AvatarScene(canvas, sources, { transparent: background === null });
   try {
     scene.setPixelRatio(1);
     scene.resize(size, size);
     scene.setSkin(skin);
-    scene.setBackground(opts.background ?? '#2a2640');
+    scene.setBackground(background);
     scene.setLighting('studio');
     scene.updateTextures();
     const blobs: Blob[] = [];
@@ -64,4 +68,9 @@ export async function renderProductThumbnails(design: CanvasImageSource, clothin
   } finally {
     scene.dispose();
   }
+}
+
+/** Product thumbnails for listings: the design on the blocky avatar, one square PNG per view. */
+export function renderProductThumbnails(design: CanvasImageSource, clothing: ClothingType, opts: ThumbnailOptions = {}): Promise<Blob[]> {
+  return renderOutfitPictures({ [clothing]: design }, opts);
 }

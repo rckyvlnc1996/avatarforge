@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { addToCollection, createCollection, deleteCollection, outfitMembers, removeFromCollection, renameCollection } from '../core/product';
 import type { ProjectDocument } from '../core/schema';
 import type { CollectionRecord } from '../core/storage';
+import { AvatarThumb } from '../avatar-preview/AvatarThumb';
 import { ProjectCard, ProjectThumb } from '../shared/ProjectCard';
 import { href, navigate } from '../shared/router';
 import { BottomSheet, Button, Card, ConfirmDialog, Dialog, EmptyState, Spinner, useToast } from '../shared/ui';
@@ -172,7 +173,7 @@ function CollectionView({ id }: { id: string }) {
         <div className="af-project-grid">
           {members.map((p) => (
             <div key={p.id} className="af-collection-member">
-              <ProjectCard doc={p} />
+              <ProjectCard doc={p} thumb={<AvatarThumb doc={p} fallback={<ProjectThumb doc={p} />} />} />
               <div className="row">
                 <a className="af-btn af-btn--ghost" href={href(`/product/${p.id}`)}>
                   Product

@@ -1,0 +1,122 @@
+/* Home: header, hero banner, action tiles, creations carousel. */
+.af-home-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.af-home-header h1 { margin: 0; flex: 1; font-size: var(--text-xl); }
+.af-logo { display: grid; place-items: center; width: 40px; height: 40px; }
+.af-logo svg { width: 34px; height: 34px; filter: drop-shadow(0 3px 8px rgb(124 58 237 / 0.55)); }
+
+.af-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42%;
+  align-items: stretch;
+  min-height: 188px;
+  border-radius: var(--radius-xl);
+  background: var(--gradient-hero);
+  box-shadow: var(--glow);
+  overflow: hidden;
+  isolation: isolate;
+}
+/* Soft light spot and a faint grid, both static. */
+.af-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(55% 80% at 80% 40%, rgb(255 255 255 / 0.22), transparent 70%),
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 28px);
+}
+.af-hero-copy { padding: var(--space-5) 0 var(--space-5) var(--space-5); display: flex; flex-direction: column; align-items: flex-start; }
+.af-hero h2 { font-size: var(--text-2xl); font-weight: 800; line-height: 1.05; margin-bottom: var(--space-2); color: #fff; }
+.af-hero p { color: #efe7ff; font-size: var(--text-sm); margin-bottom: var(--space-4); }
+.af-hero-cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  padding: 0 var(--space-5);
+  margin-top: auto;
+  border-radius: var(--radius-pill);
+  background: #fff;
+  color: #4c1d95;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgb(30 10 70 / 0.35);
+}
+.af-hero-cta:active { transform: scale(0.98); }
+.af-hero-art {
+  position: relative;
+  align-self: end;
+  height: 100%;
+  min-height: 188px;
+}
+.af-hero-art img,
+.af-hero-art.af-avatar-thumb img {
+  position: absolute;
+  right: -10%;
+  bottom: -6%;
+  width: 125%;
+  height: auto;
+  max-height: 118%;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 18px rgb(20 5 50 / 0.5));
+}
+.af-hero-art.af-avatar-thumb { background: none; aspect-ratio: auto; border-radius: 0; }
+.af-hero-art .af-avatar-thumb-fallback { display: none; }
+
+.af-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-4); }
+.af-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 112px;
+  justify-content: center;
+  padding: var(--space-4) var(--space-3);
+  text-align: center;
+  border-radius: var(--radius-lg);
+  background: var(--gradient-card);
+  border: 1px solid var(--border-soft);
+  color: var(--text);
+  text-decoration: none;
+}
+.af-tile strong { font-size: var(--text-lg); }
+.af-tile span:last-child { font-size: var(--text-xs); color: var(--text-muted); }
+.af-tile--primary { background: var(--gradient); border-color: transparent; box-shadow: var(--glow); }
+.af-tile--primary span:last-child { color: #efe7ff; }
+.af-tile-icon { font-size: 28px; line-height: 1.1; margin-bottom: var(--space-1); }
+.af-tile:active { transform: scale(0.98); }
+
+.af-carousel {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 132px;
+  gap: var(--space-3);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  margin: 0 calc(var(--space-4) * -1);
+  padding: 0 var(--space-4) var(--space-2);
+  scrollbar-width: none;
+}
+.af-carousel::-webkit-scrollbar { display: none; }
+.af-carousel > * { scroll-snap-align: start; }
+.af-creation {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--gradient-card);
+  border: 1px solid var(--border-soft);
+  color: var(--text);
+  text-decoration: none;
+  height: 100%;
+}
+.af-creation:active { border-color: var(--primary-2); }
+.af-creation-name { font-weight: 700; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: var(--space-1); }
+.af-creation-meta { font-size: var(--text-xs); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

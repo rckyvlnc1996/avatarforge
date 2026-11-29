@@ -23,7 +23,12 @@ import { buildBox } from './uv';
 import { TEX_H, TEX_W } from './compose';
 
 export type LightingPreset = 'soft' | 'studio' | 'dark';
-export type ViewPreset = 'front' | 'back' | 'left' | 'right';
+export type ViewPreset = 'front' | 'back' | 'left' | 'right' | 'hero';
+
+export interface AvatarSceneOptions {
+  /** Transparent background (for pictures placed on cards). */
+  transparent?: boolean;
+}
 
 /** Centre of the avatar the camera orbits around (feet at 0, head top ≈ 5.2). */
 const TARGET = new Vector3(0, 2.65, 0);
@@ -61,8 +66,10 @@ export class AvatarScene {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     sources: Record<TextureSlot, HTMLCanvasElement>,
+    options: AvatarSceneOptions = {},
   ) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: Boolean(options.transparent), powerPreference: 'low-power' });
+    if (options.transparent) this.renderer.setClearColor(0x000000, 0);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.textures = { upper: makeTexture(sources.upper), legs: makeTexture(sources.legs), head: makeTexture(sources.head) };
     this.textured = {
@@ -159,8 +166,9 @@ export class AvatarScene {
     this.dirty = true;
   }
 
-  setBackground(color: string) {
-    this.scene.background = new Color(color);
+  /** Solid background colour, or null for transparent (needs the `transparent` option). */
+  setBackground(color: string | null) {
+    this.scene.background = color ? new Color(color) : null;
     this.dirty = true;
   }
 
@@ -199,6 +207,8 @@ export class AvatarScene {
       // The avatar's left side is at +X.
       left: [d, h, 0],
       right: [-d, h, 0],
+      // A slight three-quarter angle from the front for cards and showcase pictures.
+      hero: [d * 0.42, h, d * 0.91],
     };
     this.camera.position.set(...at[preset]);
     this.controls.update();

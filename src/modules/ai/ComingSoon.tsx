@@ -24,10 +24,15 @@ export function ForgeAiCard() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <CardButton onClick={() => setOpen(true)} aria-haspopup="dialog" style={{ width: '100%', textAlign: 'left' }}>
-        <strong>✨ Forge AI</strong> <span className="af-badge">Coming soon</span>
-        <span className="muted small" style={{ display: 'block' }}>
-          Describe a change and preview it before applying.
+      <CardButton className="af-list-card" onClick={() => setOpen(true)} aria-haspopup="dialog">
+        <span className="af-list-icon" aria-hidden="true">
+          ✨
+        </span>
+        <span className="af-list-text">
+          <strong>
+            Forge AI <span className="af-badge">Coming soon</span>
+          </strong>
+          <span className="muted small">Describe a change and preview it before applying.</span>
         </span>
       </CardButton>
       <ForgeAiComingSoonSheet open={open} onClose={() => setOpen(false)} />

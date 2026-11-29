@@ -80,10 +80,12 @@ describe('Projects list', () => {
     expect((await listProjects()).map((p) => p.name)).toEqual(['Cute Cat']);
   });
 
-  it('Home shows Continue editing for the latest project', async () => {
-    await createProject('tshirt', 'Latest One');
+  it('Home shows the latest project first under Your creations, to continue editing', async () => {
+    const p = await createProject('tshirt', 'Latest One');
     render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Continue editing' })).toBeTruthy();
-    expect(screen.getByText('Latest One')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Your creations' })).toBeTruthy();
+    const card = await screen.findByRole('link', { name: /Latest One/ });
+    expect(card.getAttribute('href')).toBe(`#/edit/${p.id}`);
+    expect(card.textContent).toMatch(/Continue/);
   });
 });

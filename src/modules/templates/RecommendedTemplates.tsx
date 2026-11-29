@@ -17,13 +17,11 @@ export function RecommendedTemplates() {
   const [open, setOpen] = useState<StarterTemplate | null>(null);
   return (
     <section className="af-section" aria-labelledby="home-templates">
-      <div className="row-between">
-        <h2 id="home-templates" style={{ fontSize: 'var(--text-lg)', margin: 0 }}>
-          Recommended templates
-        </h2>
+      <div className="af-section-head">
+        <h2 id="home-templates">Recommended templates</h2>
         <a href={href('/templates')}>See all</a>
       </div>
-      <div className="af-template-row" style={{ marginTop: 'var(--space-3)' }}>
+      <div className="af-template-row">
         {recommended(STARTER_TEMPLATES).map((tpl) => (
           <TemplateCard key={tpl.id} tpl={tpl} onOpen={setOpen} />
         ))}

@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { StatusBadge } from './StatusBadge';
 import { CLOTHING_TYPES } from '../core/clothing';
 import type { SaveState } from '../core/autosave';
@@ -59,7 +59,8 @@ export function ProjectThumb({ doc, large }: { doc: ProjectDocument; large?: boo
   );
 }
 
-export function ProjectCard({ doc, onMore }: { doc: ProjectDocument; onMore?: (doc: ProjectDocument) => void }) {
+/** `thumb` replaces the flat thumbnail (e.g. the avatar picture from the avatar-preview module). */
+export function ProjectCard({ doc, onMore, thumb }: { doc: ProjectDocument; onMore?: (doc: ProjectDocument) => void; thumb?: ReactNode }) {
   const openMore = (e: MouseEvent) => {
     e.preventDefault();
     onMore?.(doc);
@@ -68,7 +69,7 @@ export function ProjectCard({ doc, onMore }: { doc: ProjectDocument; onMore?: (d
     <div className="af-project-card">
       {/* Long-press on Android fires contextmenu, which opens the same options as the ⋯ button. */}
       <a className="af-project-link" href={href(`/edit/${doc.id}`)} onContextMenu={onMore ? openMore : undefined}>
-        <ProjectThumb doc={doc} />
+        {thumb ?? <ProjectThumb doc={doc} />}
         <span className="af-project-name">
           {doc.metadata.favorite && <span aria-label="Favorite">★ </span>}
           {doc.name}

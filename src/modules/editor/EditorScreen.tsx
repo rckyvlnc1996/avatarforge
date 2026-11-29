@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CLOTHING_TYPES } from '../core/clothing';
 import { applyPalette, usedRoles, type Palette } from '../core/palette';
 import { duplicateProject, pruneUnusedAssets } from '../core/projects';
@@ -10,6 +10,9 @@ import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects
 import { CANVAS_REGION_ID, clipTargets, placementTargets, regionAt, regionLabel, usesClassicTemplate } from '../templates/geometry';
 import { AssetCache, saveCanvasAsset } from './assets';
 import { EditorCanvas, type PaintTarget } from './EditorCanvas';
+
+// The 3D preview pulls in Three.js, so it only loads when opened.
+const AvatarPreview = lazy(() => import('../avatar-preview/AvatarPreview').then((m) => ({ default: m.AvatarPreview })));
 import { applyArt, artOf, History, type ArtState } from './history';
 import { fitImageToRect, placeInRect } from './imageImport';
 import {
@@ -75,6 +78,8 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
   /** The colours sheet records one undo step per opening, on its first change. */
   const paletteEditBegunRef = useRef(false);
   const [fitSignal, setFitSignal] = useState(0);
+  /** Open 3D preview, with the live design canvas captured when the button was tapped. */
+  const [show3d, setShow3d] = useState<{ design: HTMLCanvasElement | null } | null>(null);
   const [sheet, setSheet] = useState<Sheet>(startStep === 'colors' ? 'palette' : null);
   const [layerSheetId, setLayerSheetId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -464,6 +469,9 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         <Button variant="ghost" icon aria-label="Redo" disabled={!history.canRedo} onClick={redo}>
           ↷
         </Button>
+        <Button variant="ghost" icon aria-label="View on 3D avatar" onClick={() => setShow3d({ design: designRef.current })}>
+          3D
+        </Button>
         <Button variant="ghost" icon aria-label="Editor options" onClick={() => setSheet('menu')}>
           ⋯
         </Button>
@@ -497,6 +505,11 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         onMessage={(m) => toast.show(m)}
         designRef={designRef}
       />
+      {show3d && (
+        <Suspense fallback={<Spinner label="Loading 3D preview" />}>
+          <AvatarPreview doc={doc} liveDesign={show3d.design} onClose={() => setShow3d(null)} />
+        </Suspense>
+      )}
       {busy && (
         <div className="af-editor-busy">
           <Spinner label="Adding image" />

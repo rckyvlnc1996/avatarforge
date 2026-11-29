@@ -1,0 +1,91 @@
+/* 3D avatar preview (full screen, loaded with the preview chunk). */
+.af-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+}
+.af-preview-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  padding-top: max(var(--space-2), env(safe-area-inset-top));
+  border-bottom: 1px solid var(--border);
+}
+.af-preview-title {
+  margin: 0;
+  font-size: var(--text-md);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.af-preview-stage {
+  position: relative;
+  flex: 1 1 55%;
+  min-height: 220px;
+  /* The canvas handles drag/pinch itself; the page must not scroll or zoom. */
+  touch-action: none;
+  overflow: hidden;
+}
+.af-preview-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.af-preview-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  text-align: center;
+}
+.af-preview-panel {
+  flex: 0 1 auto;
+  max-height: 45%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.af-preview-panel p { margin: 0; }
+.af-preview-disclaimer { font-style: italic; }
+.af-preview-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.af-preview-row > .small:first-child { flex: none; width: 84px; }
+.af-preview-row .af-chips { padding-top: 0; }
+.af-preview-swatches { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.af-preview-swatch {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--border);
+  padding: 0;
+}
+.af-preview-swatch[aria-pressed='true'] { outline: 3px solid var(--primary); outline-offset: 2px; }
+.af-preview-select {
+  flex: 1;
+  min-height: var(--touch);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  padding: 0 var(--space-3);
+  font: inherit;
+}
+.af-preview-check { min-height: var(--touch); }
+.af-preview-check input { width: 24px; height: 24px; accent-color: var(--primary); }

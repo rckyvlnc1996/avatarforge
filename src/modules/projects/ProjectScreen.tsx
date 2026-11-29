@@ -113,9 +113,14 @@ function ProjectDetails({ session }: { session: ProjectSessionApi }) {
             {info.label} · {doc.canvas.width} × {doc.canvas.height} px · {doc.layers.length} layer{doc.layers.length === 1 ? '' : 's'}
           </p>
           {info.editorAvailable ? (
-            <Button block size="lg" onClick={() => navigate(`/edit/${doc.id}`)}>
-              Open in editor
-            </Button>
+            <>
+              <Button block size="lg" onClick={() => navigate(`/edit/${doc.id}`)}>
+                Open in editor
+              </Button>
+              <Button variant="secondary" block onClick={() => navigate(`/preview/${doc.id}`)}>
+                View on 3D avatar
+              </Button>
+            </>
           ) : (
             <p className="small" style={{ margin: 0 }}>
               {info.unavailableReason}

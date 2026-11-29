@@ -346,3 +346,8 @@ button.af-card:active { transform: scale(0.99); }
   margin-bottom: var(--space-4);
   border-color: var(--primary);
 }
+.af-start-guided { background: var(--surface-2); }
+.af-guided-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-2); }
+.af-guided-choice { min-height: 52px; justify-content: center; gap: var(--space-2); flex-wrap: wrap; text-align: center; border-radius: var(--radius-md); }
+.af-guided-dots { display: inline-flex; gap: 3px; }
+.af-guided-dots span { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgb(0 0 0 / 0.25); }

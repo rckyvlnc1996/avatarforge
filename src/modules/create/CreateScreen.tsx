@@ -42,6 +42,17 @@ export function CreateScreen() {
       <header className="af-screen-header">
         <h1>Create</h1>
       </header>
+      <a className="af-card af-start-template af-start-guided" href={href('/guided')}>
+        <span className="af-type-icon" aria-hidden="true">
+          🧭
+        </span>
+        <span>
+          <strong>Guided: make one step by step</strong>
+          <span className="muted small" style={{ display: 'block' }}>
+            Pick a type, a style and colours. Best for beginners.
+          </span>
+        </span>
+      </a>
       <a className="af-card af-start-template" href={href('/templates')}>
         <span className="af-type-icon" aria-hidden="true">
           ✨

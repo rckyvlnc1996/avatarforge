@@ -3,6 +3,7 @@ import { AuthForms, NewPasswordForm, useAuth } from '../auth';
 import { AvatarThumb } from '../avatar-preview/AvatarThumb';
 import { Button, Card, Spinner, useToast } from '../shared/ui';
 import { useProjectList } from '../shared/useProjects';
+import { CloudCard, DeleteAccount } from './CloudCard';
 import './profile.css';
 
 function formatBytes(n: number): string {
@@ -77,7 +78,7 @@ function AccountCard() {
           Accounts aren’t set up for this copy of AvatarForge yet, so there’s nothing to sign in to. Everything you make is saved on
           this device and works offline.
         </p>
-        <p className="muted small">Cloud backup and AI features will need an account once they’re enabled.</p>
+        <p className="muted small">Cloud backup needs an account, which this copy of the app doesn’t have set up.</p>
       </Card>
     );
   }
@@ -105,13 +106,14 @@ function AccountCard() {
         >
           Sign out
         </Button>
+        <DeleteAccount />
       </Card>
     );
   }
   return (
     <Card>
       <h3>Account</h3>
-      <p className="muted small">You can design without an account. Your projects are saved on this device; cloud backup isn’t available yet.</p>
+      <p className="muted small">You can design without an account. Sign in to back up your designs to the cloud and get them back on another phone.</p>
       <AuthForms />
     </Card>
   );
@@ -162,6 +164,7 @@ export function ProfileScreen() {
       <div className="stack">
         <ProfileHero />
         <AccountCard />
+        <CloudCard />
         <Card>
           <h3>Forge Academy</h3>
           <p className="muted small">Hands-on tutorials that run inside the app. Your progress is saved on this device.</p>
@@ -175,6 +178,10 @@ export function ProfileScreen() {
           <p className="muted small">
             AvatarForge is an independent tool and isn’t made by or affiliated with Roblox. Roblox decides creator eligibility, upload
             fees, moderation and Marketplace publishing.
+          </p>
+          <p className="af-sync-row" style={{ margin: 0 }}>
+            <a href="#/privacy">Privacy policy</a>
+            <a href="#/terms">Terms of use</a>
           </p>
           <p className="muted small">Version {__APP_VERSION__}</p>
         </Card>

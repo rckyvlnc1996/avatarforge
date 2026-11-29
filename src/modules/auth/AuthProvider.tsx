@@ -30,6 +30,13 @@ export interface AuthApi {
   signOut(): Promise<AuthResult>;
   sendPasswordReset(email: string): Promise<AuthResult>;
   updatePassword(password: string): Promise<AuthResult>;
+  /** The Supabase client (loaded on demand), or null in local mode. Used by cloud sync. */
+  getClient(): Promise<SupabaseClient> | null;
+  /**
+   * Deletes the account and everything stored for it in the cloud (server function `delete-account`), then signs out.
+   * Designs saved on this phone are not touched.
+   */
+  deleteAccount(): Promise<AuthResult>;
 }
 
 const AuthContext = createContext<AuthApi | null>(null);
@@ -143,6 +150,18 @@ export function AuthProvider({ children, config = ENV_CONFIG }: { children: Reac
             ? { ok: false, message: friendlyAuthError(error) }
             : { ok: true, message: 'If an account exists for that email, a reset link is on its way.' };
         }),
+      getClient: () => (config ? getClient(config) : null),
+      deleteAccount: () =>
+        run(async (c) => {
+          const { error } = await c.functions.invoke('delete-account', { method: 'POST' });
+          if (error) {
+            const status = (error as { context?: { status?: number } }).context?.status;
+            if (status === 404) return { ok: false, message: 'Account deletion isn’t available yet: the server function hasn’t been deployed.' };
+            return { ok: false, message: friendlyAuthError(error) };
+          }
+          await c.auth.signOut().catch(() => undefined);
+          return { ok: true, message: 'Your account and cloud backups were deleted. Designs on this phone are still here.' };
+        }),
       updatePassword: (password) =>
         run(async (c) => {
           const { error } = await c.auth.updateUser({ password });
@@ -151,7 +170,7 @@ export function AuthProvider({ children, config = ENV_CONFIG }: { children: Reac
           return { ok: true, message: 'Password updated.' };
         }),
     }),
-    [status, user, run],
+    [status, user, run, config],
   );
 
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>;

@@ -278,6 +278,22 @@ button.af-card:active { transform: scale(0.99); }
 }
 .af-project-meta { font-size: 12px; color: var(--text-muted); padding: 0 var(--space-1); }
 .af-project-status { padding: 0 var(--space-1); }
+
+/* Cloud backup badge on project cards (Milestone 10). Colour is never the only signal: icon + words. */
+.af-cloud { font-size: var(--text-xs); color: var(--text-faint); padding: 0 var(--space-1); white-space: nowrap; }
+.af-cloud--backed-up { color: var(--text-muted); }
+.af-cloud--syncing { color: var(--accent); }
+.af-cloud--error { color: var(--danger); }
+.af-cloud--conflict { color: var(--warning); font-weight: 600; }
+
+/* Cloud backup card in Profile. */
+.af-sync-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.af-sync-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.af-sync-list li { background: var(--surface-2); border-radius: var(--radius-md); padding: var(--space-3); display: grid; gap: var(--space-2); }
+.af-legal { max-width: 68ch; line-height: 1.6; }
+.af-legal h2 { font-size: var(--text-lg); margin: var(--space-6) 0 var(--space-2); }
+.af-legal p, .af-legal li { color: var(--text-muted); }
+.af-legal-note { border-left: 3px solid var(--warning); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-radius: var(--radius-sm); }
 .af-project-more {
   position: absolute;
   top: var(--space-2);

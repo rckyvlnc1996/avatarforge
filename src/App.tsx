@@ -6,6 +6,8 @@ import { BottomNav, type Tab } from './modules/shared/BottomNav';
 import { dismissPwaNotice, applyPwaUpdate, usePwaStatus } from './modules/shared/pwa';
 import { useRoute, type Route } from './modules/shared/router';
 import { useOnline } from './modules/shared/useOnline';
+import { useSync } from './modules/shared/syncContext';
+import { SyncProvider } from './modules/sync/SyncProvider';
 import { Button, EmptyState, ErrorBoundary, Spinner, ToastProvider } from './modules/shared/ui';
 import { HomeScreen } from './modules/home/HomeScreen';
 
@@ -23,6 +25,7 @@ const ProductScreen = lazy(() => import('./modules/products/ProductScreen').then
 const CollectionsScreen = lazy(() => import('./modules/products/CollectionsScreen').then((m) => ({ default: m.CollectionsScreen })));
 const AcademyScreen = lazy(() => import('./modules/academy/AcademyScreen').then((m) => ({ default: m.AcademyScreen })));
 const ProfileScreen = lazy(() => import('./modules/profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
+const LegalScreen = lazy(() => import('./modules/profile/LegalScreen').then((m) => ({ default: m.LegalScreen })));
 
 interface Resolved {
   tab: Tab | null;
@@ -68,6 +71,10 @@ export function resolveRoute(route: Route): Resolved {
       return { tab: 'home', screen: <AcademyScreen /> };
     case 'profile':
       return { tab: 'profile', screen: <ProfileScreen /> };
+    case 'privacy':
+      return { tab: 'profile', screen: <LegalScreen key="privacy" page="privacy" /> };
+    case 'terms':
+      return { tab: 'profile', screen: <LegalScreen key="terms" page="terms" /> };
     default:
       return notFound();
   }
@@ -97,11 +104,21 @@ function notFound(): Resolved {
 function Banners() {
   const online = useOnline();
   const pwa = usePwaStatus();
+  const sync = useSync();
+  const conflicts = sync?.conflicts.length ?? 0;
   return (
     <>
       {!online && (
         <div className="af-banner af-banner--warning" role="status">
-          You’re offline. Your designs still save on this device.
+          You’re offline. Your designs still save on this device{sync?.available ? ' and back up when you reconnect' : ''}.
+        </div>
+      )}
+      {conflicts > 0 && (
+        <div className="af-banner af-banner--warning" role="status">
+          {conflicts === 1 ? '1 design was' : `${conflicts} designs were`} changed on this phone and another device. Choose which version to keep.
+          <a className="af-btn af-btn--secondary" href="#/profile">
+            Review
+          </a>
         </div>
       )}
       {pwa.needRefresh && (
@@ -137,6 +154,7 @@ export function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
+        <SyncProvider>
         <ToastProvider>
           <div className="af-app">
             <Banners />
@@ -145,6 +163,7 @@ export function App() {
           {!fullScreen && <BottomNav active={tab} />}
           <TutorialOverlay />
         </ToastProvider>
+        </SyncProvider>
       </AuthProvider>
     </ErrorBoundary>
   );

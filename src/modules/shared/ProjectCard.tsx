@@ -5,6 +5,27 @@ import type { SaveState } from '../core/autosave';
 import type { ProjectDocument } from '../core/schema';
 import { getAsset } from '../core/storage';
 import { href } from './router';
+import { useSync, type CloudBadge } from './syncContext';
+
+const CLOUD_LABEL: Record<CloudBadge, string> = {
+  'backed-up': 'Backed up',
+  waiting: 'Waiting to back up',
+  syncing: 'Backing up…',
+  error: 'Backup failed',
+  conflict: 'Choose a version',
+};
+const CLOUD_ICON: Record<CloudBadge, string> = { 'backed-up': '☁', waiting: '⇡', syncing: '⟳', error: '!', conflict: '⇄' };
+
+/** Small cloud backup badge; shows nothing when signed out or in local mode. */
+export function CloudStatus({ doc }: { doc: ProjectDocument }) {
+  const info = useSync()?.projectInfo(doc.id, doc.ownerId, doc.sync.cloud) ?? null;
+  if (!info) return null;
+  return (
+    <span className={`af-cloud af-cloud--${info.badge}`} title={info.error ?? undefined}>
+      <span aria-hidden="true">{CLOUD_ICON[info.badge]}</span> {CLOUD_LABEL[info.badge]}
+    </span>
+  );
+}
 
 export function relativeTime(iso: string, now = Date.now()): string {
   const diff = Math.max(0, now - new Date(iso).getTime());
@@ -75,6 +96,7 @@ export function ProjectCard({ doc, onMore, thumb }: { doc: ProjectDocument; onMo
           {doc.name}
         </span>
         <span className="af-project-meta">Edited {relativeTime(doc.updatedAt)}</span>
+        <CloudStatus doc={doc} />
         {doc.metadata.publishStatus !== 'draft' && doc.metadata.publishStatus !== 'editing' && (
           <span className="af-project-status">
             <StatusBadge status={doc.metadata.publishStatus} />

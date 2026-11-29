@@ -24,7 +24,33 @@ export const PALETTE_PRESETS: PalettePreset[] = [
   { id: 'snow', name: 'Snow', colors: { primary: '#ffffff', secondary: '#111827', accent: '#ef4444' } },
   { id: 'sunset', name: 'Sunset', colors: { primary: '#7c2d12', secondary: '#fed7aa', accent: '#f43f5e' } },
   { id: 'neon', name: 'Neon', colors: { primary: '#0f172a', secondary: '#a3e635', accent: '#22d3ee' } },
+  // Curated sets: second colour on main colour is at least 4.5:1 and details on main at least 3:1 (WCAG AA for text / large text).
+  { id: 'midnight-neon', name: 'Midnight Neon', colors: { primary: '#0b0420', secondary: '#f0abfc', accent: '#22d3ee' } },
+  { id: 'pastel-dream', name: 'Pastel Dream', colors: { primary: '#e9d5ff', secondary: '#6d28d9', accent: '#db2777' } },
+  { id: 'woodland-camo', name: 'Woodland Camo', colors: { primary: '#3f4f24', secondary: '#d6d3a8', accent: '#a3b86c' } },
+  { id: 'cherry-blossom', name: 'Cherry Blossom', colors: { primary: '#fce7f3', secondary: '#9d174d', accent: '#db2777' } },
+  { id: 'arctic', name: 'Arctic', colors: { primary: '#e0f2fe', secondary: '#0c4a6e', accent: '#0284c7' } },
+  { id: 'lava', name: 'Lava', colors: { primary: '#1c0a05', secondary: '#fdba74', accent: '#ef4444' } },
+  { id: 'deep-sea', name: 'Deep Sea', colors: { primary: '#082f49', secondary: '#bae6fd', accent: '#2dd4bf' } },
+  { id: 'retro-arcade', name: 'Retro Arcade', colors: { primary: '#1e1b4b', secondary: '#facc15', accent: '#f472b6' } },
+  { id: 'monochrome', name: 'Monochrome', colors: { primary: '#171717', secondary: '#fafafa', accent: '#a3a3a3' } },
+  { id: 'royal-gold', name: 'Royal Gold', colors: { primary: '#1e1b4b', secondary: '#fef3c7', accent: '#f59e0b' } },
+  { id: 'candy-pop', name: 'Candy Pop', colors: { primary: '#fdf2f8', secondary: '#be185d', accent: '#7c3aed' } },
+  { id: 'earth-tones', name: 'Earth Tones', colors: { primary: '#78350f', secondary: '#fef3c7', accent: '#fbbf24' } },
 ];
+
+/** WCAG relative-luminance contrast ratio between two #rrggbb colours (1–21). */
+export function contrastRatio(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
 
 export const ROLE_LABELS: Record<ColorRole, string> = {
   primary: 'Main colour',

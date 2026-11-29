@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPalette, currentPalette, PALETTE_PRESETS, usedRoles } from './palette';
+import { applyPalette, contrastRatio, currentPalette, PALETTE_PRESETS, usedRoles } from './palette';
 import type { Layer } from './schema';
 
 const base = { name: 'L', visible: true, locked: false, opacity: 1, x: 0, y: 0, width: 10, height: 10, rotation: 0 };
@@ -33,7 +33,18 @@ describe('colour roles', () => {
     expect(out[1]).toBe(layers[1]);
   });
 
-  it('has valid preset colours', () => {
+  it('has valid, uniquely named preset colours', () => {
     for (const p of PALETTE_PRESETS) for (const c of Object.values(p.colors)) expect(c).toMatch(/^#[0-9a-f]{6}$/);
+    expect(new Set(PALETTE_PRESETS.map((p) => p.id)).size).toBe(PALETTE_PRESETS.length);
+    expect(new Set(PALETTE_PRESETS.map((p) => p.name)).size).toBe(PALETTE_PRESETS.length);
+    expect(PALETTE_PRESETS.length).toBeGreaterThanOrEqual(22);
+  });
+
+  it('keeps text legible in the curated presets (AA)', () => {
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 0);
+    for (const p of PALETTE_PRESETS.slice(10)) {
+      expect(contrastRatio(p.colors.secondary, p.colors.primary), `${p.name} second colour`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(p.colors.accent, p.colors.primary), `${p.name} details colour`).toBeGreaterThanOrEqual(3);
+    }
   });
 });

@@ -1,5 +1,6 @@
 import { newId } from '../core/schema';
 import { getAsset, putAsset, type AssetRecord } from '../core/storage';
+import { downscaleSize, probeImageSize } from './imageImport';
 
 export function canvasToBlob(canvas: HTMLCanvasElement, type = 'image/png', quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
@@ -19,6 +20,36 @@ export async function decodeBlob(blob: Blob): Promise<CanvasImageSource & { widt
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** Bytes read from the start of a file to find its size (EXIF blocks before the JPEG frame header can be large). */
+const PROBE_BYTES = 256 * 1024;
+
+/**
+ * Decodes an image no bigger than `maxSide` on its longest side (aspect kept). Large photos are decoded straight to
+ * the small size with createImageBitmap's resize options, so a 12 MP photo never needs ~48 MB of pixels at once.
+ * Falls back to a full decode when the size can't be read, resizing isn't supported, or the result looks wrong.
+ */
+export async function decodeBlobWithin(blob: Blob, maxSide: number): Promise<CanvasImageSource & { width: number; height: number }> {
+  if (typeof createImageBitmap === 'function') {
+    const size = await blob
+      .slice(0, PROBE_BYTES)
+      .arrayBuffer()
+      .then((buf) => probeImageSize(new Uint8Array(buf)))
+      .catch(() => null);
+    if (size && Math.max(size.width, size.height) > maxSide) {
+      const target = downscaleSize(size.width, size.height, maxSide);
+      try {
+        const bmp = await createImageBitmap(blob, { resizeWidth: target.width, resizeHeight: target.height, resizeQuality: 'high' });
+        // Guard against a misread header (e.g. unexpected rotation): the aspect ratio must match.
+        if (Math.abs(bmp.width / bmp.height - target.width / target.height) < 0.02) return bmp;
+        bmp.close();
+      } catch {
+        // Resize options unsupported: decode normally below.
+      }
+    }
+  }
+  return decodeBlob(blob);
 }
 
 /** Saves canvas pixels as a new immutable asset of the project. */

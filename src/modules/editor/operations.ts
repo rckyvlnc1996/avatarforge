@@ -1,9 +1,9 @@
 import type { ProjectDocument } from '../core/schema';
 import type { AssetRecord } from '../core/storage';
 import { regionAt, usesClassicTemplate, type Rect } from '../templates/geometry';
-import { decodeBlob, saveCanvasAsset } from './assets';
+import { decodeBlobWithin, saveCanvasAsset } from './assets';
 import { applyMask, floodFillMask, rgbToHex } from './floodFill';
-import { downscaleSize, ImageImportError, validateImageFile } from './imageImport';
+import { downscaleSize, ImageImportError, MAX_IMAGE_SIDE, validateImageFile } from './imageImport';
 import type { Point } from './layers';
 import { createCanvas } from './render';
 
@@ -57,9 +57,10 @@ export function sampleColor(design: HTMLCanvasElement, p: Point): string | null 
  */
 export async function importImageFile(projectId: string, file: File): Promise<{ asset: AssetRecord; pixels: HTMLCanvasElement }> {
   const type = validateImageFile(file);
-  let decoded: Awaited<ReturnType<typeof decodeBlob>>;
+  let decoded: Awaited<ReturnType<typeof decodeBlobWithin>>;
   try {
-    decoded = await decodeBlob(file);
+    // Decoded at (about) the stored size, not full camera resolution.
+    decoded = await decodeBlobWithin(file, MAX_IMAGE_SIDE);
   } catch {
     throw new ImageImportError(`“${file.name}” couldn’t be opened. It may be damaged.`);
   }

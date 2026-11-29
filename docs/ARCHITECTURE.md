@@ -68,7 +68,9 @@ Boundary rules:
 | Raster data | Drawings and imported images stored as PNG blobs in the `assets` store, referenced by id | Project JSON stays small and editable |
 | Image edits | Crop and colour adjustment stored on the layer, applied at draw time | Original pixels never change; fully undoable |
 | Template geometry | Constants measured from Roblox's official template PNGs, re-checkable with `npm run verify:template` | Spec forbids invented layouts |
-| 3D | Three.js, lazy-loaded (Milestone 5) | Spec |
+| 3D | Three.js core + OrbitControls in a lazy chunk; hand-built box geometry with per-face UVs (`avatar-preview/uv.ts`) | Spec; exact control over template mapping; testable without WebGL |
+| 3D textures | Two composed 585×559 canvases (torso+arms, legs) + head | Shirts and pants share template coordinates but go on different limbs |
+| R15 | Boxes split at the official R15 dotted lines | Approximation; real R15 meshes/UVs aren't published as geometry |
 | Hosting | GitHub Pages via Actions | Free, no extra account; Supabase hosts backend |
 
 ## Offline and persistence

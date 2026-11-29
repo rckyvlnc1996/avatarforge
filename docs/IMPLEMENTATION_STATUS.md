@@ -8,9 +8,9 @@ _Last updated: 2026-11-29_
 | 1 | Application foundation | ✅ Done (accounts need Supabase setup) |
 | 2 | Projects and local storage | ✅ Done |
 | 3 | Classic clothing editor | ✅ Done |
-| 4 | Guided and Quick Edit modes | ⏳ Next |
-| 5 | 3D avatar preview | — |
-| 6 | AI Design Assistant | — |
+| 4 | Guided and Quick Edit modes | ✅ Done |
+| 5 | 3D avatar preview | ✅ Done (needs a check on the phone) |
+| 6 | AI Design Assistant | ⏳ Next |
 | 7 | Export Center | — |
 | 8 | Roblox Publishing Assistant | — |
 | 9 | Forge Academy and product preparation | — |
@@ -118,9 +118,34 @@ _Last updated: 2026-11-29_
   copies, recolour-by-role, Templates screen, Guided flow, modes and tips, Guided recolour + undo + mode switch,
   fit/fill math per region, clip round-trip).
 
-## Next: Milestone 5 — 3D avatar preview
-- Three.js (lazy-loaded) blocky R6 avatar first, template regions mapped to body faces, rotate/zoom, lighting and
-  background, front/back inspection; R15 where practical.
+## Milestone 5 — 3D avatar preview ✅
+- **Module** `src/modules/avatar-preview/`, loaded only when opened. Three.js (core + OrbitControls) sits in its own
+  chunk (~138 KB gzipped); the startup bundle doesn't include it.
+- **Avatar** (`rig.ts`, `uv.ts`): blocky R6 body (torso 2×2×1, arms/legs 1×2×1 studs, head with a simple original face).
+  Every box face samples its verified template region. Faces are mapped "as seen from outside", following how the
+  official template net folds: FRONT reads correctly from the front, BACK from behind, R/L are the avatar's right/left,
+  and the right-arm/leg group is the left half of the image. Unit tests check every seam of the net.
+- **R15** ("Jointed"): torso and limbs split at the official dotted R15 lines (torso y=170; limbs y=407 and y=446),
+  so each segment shows the matching rows of its faces. This is an approximation: real R15 bodies are meshes with
+  their own proportions and UVs, and Roblox's exact R15 clothing mapping isn't published as geometry.
+- **Clothing** (`compose.ts`): torso/arm texture = skin → pants torso → shirt → T-shirt on the torso front; legs =
+  skin → pants. Transparent pixels show skin; a solid design background covers the part (as on Roblox, and the
+  preview says so). "Wear with" pairs the project with another clothing type (e.g. shirt + pants).
+- **Controls**: drag to turn, pinch to zoom, Front/Back/Left/Right/Reset, R6/R15, skin colours, background colours,
+  Soft/Studio/Dramatic lighting, "Save screenshot" (share sheet, or download if sharing files isn't supported),
+  "Orientation check" (each template face drawn in colour with its name and a ▲ top marker).
+- **Performance**: renders only when the camera moves or a setting changes; pauses while the app is hidden; pixel ratio
+  capped at 2; no mipmaps; all GPU resources released on close.
+- **Entry points**: editor header **3D** button (shows the live design, unsaved strokes included) and **View on 3D
+  avatar** on the project screen (`#/preview/<id>`, renders the saved project with its images).
+- **No WebGL**: a clear message instead of the avatar. Disclaimer always shown: "Preview only — Roblox may render
+  clothing slightly differently."
+- Tests: 22 (UV corners, face winding/orientation, seams, R15 cuts, rig sizes, texture order, no-WebGL fallback,
+  design error, pairing list, route).
+
+## Next: Milestone 6 — AI Design Assistant
+- Provider abstraction, server-side endpoint (Supabase Edge Function), structured project operations, preview/apply,
+  undo, credit tracking. Without credentials the app must say AI isn't configured (no fake generation).
 
 ## Roadmap after the first release
 - **3D body-changing accessories (owner request, 2026-11-29).** Trending UGC that reshapes how an avatar's body looks.
@@ -132,4 +157,5 @@ _Last updated: 2026-11-29_
 
 ## Owner actions pending
 - Test templates, Guided creation, modes and image-in-a-part on the phone (checklists in `TESTING.md`).
+- Test the 3D preview on the phone, especially the **Orientation check** (checklist in `TESTING.md`).
 - Optional: Supabase project for accounts (the app works in local mode without it).

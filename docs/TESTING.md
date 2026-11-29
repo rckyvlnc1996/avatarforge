@@ -14,6 +14,8 @@
 - CI runs the same steps on GitHub Actions (`.github/workflows/ci.yml`).
 - jsdom has no 2D canvas: pixel-level logic (flood fill, view math, crop geometry) is tested as pure functions, and the
   editor screen test covers editing, autosave, undo/redo and reopening without drawing pixels.
+- The 3D preview's mapping (UV corners, face orientation, net seams, R15 cuts) and texture order are pure functions with
+  unit tests; jsdom has no WebGL, so the screen test covers the no-WebGL fallback, errors, pairing and routing.
 - `npm run verify:template` (network) re-checks the Shirt/Pants template regions against Roblox's official files.
 
 ### Templates, Guided and modes checklist (Milestone 4)
@@ -27,6 +29,16 @@
 6. On a template, long-press a graphic (e.g. the heart) → Replace graphic with a photo.
 7. ⋯ → Duplicate design → you're editing a copy; the original is unchanged in Projects.
 8. Tips: a 💡 tip shows; ✕ hides it for good.
+
+### 3D preview checklist (Milestone 5)
+1. Open a Shirt in the editor → tap **3D**. The avatar wears the design; drag to turn, pinch to zoom; the page doesn't scroll.
+2. Tap **Orientation check**: from the front you should read FRONT on the chest, and BACK when you tap **Back**.
+   **Left** shows the avatar's left side (its L faces), **Right** its R faces; every label reads upright with ▲ at the top.
+3. Turn the check off. Text written on the front of the shirt reads left-to-right from the front, and back text from behind.
+4. **Wear with** → pick a Pants project → legs and lower torso show the pants, shirt on top.
+5. Try **Jointed (R15)**, skin and background colours, and the lighting options.
+6. **Save screenshot** → the share sheet (or a download) gives a PNG of the current view.
+7. From Projects → a project → **View on 3D avatar** opens the same preview of the saved design.
 
 ## Planned
 - Browser tests (Playwright) for the acceptance journeys run in GitHub Actions, since a phone can't run a headless browser

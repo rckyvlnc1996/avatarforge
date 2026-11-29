@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 
@@ -17,13 +17,14 @@ async function go(hash: string) {
 }
 
 describe('App shell', () => {
-  it('shows Home with the primary create action and four-tab bottom navigation', () => {
+  it('shows Home with the primary create action and five-tab bottom navigation', () => {
     render(<App />);
     expect(screen.getByRole('heading', { level: 1, name: 'AvatarForge' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /create new design/i }).getAttribute('href')).toBe('#/create');
     const nav = screen.getByRole('navigation', { name: 'Main' });
     const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent);
-    expect(labels).toEqual(['Home', 'Create', 'Projects', 'Profile']);
+    expect(labels).toEqual(['Home', 'Library', 'Create', 'Publish', 'Profile']);
+    expect(nav.querySelector('.af-nav-create')?.getAttribute('href')).toBe('#/create');
     expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Home');
   });
 
@@ -47,12 +48,12 @@ describe('App shell', () => {
     expect(screen.queryByRole('button', { name: /sign in/i })).toBeNull();
   });
 
-  it('switches theme from Profile', async () => {
+  it('marks Publish active on the export and publishing screens', async () => {
     render(<App />);
-    await go('#/profile');
-    fireEvent.click(await screen.findByRole('button', { name: 'Light' }));
-    expect(document.documentElement.dataset.theme).toBe('light');
-    fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
-    expect(document.documentElement.dataset.theme).toBe('dark');
+    await go('#/export');
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Publish');
+    await go('#/projects');
+    expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Library');
   });
 });

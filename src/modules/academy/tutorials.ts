@@ -85,7 +85,7 @@ export const TUTORIALS: Tutorial[] = [
     icon: '👕',
     minutes: 2,
     steps: [
-      { id: 'open-projects', title: 'Open Projects', body: 'Tap Projects at the bottom.', target: ['nav-projects'], trigger: { route: '/projects' } },
+      { id: 'open-projects', title: 'Open your Library', body: 'Tap Library at the bottom.', target: ['nav-projects'], trigger: { route: '/projects' } },
       {
         id: 'open-product',
         title: 'Open a design’s Product page',
@@ -120,7 +120,7 @@ export const TUTORIALS: Tutorial[] = [
       {
         id: 'open-design',
         title: 'Open a design',
-        body: 'Open any design in the editor (Projects → tap a design).',
+        body: 'Open any design in the editor (Library → tap a design).',
         target: ['nav-projects'],
         trigger: { event: 'editor-opened' },
       },
@@ -146,8 +146,8 @@ export const TUTORIALS: Tutorial[] = [
       {
         id: 'open-export',
         title: 'Open Export & publish',
-        body: 'From Home, tap “Export & publish”. (In the editor it’s ⋯ → Export PNG.)',
-        target: ['home-export', 'editor-export', 'nav-home'],
+        body: 'Tap Publish at the bottom. (In the editor it’s ⋯ → Export PNG.)',
+        target: ['nav-publish', 'home-export', 'editor-export'],
         trigger: { route: '/export' },
       },
       { id: 'pick', title: 'Pick a design', body: 'Tap the design you want to export.', trigger: { route: '/export/' } },

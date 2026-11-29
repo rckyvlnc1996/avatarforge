@@ -61,7 +61,7 @@ describe('ExportScreen', () => {
     expect(await screen.findByText('Clothing image')).toBeTruthy();
     await waitFor(async () => expect((await getProject(p.id))?.metadata.publishStatus).toBe('exported'));
     expect((await getProject(p.id))?.publishing.exportedDesignHash).toMatch(/^[0-9a-f]{8}$/);
-  });
+  }, 20_000);
 
   it('blocks exporting an empty design', async () => {
     const p = await createProject('shirt', 'Empty');

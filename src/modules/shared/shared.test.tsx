@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { parseHash } from './router';
-import { resolveTheme } from './theme';
+import { applyTheme, THEME_COLOR } from './theme';
 import { ConfirmDialog } from './ui';
 
 describe('parseHash', () => {
@@ -17,12 +17,17 @@ describe('parseHash', () => {
   });
 });
 
-describe('resolveTheme', () => {
-  it('follows the system preference only in system mode', () => {
-    expect(resolveTheme('system', true)).toBe('light');
-    expect(resolveTheme('system', false)).toBe('dark');
-    expect(resolveTheme('dark', true)).toBe('dark');
-    expect(resolveTheme('light', false)).toBe('light');
+describe('applyTheme', () => {
+  it('uses the single dark theme and clears the old preference', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    document.head.appendChild(meta);
+    localStorage.setItem('af-theme', 'light');
+    applyTheme();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(meta.getAttribute('content')).toBe(THEME_COLOR);
+    expect(localStorage.getItem('af-theme')).toBeNull();
+    meta.remove();
   });
 });
 

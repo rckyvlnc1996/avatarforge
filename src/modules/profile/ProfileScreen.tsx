@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { AuthForms, NewPasswordForm, useAuth } from '../auth';
-import { useTheme, type ThemePreference } from '../shared/theme';
 import { Button, Card, Spinner, useToast } from '../shared/ui';
 
 function formatBytes(n: number): string {
@@ -63,12 +62,6 @@ function StorageInfo() {
   );
 }
 
-const THEMES: { value: ThemePreference; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'light', label: 'Light' },
-];
-
 function AccountCard() {
   const auth = useAuth();
   const toast = useToast();
@@ -122,8 +115,6 @@ function AccountCard() {
 }
 
 export function ProfileScreen() {
-  const [theme, setTheme] = useTheme();
-
   return (
     <main className="af-screen">
       <header className="af-screen-header">
@@ -131,16 +122,6 @@ export function ProfileScreen() {
       </header>
       <div className="stack">
         <AccountCard />
-        <Card>
-          <h3>Appearance</h3>
-          <div className="af-segmented" role="group" aria-label="Theme">
-            {THEMES.map((t) => (
-              <button key={t.value} type="button" aria-pressed={theme === t.value} onClick={() => setTheme(t.value)}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </Card>
         <Card>
           <h3>Forge Academy</h3>
           <p className="muted small">Hands-on tutorials that run inside the app. Your progress is saved on this device.</p>

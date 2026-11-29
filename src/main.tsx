@@ -1,13 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { applyTheme, readThemePreference } from './modules/shared/theme';
+import { applyTheme } from './modules/shared/theme';
 import { markNeedRefresh, markOfflineReady, setPwaUpdater } from './modules/shared/pwa';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/ui.css';
 
-applyTheme(readThemePreference());
+applyTheme();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Root element #root not found');

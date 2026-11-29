@@ -54,11 +54,11 @@ export function resolveRoute(route: Route): Resolved {
       }
       return notFound();
     case 'export':
-      if (route.segments[1]) return { tab: null, screen: <ExportScreen key={route.segments[1]} id={route.segments[1]} /> };
-      return { tab: 'home', screen: <ExportHub /> };
+      if (route.segments[1]) return { tab: 'publish', screen: <ExportScreen key={route.segments[1]} id={route.segments[1]} /> };
+      return { tab: 'publish', screen: <ExportHub /> };
     case 'publish':
-      if (route.segments[1]) return { tab: null, screen: <PublishingScreen key={route.segments[1]} id={route.segments[1]} /> };
-      return { tab: 'home', screen: <ExportHub /> };
+      if (route.segments[1]) return { tab: 'publish', screen: <PublishingScreen key={route.segments[1]} id={route.segments[1]} /> };
+      return { tab: 'publish', screen: <ExportHub /> };
     case 'product':
       if (route.segments[1]) return { tab: 'projects', screen: <ProductScreen key={route.segments[1]} id={route.segments[1]} /> };
       return notFound();

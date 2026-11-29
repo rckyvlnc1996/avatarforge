@@ -1,6 +1,7 @@
 import { applySyncedProgress, clearProgressReset, getProgressForSync, pendingProgressReset } from '../academy/store';
 import { notifyCollections } from '../core/product';
 import {
+  afterTime,
   collectionSyncKey,
   deleteCloudSync,
   deleteCollectionIfUnchanged,
@@ -177,7 +178,8 @@ class CollectionSync {
       Object.keys(merged.members).every((id) => sameClock(merged.members[id], local.members?.[id])) &&
       local.ownerId === this.o.userId;
     if (!same) {
-      const record = toRecord(merged, base, this.o.userId, now.toISOString());
+      const at = now.toISOString();
+      const record = toRecord(merged, base, this.o.userId, local && at <= local.updatedAt ? afterTime(local.updatedAt) : at);
       if (!(await putCollectionIfUnchanged(record, local?.updatedAt ?? null))) return false;
       stamp = record.updatedAt;
       this.changed = true;

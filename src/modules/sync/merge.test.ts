@@ -55,6 +55,13 @@ describe('collection clocks', () => {
     expect(readded.nameUpdatedAt).toBe(T2);
   });
 
+  it('gives two changes in the same millisecond different times (so sync never misses the second)', () => {
+    const created = stampCollection(undefined, base, T1);
+    const removed = stampCollection(created, { ...created, projectIds: [], updatedAt: T1 }, T1);
+    expect(removed.updatedAt > T1).toBe(true);
+    expect(isMember(removed.members?.a)).toBe(false);
+  });
+
   it('fills in clocks for collections saved before sync existed', () => {
     const stamped = stampCollection(base, { ...base, projectIds: [], updatedAt: T2 }, T2);
     expect(stamped.members).toEqual({ a: { addedAt: T1, removedAt: T2 } });

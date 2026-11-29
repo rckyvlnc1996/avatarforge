@@ -85,7 +85,10 @@ export interface CollectionRecord {
  * Fills in the sync clocks of a collection from what changed since `prev`: a renamed collection gets a new
  * `nameUpdatedAt`, added projects a new `addedAt`, removed projects a `removedAt` tombstone. `at` = time of the change.
  */
-export function stampCollection(prev: CollectionRecord | undefined, next: CollectionRecord, at: string): CollectionRecord {
+export function stampCollection(prev: CollectionRecord | undefined, next: CollectionRecord, changeAt: string): CollectionRecord {
+  // Every change gets a strictly later time, even two in the same millisecond: sync spots changes by `updatedAt`.
+  const at = prev && changeAt <= prev.updatedAt ? afterTime(prev.updatedAt) : changeAt;
+  next = { ...next, updatedAt: at > next.updatedAt ? at : next.updatedAt };
   const members: Record<string, MemberClock> = { ...(prev?.members ?? next.members ?? {}) };
   const before = new Set(prev?.projectIds ?? []);
   // Older records (before sync) have no clocks: their projects count as added when the collection last changed.
@@ -97,6 +100,11 @@ export function stampCollection(prev: CollectionRecord | undefined, next: Collec
   for (const id of before) if (!after.has(id)) members[id] = { addedAt: members[id]?.addedAt ?? null, removedAt: at };
   const nameUpdatedAt = !prev ? (next.nameUpdatedAt ?? at) : prev.name !== next.name ? at : (prev.nameUpdatedAt ?? prev.createdAt);
   return { ...next, nameUpdatedAt, members };
+}
+
+/** One millisecond after an ISO time. */
+export function afterTime(iso: string): string {
+  return new Date(new Date(iso).getTime() + 1).toISOString();
 }
 
 /** Sync bookkeeping for a collection (`collection:<id>`), the export history (`exports`) or Academy progress (`academy`). */

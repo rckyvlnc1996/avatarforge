@@ -232,7 +232,7 @@ _Last updated: 2026-11-29_
   clears the cloud's older rows. The database triggers apply the same merge rules, so a stale write can't undo a newer
   change. Per-item errors with back-off (bookkeeping in the new IndexedDB store `cloudSync`, DB version 6).
 - Google sign-in deferred by the owner.
-- Tests: sync engine (19, incl. Journey D), library sync (14) and merge rules (6), delete-account logic (3), cloud UI (7).
+- Tests: sync engine (19, incl. Journey D), library sync (14) and merge rules (7), delete-account logic (3), cloud UI (7).
   Database policy tests (45 pgTAP checks, Journey F, incl. collections, exports and Academy progress isolation and
   server-side merge rules; 19 before library sync) pass on GitHub Actions; CI, Pages deploy and the database-deploy workflow
   (skipping until the secrets exist) are green as of commit d3565e7.

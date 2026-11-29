@@ -5,6 +5,7 @@ import { duplicateProject, pruneUnusedAssets } from '../core/projects';
 import { NO_CROP, type FitMode, type ImageLayer, type Layer, type PatternKind, type ProjectDocument } from '../core/schema';
 import { SaveIndicator } from '../shared/ProjectCard';
 import { navigate, useRoute } from '../shared/router';
+import { ForgeAiComingSoonSheet } from '../ai/ComingSoon';
 import { BottomSheet, Button, ConfirmDialog, EmptyState, Spinner, useToast } from '../shared/ui';
 import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
 import { CANVAS_REGION_ID, clipTargets, placementTargets, regionAt, regionLabel, usesClassicTemplate } from '../templates/geometry';
@@ -43,7 +44,7 @@ import { toolInfo, type ToolId } from './tools';
 import './editor.css';
 
 type FillMode = 'part' | 'area' | 'all';
-type Sheet = 'add' | 'layers' | 'color' | 'menu' | 'palette' | 'part-image' | null;
+type Sheet = 'ai' | 'add' | 'layers' | 'color' | 'menu' | 'palette' | 'part-image' | null;
 /** What the next picked image file is for. */
 type ImageTask = { kind: 'new' } | { kind: 'part' } | { kind: 'replace'; layerId: string };
 type TextTask = { mode: 'add'; at: Point } | { mode: 'edit'; id: string } | null;
@@ -683,6 +684,7 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         onCancel={() => setConfirmDelete(null)}
         onConfirm={() => confirmDelete && deleteLayer(confirmDelete)}
       />
+      <ForgeAiComingSoonSheet open={sheet === 'ai'} onClose={() => setSheet(null)} />
       <BottomSheet open={sheet === 'menu'} onClose={() => setSheet(null)} title="Editor options">
         <div className="af-sheet-list">
           <button type="button" className="af-sheet-item" aria-pressed={showGuide} onClick={() => setShowGuide((v) => !v)}>
@@ -703,6 +705,9 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
               📚 Layers
             </button>
           )}
+          <button type="button" className="af-sheet-item" onClick={() => setSheet('ai')}>
+            ✨ Forge AI <span className="af-badge">Coming soon</span>
+          </button>
           <button type="button" className="af-sheet-item" onClick={() => void duplicateDesign()}>
             📄 Duplicate design
           </button>

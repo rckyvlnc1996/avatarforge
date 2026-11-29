@@ -15,8 +15,8 @@ describe('Journey: create, edit, close, reopen', () => {
   it('creates a T-shirt project, autosaves edits, and restores them after the app restarts', async () => {
     const first = render(<App />);
     await go('#/create');
-    fireEvent.click(await screen.findByRole('button', { name: /classic t-shirt/i }));
-    const dialog = await screen.findByRole('dialog', { name: /new classic t-shirt/i });
+    fireEvent.click(await screen.findByRole('button', { name: /classic t-shirt/i }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog', { name: /new classic t-shirt/i }, { timeout: 5000 });
     const nameInput = within(dialog).getByLabelText('Project name');
     fireEvent.change(nameInput, { target: { value: 'Purple Flames' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));

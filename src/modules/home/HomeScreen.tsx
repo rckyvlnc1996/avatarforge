@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { ForgeAiCard } from '../ai/ComingSoon';
 import { ProjectCard, ProjectThumb, relativeTime } from '../shared/ProjectCard';
 import { href } from '../shared/router';
 import { buttonClass, Card } from '../shared/ui';
@@ -69,6 +70,10 @@ export function HomeScreen() {
           </Card>
         </section>
       )}
+
+      <section className="af-section" aria-label="Forge AI">
+        <ForgeAiCard />
+      </section>
 
       <Suspense fallback={null}>
         <RecommendedTemplates />

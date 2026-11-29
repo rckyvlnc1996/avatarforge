@@ -10,8 +10,8 @@ _Last updated: 2026-11-29_
 | 3 | Classic clothing editor | ✅ Done |
 | 4 | Guided and Quick Edit modes | ✅ Done |
 | 5 | 3D avatar preview | ✅ Done (needs a check on the phone) |
-| 6 | AI Design Assistant | ⏳ Next |
-| 7 | Export Center | — |
+| 6 | AI Design Assistant | ⏸️ Paused by owner (shown as “Coming soon”) |
+| 7 | Export Center | ⏳ Next |
 | 8 | Roblox Publishing Assistant | — |
 | 9 | Forge Academy and product preparation | — |
 | 10 | Cloud sync and production readiness | — |
@@ -143,9 +143,14 @@ _Last updated: 2026-11-29_
 - Tests: 22 (UV corners, face winding/orientation, seams, R15 cuts, rig sizes, texture order, no-WebGL fallback,
   design error, pairing list, route).
 
-## Next: Milestone 6 — AI Design Assistant
-- Provider abstraction, server-side endpoint (Supabase Edge Function), structured project operations, preview/apply,
-  undo, credit tracking. Without credentials the app must say AI isn't configured (no fake generation).
+## Milestone 6 — AI Design Assistant (paused by owner)
+- **Paused by owner on 2026-11-29**: AI will be added later. In the app it is shown as **Forge AI — Coming soon**
+  (Home card and editor ⋯ menu). There is no prompt box and nothing is sent anywhere.
+- On `main`: the design-operation schema, provider adapters (Anthropic + OpenAI-compatible, e.g. GitHub Models or
+  Cloudflare Workers AI), the `ai-design` Edge Function (`supabase/functions/`) and the credits migration, with tests.
+- On branch `wip/ai-assistant`: the unfinished client, project-context builder and applier.
+- To resume: configure Supabase + a provider key as Edge Function secrets, merge the WIP branch, build the Forge AI sheet
+  (prompt → preview → apply/undo), and replace the coming-soon sheet.
 
 ## Roadmap after the first release
 - **3D body-changing accessories (owner request, 2026-11-29).** Trending UGC that reshapes how an avatar's body looks.

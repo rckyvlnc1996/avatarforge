@@ -46,6 +46,8 @@ Boundary rules:
 - `core` imports nothing from other modules.
 - `shared` imports only from `core`.
 - Feature modules import from `core` and `shared`, not from each other's internals. Screens wire features together.
+- Exceptions, kept to public helpers: `templates` uses the editor's renderer (`editor/render.ts`) and thumbnail saver
+  for previews, and `create/GuidedScreen` uses the template library and its preview component.
 
 ## Key decisions
 | Decision | Choice | Reason |
@@ -57,6 +59,10 @@ Boundary rules:
 | Auth | Supabase, dynamically imported | Keeps the initial bundle small; app works without credentials |
 | PWA | vite-plugin-pwa (Workbox), `registerType: 'prompt'` | Offline shell + user-controlled updates so edits are never interrupted |
 | Styling | Plain CSS + custom-property tokens | No CSS framework weight; one design system |
+| Templates | Code-defined starter designs (`templates/library.ts`) built with small layer builders; previews rendered at runtime | No image files to ship or license; templates are ordinary editable layers |
+| Colour roles | Optional `colorRoles` on layers + `core/palette.ts` | Recolouring changes structured properties, never pixels (spec: AI/Quick Edit operate on structure) |
+| Part clipping | Optional `clipRegionId` on layers, applied in `drawLayer` | Non-destructive; the same renderer feeds editor, thumbnails and export |
+| Editor modes | `editor/modes.ts` filters tools/panels | Spec §5: one project format for all modes |
 | Editor rendering | Plain Canvas 2D; layers drawn from JSON each frame into a design canvas, then shown with the view transform | No library; same pixels the export will use |
 | Editor history | Immutable layer arrays, snapshot undo/redo (bounded) | Simple, cheap because unchanged layers are shared |
 | Raster data | Drawings and imported images stored as PNG blobs in the `assets` store, referenced by id | Project JSON stays small and editable |

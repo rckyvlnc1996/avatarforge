@@ -16,6 +16,18 @@
   editor screen test covers editing, autosave, undo/redo and reopening without drawing pixels.
 - `npm run verify:template` (network) re-checks the Shirt/Pants template regions against Roblox's official files.
 
+### Templates, Guided and modes checklist (Milestone 4)
+1. Home → "Recommended templates" shows previews; tap one → details → Use this template → the editor opens it.
+2. Create → Templates: filter Shirts / Pants / T-shirts and styles (incl. Illusion); previews look like the template layout.
+3. Create → Guided: Shirt → Streetwear → a colour set → pick a design → it opens in those colours with Colours open.
+   Try another set; Undo restores the previous colours.
+4. Tap the mode chip (Guided) → switch to Quick Edit (Layers appears) and Advanced (Line, Pencil, Pick colour appear).
+5. + Add → Image in a part: tap "Back" on the mini map, choose Fill, pick a photo → it covers only the back. Long-press
+   it → Fit whole image / Fill the part / Replace image / Unclip.
+6. On a template, long-press a graphic (e.g. the heart) → Replace graphic with a photo.
+7. ⋯ → Duplicate design → you're editing a copy; the original is unchanged in Projects.
+8. Tips: a 💡 tip shows; ✕ hides it for good.
+
 ## Planned
 - Browser tests (Playwright) for the acceptance journeys run in GitHub Actions, since a phone can't run a headless browser
   reliably. Next step for the editor (Milestone 4).

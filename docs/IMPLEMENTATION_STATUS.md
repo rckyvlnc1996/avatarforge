@@ -86,9 +86,50 @@ _Last updated: 2026-11-29_
 - Tests: 86 total (adds geometry, flood fill, history, layer ops, view math, image fit, crop/adjust, editor screen
   add→autosave→undo/redo→restart).
 
-## Next: Milestone 4 — Guided and Quick Edit modes
-- Guided creation (type → style → colours → graphics → customise), style/colour presets, Quick Edit, beginner tool set.
+## Milestone 4 — Guided and Quick Edit modes (+ Template Library) ✅
+- **Schema v3** (migration from v2, no data changes): optional layer `colorRoles` (primary / secondary / accent mapped to
+  colour properties), `clipRegionId` (layer drawn only inside a template part; `canvas` for a T-shirt) and `fitMode`;
+  star, heart, triangle and diamond shapes; zigzag, hearts and grid patterns. Patterns now anchor at the layer's
+  top-left corner (bands one cell tall show one clean row).
+- **Template Library** (`#/templates`, spec Module 5): 21 original starter designs built only from editable layers on
+  the verified regions — 7 Shirts, 4 Pants, 5 T-shirts across streetwear, Y2K, cute, minimalist, fantasy, futuristic,
+  sportswear, casual, luxury-inspired and anime-inspired, plus 5 **Illusion** templates (stylised fabric shading on a
+  normal Shirt/Pants: Slim Waist Shade, Athletic Shade, Cropped Layer Look, Shaded Sleeves, Slim Leg Illusion; no skin
+  or body detail). Each has name, style, type, creator (AvatarForge), description, licence ("Free to use and modify,
+  including for items you sell"), free/premium flag (all free; no paywall) and a preview rendered on the phone from the
+  template data (cached). Type and style filter chips, detail sheet, **Use this template** (independent copy with new
+  ids, thumbnail saved). Reached from Create ("Start from a template") and Home ("Recommended templates", lazy-loaded).
+- **Guided creation** (`#/guided`, first option on Create): clothing type → style → colour set (10 presets, the
+  design's own colours, or custom) → starter design previewed in those colours → opens the editor in Guided mode with
+  the Colours panel open for fine-tuning.
+- **Editor modes** (switch from the chip in the editor header or ⋯; remembered per device; new users start in Guided):
+  Guided = Move, Brush, Fill, Text + Colours; Quick Edit adds Box, Circle, Eraser and the Layers button; Advanced adds
+  Line, Pencil, Pick colour and exact numbers. Modes only change what's shown; all edit the same project.
+- **Colours panel**: recolours the design's colour groups (template roles) with a preset or one colour per role; only
+  role layers change, the user's own drawings/photos don't; one undo step per opening.
+- **Quick Edit actions**: change colours by role, swap pattern (layer options), replace graphic/image, move/resize,
+  add text, Duplicate design (⋯ menu), apply presets.
+- **Image in a part** (+ Add → Image in a part): tap a part on a mini map of the template (or choose from a list; a
+  T-shirt uses the whole canvas), choose **Fit** (whole image visible) or **Fill** (covers the part), pick or take a
+  photo. Placed without stretching and clipped to that part in the editor, preview, thumbnails and export. Layer
+  options add Replace image / Replace graphic with a photo (keeps part and fit mode), Fit/Fill re-fit and Unclip.
+- **Tips**: one short dismissible beginner tip at a time in Guided/Quick Edit (dismissals remembered).
+- Tests: 173 total (adds schema v3 migration, colour roles, every template's validity/bounds/roles, independent
+  copies, recolour-by-role, Templates screen, Guided flow, modes and tips, Guided recolour + undo + mode switch,
+  fit/fill math per region, clip round-trip).
+
+## Next: Milestone 5 — 3D avatar preview
+- Three.js (lazy-loaded) blocky R6 avatar first, template regions mapped to body faces, rotate/zoom, lighting and
+  background, front/back inspection; R15 where practical.
+
+## Roadmap after the first release
+- **3D body-changing accessories (owner request, 2026-11-29).** Trending UGC that reshapes how an avatar's body looks.
+  Plan: build on the Milestone 5 Three.js viewer as the **3D Accessory Studio** and **Body Morph Studio** (spec §7).
+  Not built now. To verify before starting (Roblox rules change): UGC creator eligibility and upload fees; accessory
+  technical requirements (size bounds, triangle and texture limits, attachment points, layered-clothing cages); and
+  Marketplace policy on items that alter, imitate or hide body parts. A GLB export is never automatically
+  Marketplace-ready. Meanwhile, the 2D **Illusion** templates cover the classic-clothing version of this idea.
 
 ## Owner actions pending
-- Test the editor on the phone (checklist in `TESTING.md`).
+- Test templates, Guided creation, modes and image-in-a-part on the phone (checklists in `TESTING.md`).
 - Optional: Supabase project for accounts (the app works in local mode without it).

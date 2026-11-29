@@ -12,6 +12,10 @@ Database `avatarforge`, see `src/modules/core/storage.ts`.
 Project JSON is defined in `src/modules/core/schema.ts` (`CURRENT_SCHEMA_VERSION`). Older documents are upgraded with
 `migrateProject()` when loaded. Always add a migration step when changing the shape.
 
+Format history: v1 (Milestone 2) → v2 (Milestone 3: pattern/gradient layers, part `regionId`, image crop/adjust,
+verified template version) → v3 (Milestone 4: optional `colorRoles`, `clipRegionId`, `fitMode`; star/heart/triangle/
+diamond shapes; zigzag/hearts/grid patterns).
+
 ## Cloud (Supabase Postgres, Milestone 10)
 Planned tables mirror spec §11: `profiles`, `projects`, `design_layers` (kept inside the project JSON document as the
 single source; may be denormalised later), `design_assets`, `exports`, `ai_generations`, `subscriptions`, `plans`.

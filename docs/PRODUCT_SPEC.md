@@ -74,6 +74,13 @@ Beginners (guided flows, presets), growing creators (templates, layers, AI, orga
 Body Morph Studio (keep game morphs separate from Marketplace bodies), AvatarForge Marketplace (real payments, rights,
 moderation, payouts before launch; no fake payments).
 
+**Owner request (2026-11-29): trending 3D body-changing accessories** (body morph / reshaping UGC). Planned as part of the
+3D Accessory Studio and Body Morph Studio, built on the Milestone 5 Three.js viewer, after the first release. Verify at
+that time: Roblox UGC creator eligibility; accessory technical requirements (size/triangle/texture limits, attachments,
+layered-clothing cages); Marketplace policy on items that alter, imitate or hide body parts. GLB export is not
+automatically Marketplace-ready. The first release covers the 2D side with "Illusion" classic-clothing templates
+(stylised shading only, age-appropriate, no copies of known paid items).
+
 ## 9. Monetisation
 Free / Creator / Pro tiers + credit packs, premium templates, marketplace commission. Prices and limits configurable, never
 hardcoded; server-side entitlement checks only. Audience may include minors: transparent, age-appropriate, no gambling-style

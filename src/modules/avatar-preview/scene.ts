@@ -16,6 +16,7 @@ import {
   Vector3,
   WebGLRenderer,
   type Light,
+  type Object3D,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildRig, HEAD_TEXTURE_SIZE, type RigType, type TextureSlot } from './rig';
@@ -218,6 +219,43 @@ export class AvatarScene {
   resetView() {
     this.camera.position.set(0, TARGET.y + 1.2, DEFAULT_DISTANCE);
     this.controls.target.copy(TARGET);
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  // ---------- extras for other modules (the 3D Accessory Studio) ----------
+
+  /** Shows an extra object with the avatar (e.g. an accessory). The caller owns it and disposes its GPU data. */
+  addObject(object: Object3D) {
+    this.scene.add(object);
+    this.dirty = true;
+  }
+
+  removeObject(object: Object3D) {
+    this.scene.remove(object);
+    this.dirty = true;
+  }
+
+  /** Call after changing an added object. */
+  requestRender() {
+    this.dirty = true;
+  }
+
+  /** Turns finger-orbiting off while another gesture (e.g. moving an accessory part) uses the canvas. */
+  setOrbitEnabled(enabled: boolean) {
+    this.controls.enabled = enabled;
+  }
+
+  /** The camera, for turning screen drags into world movement. Don't move it directly. */
+  get viewCamera(): PerspectiveCamera {
+    return this.camera;
+  }
+
+  /** Orbits around a point at this height (e.g. the head for a hat), keeping the view direction. */
+  focusHeight(y: number, distance = DEFAULT_DISTANCE) {
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.controls.target.set(0, y, 0);
+    this.camera.position.copy(this.controls.target).addScaledVector(dir, distance);
     this.controls.update();
     this.dirty = true;
   }

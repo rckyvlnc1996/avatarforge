@@ -235,3 +235,17 @@ export async function listAssets(projectId: string): Promise<AssetRecord[]> {
   const db = await openDatabase();
   return (await req(db.transaction('assets').objectStore('assets').index('projectId').getAll(IDBKeyRange.only(projectId)))) as AssetRecord[];
 }
+
+/** Deletes the given assets (ignores ids that don't exist). */
+export async function deleteAssets(ids: Iterable<string>): Promise<void> {
+  const list = [...ids];
+  if (list.length === 0) return;
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction('assets', 'readwrite');
+    for (const id of list) tx.objectStore('assets').delete(id);
+    await done(tx);
+  } catch (err) {
+    wrap(err, 'clean up unused images');
+  }
+}

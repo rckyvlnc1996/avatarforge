@@ -41,13 +41,14 @@ describe('Journey: create, edit, close, reopen', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Purple Flames' })).toBeTruthy();
   });
 
-  it('Shirt and Pants explain they are not available yet instead of opening a fake editor', async () => {
+  it('creates a Shirt on the official 585×559 template', async () => {
     render(<App />);
     await go('#/create');
     fireEvent.click(await screen.findByRole('button', { name: /classic shirt/i }));
-    expect(await screen.findByText(/shirt editor is being built/i)).toBeTruthy();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(await listProjects()).toEqual([]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create' }));
+    await waitFor(async () => expect(await listProjects()).toHaveLength(1));
+    const [shirt] = await listProjects();
+    expect(shirt).toMatchObject({ clothingType: 'shirt', canvas: { width: 585, height: 559 }, templateVersion: 'roblox-classic-585x559-v1' });
   });
 });
 

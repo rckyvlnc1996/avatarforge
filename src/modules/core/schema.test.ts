@@ -7,6 +7,7 @@ import {
   runMigrations,
   type Migration,
 } from './schema';
+import { CLASSIC_TEMPLATE_VERSION } from './clothing';
 
 describe('createProjectDocument', () => {
   it('creates a structured, versioned T-shirt project at 512×512', () => {
@@ -20,11 +21,11 @@ describe('createProjectDocument', () => {
     expect(doc.metadata.publishStatus).toBe('draft');
   });
 
-  it('uses the 585×559 template size for shirts and pants without assigning invented geometry', () => {
+  it('uses the verified 585×559 official template for shirts and pants', () => {
     const shirt = createProjectDocument('shirt', 'S');
     expect(shirt.canvas.width).toBe(585);
     expect(shirt.canvas.height).toBe(559);
-    expect(shirt.templateVersion).toBeNull();
+    expect(shirt.templateVersion).toBe(CLASSIC_TEMPLATE_VERSION);
   });
 });
 
@@ -32,7 +33,9 @@ describe('migrateProject', () => {
   it('round-trips a current document unchanged (JSON-safe)', () => {
     const doc = createProjectDocument('tshirt', 'Round trip');
     doc.layers.push(
-      { id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, x: 0, y: 0, width: 512, height: 512, rotation: 0, color: '#112233' },
+      { id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, x: 0, y: 0, width: 512, height: 512, rotation: 0, color: '#112233', regionId: null },
+      { id: 'l3', type: 'pattern', name: 'Stars', visible: true, locked: false, opacity: 1, x: 0, y: 0, width: 512, height: 512, rotation: 0, pattern: 'stars', color: '#ffcc00', background: null, size: 40, angle: 15 },
+      { id: 'l4', type: 'gradient', name: 'Fade', visible: false, locked: false, opacity: 0.7, x: 0, y: 0, width: 512, height: 256, rotation: 0, kind: 'radial', from: '#000000', to: '#ff00ff', angle: 90 },
       {
         id: 'l2', type: 'text', name: 'Title', visible: true, locked: true, opacity: 0.5, x: 10, y: 20, width: 300, height: 60, rotation: 15,
         text: 'Hi', fontFamily: 'system-ui', fontSize: 40, fontWeight: 700, color: '#fff', align: 'center',
@@ -61,6 +64,27 @@ describe('migrateProject', () => {
     expect(() => migrateProject({ id: 'x', clothingType: 'tshirt' })).toThrow(/not an AvatarForge project/);
     expect(() => migrateProject({ schemaVersion: 1, id: 'x', clothingType: 'hat' })).toThrow(/unknown clothing type/);
     expect(() => migrateProject({ schemaVersion: CURRENT_SCHEMA_VERSION + 1, id: 'x', clothingType: 'tshirt' })).toThrow(/newer version/);
+  });
+});
+
+describe('schema v1 → v2 migration', () => {
+  it('assigns the official template version to old Shirt/Pants projects and keeps their layers', () => {
+    const v1 = {
+      schemaVersion: 1,
+      id: 'old',
+      clothingType: 'pants',
+      templateVersion: null,
+      layers: [{ id: 'f', type: 'fill', name: 'Base', color: '#123456' }],
+    };
+    const doc = migrateProject(v1);
+    expect(doc.schemaVersion).toBe(2);
+    expect(doc.templateVersion).toBe(CLASSIC_TEMPLATE_VERSION);
+    expect(doc.layers[0]).toMatchObject({ type: 'fill', color: '#123456', regionId: null });
+  });
+
+  it('keeps the T-shirt template version', () => {
+    const doc = migrateProject({ schemaVersion: 1, id: 't', clothingType: 'tshirt', templateVersion: 'tshirt-square-v1' });
+    expect(doc.templateVersion).toBe('tshirt-square-v1');
   });
 });
 

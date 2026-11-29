@@ -2,11 +2,13 @@ import type { ClothingType } from './clothing';
 import { CLOTHING_TYPES } from './clothing';
 import { createProjectDocument, newId, type ProjectDocument } from './schema';
 import {
+  deleteAssets,
   deleteProjectRecords,
   getProject,
   getVersion,
   listAssets,
   listProjects,
+  listVersions,
   pruneVersions,
   putAsset,
   putProject,
@@ -151,6 +153,29 @@ export async function restoreVersion(versionId: string): Promise<ProjectDocument
 }
 
 export { listProjects, getProject };
+
+/** Asset ids a document needs (image and drawing layers, plus its thumbnail). */
+export function documentAssetIds(doc: ProjectDocument): Set<string> {
+  const ids = new Set<string>();
+  for (const l of doc.layers) if (l.type === 'image' || l.type === 'paint') ids.add(l.assetId);
+  if (doc.thumbnailAssetId) ids.add(doc.thumbnailAssetId);
+  return ids;
+}
+
+/**
+ * Drawings are saved as a new immutable asset after every stroke (that's what makes undo cheap), so old ones pile up.
+ * This deletes a project's assets that neither the saved project, any history version, nor `keep` refers to.
+ * Run it when the editor opens, before any new strokes exist. Returns how many were removed.
+ */
+export async function pruneUnusedAssets(projectId: string, keep: Iterable<string> = []): Promise<number> {
+  const used = new Set(keep);
+  const current = await getProject(projectId);
+  if (current) documentAssetIds(current).forEach((id) => used.add(id));
+  for (const v of await listVersions(projectId)) documentAssetIds(v.document).forEach((id) => used.add(id));
+  const unused = (await listAssets(projectId)).filter((a) => !used.has(a.id)).map((a) => a.id);
+  await deleteAssets(unused);
+  return unused.length;
+}
 
 // ---------- search & filter (pure) ----------
 

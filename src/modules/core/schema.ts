@@ -1,4 +1,4 @@
-import { CLOTHING_TYPES, isClothingType, type ClothingType } from './clothing';
+import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type ClothingType } from './clothing';
 
 /**
  * AvatarForge project document — the local-first, versioned JSON format (spec §11–12).
@@ -6,7 +6,7 @@ import { CLOTHING_TYPES, isClothingType, type ClothingType } from './clothing';
  *
  * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
  */
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 export type ProjectType = 'classic-clothing';
 
@@ -43,9 +43,33 @@ interface LayerBase {
   rotation: number;
 }
 
+/** Solid colour block. When it was placed on a template part, regionId records which one (e.g. `torso-F`). */
 export interface FillLayer extends LayerBase {
   type: 'fill';
   color: string;
+  regionId: string | null;
+}
+export const PATTERN_KINDS = ['stripes', 'checks', 'dots', 'stars'] as const;
+export type PatternKind = (typeof PATTERN_KINDS)[number];
+/** Procedural, original pattern drawn inside the layer box (fully editable: colours, size, angle). */
+export interface PatternLayer extends LayerBase {
+  type: 'pattern';
+  pattern: PatternKind;
+  color: string;
+  /** Colour behind the pattern, or null for transparent. */
+  background: string | null;
+  /** Pattern cell size in canvas pixels. */
+  size: number;
+  /** Pattern angle in degrees (independent of the layer rotation). */
+  angle: number;
+}
+export interface GradientLayer extends LayerBase {
+  type: 'gradient';
+  kind: 'linear' | 'radial';
+  from: string;
+  to: string;
+  /** Direction of a linear gradient in degrees (0 = left→right, 90 = top→bottom). */
+  angle: number;
 }
 export interface ImageLayer extends LayerBase {
   type: 'image';
@@ -74,7 +98,7 @@ export interface ShapeLayer extends LayerBase {
   strokeWidth: number;
 }
 
-export type Layer = FillLayer | ImageLayer | PaintLayer | TextLayer | ShapeLayer;
+export type Layer = FillLayer | ImageLayer | PaintLayer | TextLayer | ShapeLayer | PatternLayer | GradientLayer;
 export type LayerType = Layer['type'];
 
 export interface ProjectDocument {
@@ -86,7 +110,7 @@ export interface ProjectDocument {
   description: string;
   projectType: ProjectType;
   clothingType: ClothingType;
-  /** Identifier of the Roblox template geometry used (null until a verified template applies). */
+  /** Identifier of the template geometry used (see core/clothing.ts). */
   templateVersion: string | null;
   canvas: {
     width: number;
@@ -129,9 +153,16 @@ export type Migration = (doc: Json) => Json;
 
 /**
  * MIGRATIONS[n] upgrades a document from schema n to n+1.
- * Version 1 is the first released format, so there are no steps yet.
+ * - 1 → 2 (Milestone 3): Shirt/Pants get the verified official template version; pattern and gradient layers and
+ *   fill-layer `regionId` were added (older files simply don't contain them). Bumped so older app versions refuse
+ *   v2 files instead of silently dropping the new layer types.
  */
-export const MIGRATIONS: Record<number, Migration> = {};
+export const MIGRATIONS: Record<number, Migration> = {
+  1: (doc) => {
+    const needsTemplate = (doc.clothingType === 'shirt' || doc.clothingType === 'pants') && typeof doc.templateVersion !== 'string';
+    return needsTemplate ? { ...doc, templateVersion: CLASSIC_TEMPLATE_VERSION } : doc;
+  },
+};
 
 export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {
   let current = doc;
@@ -154,6 +185,7 @@ const str = (v: unknown, fallback: string) => (typeof v === 'string' ? v : fallb
 const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T): T => (options.includes(v as T) ? (v as T) : fallback);
 
 function normalizeLayer(raw: unknown, canvasW: number, canvasH: number): Layer | null {
   if (!isObj(raw) || typeof raw.id !== 'string' || typeof raw.type !== 'string') return null;
@@ -171,7 +203,26 @@ function normalizeLayer(raw: unknown, canvasW: number, canvasH: number): Layer |
   };
   switch (raw.type) {
     case 'fill':
-      return { ...base, type: 'fill', color: str(raw.color, '#ffffff') };
+      return { ...base, type: 'fill', color: str(raw.color, '#ffffff'), regionId: typeof raw.regionId === 'string' ? raw.regionId : null };
+    case 'pattern':
+      return {
+        ...base,
+        type: 'pattern',
+        pattern: oneOf(raw.pattern, PATTERN_KINDS, 'stripes'),
+        color: str(raw.color, '#000000'),
+        background: typeof raw.background === 'string' ? raw.background : null,
+        size: Math.min(256, Math.max(4, num(raw.size, 32))),
+        angle: num(raw.angle, 0),
+      };
+    case 'gradient':
+      return {
+        ...base,
+        type: 'gradient',
+        kind: raw.kind === 'radial' ? 'radial' : 'linear',
+        from: str(raw.from, '#000000'),
+        to: str(raw.to, '#ffffff'),
+        angle: num(raw.angle, 90),
+      };
     case 'image':
     case 'paint':
       if (typeof raw.assetId !== 'string') return null;
@@ -268,7 +319,7 @@ export function createProjectDocument(clothingType: ClothingType, name: string, 
     description: '',
     projectType: 'classic-clothing',
     clothingType,
-    templateVersion: clothingType === 'tshirt' ? 'tshirt-square-v1' : null,
+    templateVersion: info.templateVersion,
     canvas: { width: info.width, height: info.height, background: clothingType === 'tshirt' ? null : '#ffffff' },
     layers: [],
     exportSettings: { format: 'png' },

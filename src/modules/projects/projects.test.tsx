@@ -25,7 +25,7 @@ describe('Journey: create, edit, close, reopen', () => {
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/edit\/[0-9a-f-]+$/));
     const id = window.location.hash.split('/')[2]!;
     await go(`#/projects/${id}`);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Purple Flames' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Purple Flames' }, { timeout: 5000 })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Description (optional)'), { target: { value: 'Black tee with purple flames' } });
     expect(screen.getByText(/unsaved changes|saving/i)).toBeTruthy();

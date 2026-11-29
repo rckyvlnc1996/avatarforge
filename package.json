@@ -4,17 +4,18 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "node node_modules/vite/bin/vite.js --host",
-    "build": "node node_modules/typescript/bin/tsc -b && node node_modules/vite/bin/vite.js build",
-    "preview": "node node_modules/vite/bin/vite.js preview --host",
-    "typecheck": "node node_modules/typescript/bin/tsc -b",
-    "lint": "node node_modules/eslint/bin/eslint.js .",
-    "test": "node node_modules/vitest/vitest.mjs run",
-    "test:watch": "node node_modules/vitest/vitest.mjs",
+    "dev": "VSCODROID_PLATFORM_FIX=0 node node_modules/vite/bin/vite.js --host",
+    "build": "VSCODROID_PLATFORM_FIX=0 node node_modules/typescript/bin/tsc -b && VSCODROID_PLATFORM_FIX=0 node node_modules/vite/bin/vite.js build",
+    "preview": "VSCODROID_PLATFORM_FIX=0 node node_modules/vite/bin/vite.js preview --host",
+    "typecheck": "VSCODROID_PLATFORM_FIX=0 node node_modules/typescript/bin/tsc -b",
+    "lint": "VSCODROID_PLATFORM_FIX=0 node node_modules/eslint/bin/eslint.js .",
+    "test": "VSCODROID_PLATFORM_FIX=0 node node_modules/vitest/vitest.mjs run",
+    "test:watch": "VSCODROID_PLATFORM_FIX=0 node node_modules/vitest/vitest.mjs",
     "icons": "node scripts/gen-icons.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

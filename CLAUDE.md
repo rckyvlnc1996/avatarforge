@@ -40,6 +40,9 @@ If a command runs out of memory: `NODE_OPTIONS=--max-old-space-size=512 npm run 
 - RAM is tight (often <400 MB free). Run checks one at a time.
 - Workbox's terser worker threads hang forever on Android, so `vite.config.ts` builds `sw.js` unminified unless `CI` is set.
   If a build ever stalls after "✓ built", suspect worker threads first.
+- VSCodroid's `npm` shell function sets `VSCODROID_PLATFORM_FIX=1`, which makes child Node processes report `linux`
+  instead of `android`, so Rolldown (Vite/Vitest) can't find its native binding. Every npm script therefore runs
+  `VSCODROID_PLATFORM_FIX=0 node …`. Keep that prefix on new scripts; it's harmless on CI.
 - Long commands may get backgrounded; write output to a log file in the scratchpad and read it afterwards.
 
 ## Architecture (short)

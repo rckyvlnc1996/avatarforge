@@ -3,7 +3,7 @@
 -- Run by .github/workflows/db-tests.yml with `supabase test db` against a throwaway local Supabase.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(45);
+select plan(48);
 
 -- Two users. The signup trigger should create their profiles.
 insert into auth.users (id, email, aud, role, instance_id)
@@ -42,6 +42,20 @@ select lives_ok($$
   update public.projects set document = '{"name":"A shirt v2"}', version = 2 where id = 'aaaaaaaa-0000-4000-8000-000000000001'
 $$, 'A can update their project');
 select is((select count(*)::int from public.project_versions where project_id = 'aaaaaaaa-0000-4000-8000-000000000001'), 1, 'update keeps the previous document in cloud history');
+
+-- clothing_type is only required for classic clothing (20261202090000_projects_clothing_type_optional.sql).
+select lives_ok($$
+  insert into public.projects (id, owner_id, name, project_type, clothing_type, schema_version, document)
+  values ('aaaaaaaa-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', 'A hat', 'accessory', null, 6, '{"projectType":"accessory"}')
+$$, 'an accessory project may have no clothing type');
+select throws_ok($$
+  insert into public.projects (id, owner_id, name, project_type, clothing_type, schema_version, document)
+  values ('aaaaaaaa-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111', 'No type', 'classic-clothing', null, 6, '{}')
+$$, '23514', null, 'a clothing project still needs a clothing type');
+select throws_ok($$
+  insert into public.projects (id, owner_id, name, project_type, clothing_type, schema_version, document)
+  values ('aaaaaaaa-0000-4000-8000-000000000005', '11111111-1111-4111-8111-111111111111', 'Bad type', 'accessory', 'hat', 6, '{}')
+$$, '23514', null, 'an unknown clothing type is still rejected');
 
 -- Collections, export history and Academy progress (20261201090000_library_sync.sql).
 select lives_ok($$

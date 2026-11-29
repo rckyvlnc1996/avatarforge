@@ -318,8 +318,11 @@ _Last updated: 2026-11-30_
   attachment coordinates, Rthro scale, rules on "body-shape" accessories).
 - **Schema v6** (migration 5 → 6): `projectType: 'accessory'` and `accessory` (attachment, palette by colour role, up to 12
   parts with shape sliders, position/rotation/scale, colour role, material). Accessory documents keep
-  `clothingType: 'tshirt'` as an unused placeholder so the cloud table's `clothing_type` check and older code paths keep
-  working; always check `projectType` first. Plain JSON, synced like any project. `editPath()`/`projectTypeLabel()` in
+  `clothingType: 'tshirt'` as an unused local placeholder so clothing-only code paths (editor, export, templates,
+  products, thumbnails, Library filters) never see a missing value; always check `projectType` first. The placeholder is
+  never sent to the cloud: sync writes `project_type` from the document and `clothing_type` NULL for non-clothing rows
+  (migration 20261202090000 makes `clothing_type` required only for `classic-clothing` and fixes accessory rows synced
+  earlier). Pulls read the document, so old and new rows both restore correctly. Plain JSON, synced like any project. `editPath()`/`projectTypeLabel()` in
   core/projects route and label it; Library has a "3D Accessories" filter; cards show the studio's saved picture.
 - **Studio** (`#/accessory/<id>`, lazy, src/modules/accessories): reuses the avatar-preview `AvatarScene` (new small
   helpers: addObject/removeObject/requestRender/setOrbitEnabled/viewCamera/focusHeight). 12 original parametric parts
@@ -336,4 +339,4 @@ _Last updated: 2026-11-30_
 - Tests: schema v6 migration/normalisation, generators (triangles, bounds), limit checks, GLB header + single mesh,
   undo stack, studio journey (create → parts → undo/redo → checks → export note).
 - Known limits: attachment positions on our blocky avatar are approximations; materials are preview-only; the 3D view and
-  gestures need a phone check (jsdom has no WebGL); opening an accessory via an old `#/edit/<id>` link isn't redirected.
+  gestures need a phone check (jsdom has no WebGL). Old `#/edit/<id>` links to an accessory redirect to `#/accessory/<id>` (and the reverse).

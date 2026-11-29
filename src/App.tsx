@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { TutorialOverlay } from './modules/academy/TutorialOverlay';
 import { emitAppEvent } from './modules/core/events';
+import { editPath, getProject } from './modules/core/projects';
 import { AuthProvider } from './modules/auth';
 import { BottomNav, type Tab } from './modules/shared/BottomNav';
 import { dismissPwaNotice, applyPwaUpdate, usePwaStatus } from './modules/shared/pwa';
-import { useRoute, type Route } from './modules/shared/router';
+import { navigate, useRoute, type Route } from './modules/shared/router';
 import { useOnline } from './modules/shared/useOnline';
 import { useSync } from './modules/shared/syncContext';
 import { SyncProvider } from './modules/sync/SyncProvider';
@@ -49,10 +50,10 @@ export function resolveRoute(route: Route): Resolved {
     case 'templates':
       return { tab: 'create', screen: <TemplatesScreen /> };
     case 'edit':
-      if (route.segments[1]) return { tab: null, screen: <EditorScreen key={route.segments[1]} id={route.segments[1]} />, fullScreen: true };
+      if (route.segments[1]) return { tab: null, screen: <ProjectTypeGate key={route.segments[1]} id={route.segments[1]} route="edit"><EditorScreen id={route.segments[1]} /></ProjectTypeGate>, fullScreen: true };
       return notFound();
     case 'accessory':
-      if (route.segments[1]) return { tab: null, screen: <AccessoryStudio key={route.segments[1]} id={route.segments[1]} />, fullScreen: true };
+      if (route.segments[1]) return { tab: null, screen: <ProjectTypeGate key={route.segments[1]} id={route.segments[1]} route="accessory"><AccessoryStudio id={route.segments[1]} /></ProjectTypeGate>, fullScreen: true };
       return notFound();
     case 'preview':
       if (route.segments[1]) {
@@ -82,6 +83,33 @@ export function resolveRoute(route: Route): Resolved {
     default:
       return notFound();
   }
+}
+
+/**
+ * Sends `#/edit/<id>` of a 3D accessory to the Accessory Studio and `#/accessory/<id>` of a clothing design to the
+ * editor (old links and bookmarks), before either screen opens the project. Missing projects fall through so the
+ * screen shows its own "not found" message.
+ */
+function ProjectTypeGate({ id, route, children }: { id: string; route: 'edit' | 'accessory'; children: ReactNode }) {
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    let live = true;
+    getProject(id).then(
+      (doc) => {
+        if (!live) return;
+        const target = doc ? editPath(doc) : null;
+        if (target && target !== `/${route}/${id}`) navigate(target, { replace: true });
+        else setChecked(true);
+      },
+      () => {
+        if (live) setChecked(true);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [id, route]);
+  return checked ? children : <Spinner label="Opening project" />;
 }
 
 function notFound(): Resolved {

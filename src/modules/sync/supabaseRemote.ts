@@ -50,10 +50,12 @@ async function sha256(blob: Blob): Promise<string | null> {
   }
 }
 
-function rowFields(row: ProjectRow) {
+/** The cloud `projects` columns written on insert/update (exported for tests). */
+export function rowFields(row: ProjectRow) {
   return {
     name: row.name,
     description: row.description,
+    project_type: row.projectType,
     clothing_type: row.clothingType,
     schema_version: row.schemaVersion,
     document: row.document,

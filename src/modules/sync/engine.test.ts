@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createProject, deleteProject, getProject, saveProject, updateProject } from '../core/projects';
+import { createAccessoryProject, createProject, deleteProject, getProject, saveProject, updateProject } from '../core/projects';
 import { getAsset, getSyncState, listProjects, listVersions, putAsset, resetDatabaseForTests } from '../core/storage';
-import type { ProjectDocument } from '../core/schema';
+import { createAccessoryDocument, type ProjectDocument } from '../core/schema';
+import { rowFields } from './supabaseRemote';
 import {
   MAX_DOCUMENT_CHARS,
   resolveConflict,
@@ -24,6 +25,8 @@ class FakeCloud implements SyncRemote {
   failUploadsAfter = Infinity;
   failUpdatesFor = new Set<string>();
   uploads = 0;
+  /** Every row the engine sent (insert or update), newest last. */
+  sent: ProjectRow[] = [];
 
   private stamp() {
     this.clock++;
@@ -46,6 +49,7 @@ class FakeCloud implements SyncRemote {
   }
   async insertProject(row: ProjectRow) {
     this.check();
+    this.sent.push(structuredClone(row));
     if (this.rows.has(row.id)) return 'exists' as const;
     const r: RemoteProject = { id: row.id, version: 1, updatedAt: this.stamp(), deletedAt: null, document: structuredClone(row.document) };
     this.rows.set(row.id, r);
@@ -54,6 +58,7 @@ class FakeCloud implements SyncRemote {
   async updateProject(row: ProjectRow, expectedVersion: number) {
     this.check();
     if (this.failUpdatesFor.has(row.id)) throw new TypeError('Failed to fetch');
+    this.sent.push(structuredClone(row));
     const r = this.rows.get(row.id);
     if (!r || r.version !== expectedVersion) return null;
     const next: RemoteProject = { ...r, version: r.version + 1, updatedAt: this.stamp(), deletedAt: null, document: structuredClone(row.document) };
@@ -159,6 +164,57 @@ describe('cloud sync engine', () => {
     expect(summary.pulled).toBe(1);
     expect((await getProject(doc.id))?.name).toBe('Backed up');
     expect(await getAsset(pic)).not.toBeNull();
+  });
+
+  describe('project type columns', () => {
+    it('sends project_type and clothing_type for a clothing project', async () => {
+      const doc = await createProject('pants', 'Jeans');
+      await sync();
+      const row = cloud.sent.at(-1)!;
+      expect(row.projectType).toBe('classic-clothing');
+      expect(row.clothingType).toBe('pants');
+      expect(rowFields(row)).toMatchObject({ project_type: 'classic-clothing', clothing_type: 'pants' });
+      expect(row.id).toBe(doc.id);
+    });
+
+    it('sends project_type accessory and no clothing type for an accessory (the local placeholder stays local)', async () => {
+      const doc = await createAccessoryProject('Top hat');
+      expect(doc.clothingType).toBe('tshirt'); // local placeholder, see ProjectRow.clothingType
+      await sync();
+      await updateProject(doc.id, (d) => ({ ...d, name: 'Top hat v2' }));
+      await sync();
+      expect(cloud.sent).toHaveLength(2);
+      for (const row of cloud.sent) {
+        expect(row.projectType).toBe('accessory');
+        expect(row.clothingType).toBeNull();
+        expect(rowFields(row)).toMatchObject({ project_type: 'accessory', clothing_type: null });
+      }
+    });
+
+    it('pulls an accessory row onto a new phone as an accessory project', async () => {
+      const doc = createAccessoryDocument('Cloud wings', 'BodyBackAttachment');
+      cloud.rows.set(doc.id, { id: doc.id, version: 1, updatedAt: new Date().toISOString(), deletedAt: null, document: { ...doc, ownerId: USER } });
+      expect((await sync()).pulled).toBe(1);
+      const local = await getProject(doc.id);
+      expect(local?.projectType).toBe('accessory');
+      expect(local?.accessory?.attachment).toBe('BodyBackAttachment');
+      expect(local?.clothingType).toBe('tshirt');
+    });
+
+    it('still pulls a clothing row created before project_type was synced', async () => {
+      const doc = await createProject('shirt', 'Old shirt');
+      await sync();
+      await resetDatabaseForTests();
+      const legacy = structuredClone(cloud.rows.get(doc.id)!.document) as Record<string, unknown>;
+      delete legacy.projectType;
+      delete legacy.accessory;
+      legacy.schemaVersion = 5;
+      cloud.rows.set(doc.id, { ...cloud.rows.get(doc.id)!, document: legacy });
+      expect((await sync()).pulled).toBe(1);
+      const local = await getProject(doc.id);
+      expect(local?.projectType).toBe('classic-clothing');
+      expect(local?.clothingType).toBe('shirt');
+    });
   });
 
   describe('conflicts (both sides changed)', () => {

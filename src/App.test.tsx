@@ -1,6 +1,7 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
+import { createAccessoryProject, createProject } from './modules/core/projects';
 
 beforeEach(() => {
   window.location.hash = '#/';
@@ -55,5 +56,26 @@ describe('App shell', () => {
     expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Publish');
     await go('#/projects');
     expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Library');
+  });
+  it('sends an old editor link of a 3D accessory to the Accessory Studio', async () => {
+    const doc = await createAccessoryProject('Old link hat');
+    render(<App />);
+    await go(`#/edit/${doc.id}`);
+    await waitFor(() => expect(window.location.hash).toBe(`#/accessory/${doc.id}`));
+  });
+
+  it('sends a studio link of a clothing design to the editor', async () => {
+    const doc = await createProject('tshirt', 'Old link tee');
+    render(<App />);
+    await go(`#/accessory/${doc.id}`);
+    await waitFor(() => expect(window.location.hash).toBe(`#/edit/${doc.id}`));
+  });
+
+  it('keeps an editor link of a clothing design in the editor', async () => {
+    const doc = await createProject('shirt', 'Stays put');
+    render(<App />);
+    await go(`#/edit/${doc.id}`);
+    expect(await screen.findByRole('button', { name: 'Close editor' }, { timeout: 10000 })).toBeTruthy();
+    expect(window.location.hash).toBe(`#/edit/${doc.id}`);
   });
 });

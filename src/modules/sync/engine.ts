@@ -70,7 +70,14 @@ export interface ProjectRow {
   ownerId: string;
   name: string;
   description: string;
-  clothingType: string;
+  /** Cloud column project_type, copied from the document. */
+  projectType: ProjectDocument["projectType"];
+  /**
+   * Cloud column clothing_type: only meaningful for classic clothing, so null for other project types. Locally an
+   * accessory keeps a placeholder clothingType ("tshirt") so clothing-only code never sees a missing value; that
+   * placeholder is never sent to the cloud. Pulls read the document, not these columns.
+   */
+  clothingType: string | null;
   schemaVersion: number;
   document: ProjectDocument;
   thumbnailAssetId: string | null;
@@ -169,7 +176,8 @@ function toRow(doc: ProjectDocument, ownerId: string, maxChars = MAX_DOCUMENT_CH
     ownerId,
     name: doc.name,
     description: doc.description,
-    clothingType: doc.clothingType,
+    projectType: doc.projectType,
+    clothingType: doc.projectType === "classic-clothing" ? doc.clothingType : null,
     schemaVersion: doc.schemaVersion,
     document,
     thumbnailAssetId: doc.thumbnailAssetId,

@@ -9,10 +9,10 @@ Database `avatarforge`, see `src/modules/core/storage.ts`.
 | `versions` | `id` | `projectId` | Snapshots `{ id, projectId, createdAt, reason, document }` for version history |
 | `assets` | `id` | `projectId` | Imported images as Blobs with format, dimensions, size |
 | `exports` | `id` | `projectId` | Export history `{ exportType, format, fileName, width, height, size, validation, createdAt }` (no file contents; added in DB version 2, Milestone 7) |
-
 | `collections` | `id` | — | Collections `{ id, name, projectIds, createdAt, updatedAt }` (added in DB version 3, Milestone 9) |
+| `avatarThumbs` | `projectId` | — | Cache of the design rendered on the 3D avatar `{ projectId, sourceKey, blob, createdAt }`; `sourceKey` = style version + design hash, so it is redrawn only when the design changes. Never backed up or duplicated (added in DB version 4, redesign). The key `showcase` holds the Home showcase picture |
 
-Deleting a project removes its versions, assets and export history in one transaction and takes it out of every
+Deleting a project removes its versions, assets, export history and cached avatar picture in one transaction and takes it out of every
 collection. Assets have `assetType` `image`, `paint`, `thumbnail` or `product` (3D product pictures, Milestone 9).
 
 Project documents are schema v5 (Milestone 9 added `product`: category, `variantOf`/`variantName`, `outfitId`,

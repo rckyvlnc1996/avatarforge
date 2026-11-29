@@ -104,3 +104,13 @@ After each deploy, on the phone's Chrome:
 5. + Add → Photo; in layer options, crop and adjust brightness; Undo restores it.
 6. Layers → hide/lock/reorder; delete asks first.
 7. Close the app fully, reopen → project shows a thumbnail and opens exactly as you left it.
+
+## Phone checklist: visual redesign
+1. Bottom nav shows Home · Library · Create (raised, glowing) · Publish · Profile; the active tab is highlighted.
+2. Home: the hero shows your newest design on the avatar (or the showcase outfit with no designs); Your creations
+   scrolls sideways and the first card says "Continue".
+3. Library: cards show each design on the avatar after a moment; with no WebGL the flat template picture stays.
+4. Edit a design, go back: its avatar picture updates. Rename it: the picture is not redrawn.
+5. Editor: tools on the left rail, undo/redo bottom-right over the grid, Colours / Layers / + Add tabs, Save shows "Saved on this phone".
+6. Profile: avatar header with Designs / Exported / Published counts.
+7. Text is readable everywhere; buttons are easy to hit; nothing scrolls sideways by accident.

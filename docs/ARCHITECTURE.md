@@ -53,7 +53,7 @@ Boundary rules:
 ## Key decisions
 | Decision | Choice | Reason |
 |---|---|---|
-| Routing | Tiny custom hash router | 4 tabs + a few detail routes; hash routing works on GitHub Pages without server rewrites; no dependency |
+| Routing | Tiny custom hash router | 5 tabs + a few detail routes; hash routing works on GitHub Pages without server rewrites; no dependency |
 | State | React state + context + small hooks | Spec: add a library only when necessary |
 | Storage | Hand-written IndexedDB wrapper | Few stores, simple queries; avoids a dependency |
 | Project format | Versioned JSON (`schemaVersion`) + `migrateProject()` | Spec §12 |

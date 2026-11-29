@@ -14,6 +14,7 @@ _Last updated: 2026-11-29_
 | 7 | Export Center | ✅ Done (needs a check on the phone) |
 | 8 | Roblox Publishing Assistant | ✅ Done (needs a check on the phone) |
 | 9 | Forge Academy and product preparation | ✅ Done (needs a check on the phone) |
+| — | Visual redesign (owner request) | ✅ Done (needs a check on the phone) |
 | 10 | Cloud sync and production readiness | ⏳ Next |
 
 ## Milestone 0 — Repository and architecture
@@ -25,7 +26,7 @@ _Last updated: 2026-11-29_
 - npm scripts call `node node_modules/...` directly because Android has no `/usr/bin/env`.
 
 ## Milestone 1 — Application foundation
-- App shell: hash router (`src/modules/shared/router.tsx`), bottom navigation Home · Create · Projects · Profile, lazy-loaded
+- App shell: hash router (`src/modules/shared/router.tsx`), bottom navigation Home · Create · Projects · Profile (five tabs since the redesign: Home · Library · Create · Publish · Profile), lazy-loaded
   screens, not-found page, error boundary, offline banner, "new version ready" prompt (updates never interrupt editing).
 - Design system: tokens (`src/styles/tokens.css`), dark default + light theme, System/Dark/Light switch in Profile.
 - Shared UI: Button, Card/CardButton, Dialog, BottomSheet, ConfirmDialog, EmptyState, Spinner, ErrorBoundary, Toast.
@@ -198,9 +199,6 @@ _Last updated: 2026-11-29_
 - Secure Roblox OAuth architecture documented for later in `ARCHITECTURE.md`; nothing built.
 - Tests: 268 total (adds 13 publishing unit tests incl. fingerprint stability and v4 migration, 6 screen/filter tests).
 
-## Next: Milestone 9 — Forge Academy and product preparation
-- Tutorials, product metadata, matching outfit workflow, product previews, collections.
-
 ## Roadmap after the first release
 - **3D body-changing accessories (owner request, 2026-11-29).** Trending UGC that reshapes how an avatar's body looks.
   Plan: build on the Milestone 5 Three.js viewer as the **3D Accessory Studio** and **Body Morph Studio** (spec §7).
@@ -236,3 +234,21 @@ _Last updated: 2026-11-29_
 - Tests: products (core, matching, screens) and Academy (engine, definitions, overlay run, list).
 - Known limits: product pictures need WebGL (a clear message otherwise); the coach ring needs the target on screen (a
   hint is shown when it isn't); jsdom can't test real layout, so the ring placement needs a phone check.
+
+## Visual redesign — "violet creator studio" (owner request, 2026-11-29) ✅
+- Matches the owner's reference mockup: dark violet background with static glows, gradient pill buttons with glow,
+  rounded violet cards, Outfit font (bundled, offline). **Dark is now the only theme**; the appearance setting was removed.
+- **Five-tab navigation** (owner request; deviation from the spec's four): Home · Library · Create (raised centre) ·
+  Publish · Profile. Tutorials now say "Library" and point Export at the Publish tab.
+- **Avatar pictures**: cards, the Home hero and Profile show each design worn by the 3D avatar. Rendered one at a time,
+  cached in IndexedDB store `avatarThumbs` (**DB v4**) by design hash, only when the card is on screen; flat thumbnail
+  without WebGL. Home without designs shows a showcase outfit made from our own starter templates.
+- **Home**: hero banner with Create New Design, Guided/Templates tiles, Your creations carousel (first card =
+  continue editing), publishing, more tools, recommended templates.
+- **Editor**: left tool rail, dark studio grid canvas, floating undo/redo, pill tabs (Colours · Layers · + Add), and a
+  **Save** button that flushes the autosave.
+- **Profile**: avatar header with real counts from this phone (designs, exported, published); no social stats.
+- No Store, prices, earnings, followers/levels or Roblox branding were added; publishing stays an honest handoff.
+- Details: `docs/DESIGN_SYSTEM.md`. Tests: five-tab nav and active tab, avatar thumbnail cache (render once, re-render
+  only on design change, shared in-flight render, no cache without WebGL, removal with the project).
+- Known limits: avatar pictures and the look itself need a phone check (jsdom has no WebGL or real layout).

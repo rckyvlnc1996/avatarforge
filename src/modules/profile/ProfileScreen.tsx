@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AuthForms, NewPasswordForm, useAuth } from '../auth';
+import { AvatarThumb } from '../avatar-preview/AvatarThumb';
 import { Button, Card, Spinner, useToast } from '../shared/ui';
+import { useProjectList } from '../shared/useProjects';
+import './profile.css';
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -114,6 +117,42 @@ function AccountCard() {
   );
 }
 
+const ROBLOX_SIDE = new Set(['exported', 'ready-for-submission', 'submitted', 'moderation-pending', 'approved', 'published']);
+
+/** Profile header: your latest design on the avatar and counts from this phone (no social stats). */
+function ProfileHero() {
+  const auth = useAuth();
+  const list = useProjectList();
+  const projects = list.status === 'ready' ? list.data.filter((p) => !p.metadata.archived) : [];
+  const latest = projects[0];
+  const exported = projects.filter((p) => ROBLOX_SIDE.has(p.metadata.publishStatus)).length;
+  const published = projects.filter((p) => p.metadata.publishStatus === 'published').length;
+  const name = auth.user?.email.split('@')[0] || 'Creator';
+  return (
+    <section className="af-profile-hero" aria-label="Your stats">
+      <div className="af-profile-avatar" aria-hidden="true">
+        {latest ? <AvatarThumb doc={latest} fallback={<span className="af-profile-initial">{name.slice(0, 1).toUpperCase()}</span>} /> : <span className="af-profile-initial">{name.slice(0, 1).toUpperCase()}</span>}
+      </div>
+      <p className="af-profile-name">{name}</p>
+      <p className="muted small">{auth.status === 'signed-in' ? 'Signed in' : 'Designing on this phone'}</p>
+      <dl className="af-stats">
+        <div>
+          <dt>Designs</dt>
+          <dd>{projects.length}</dd>
+        </div>
+        <div>
+          <dt>Exported</dt>
+          <dd>{exported}</dd>
+        </div>
+        <div>
+          <dt>Published</dt>
+          <dd>{published}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 export function ProfileScreen() {
   return (
     <main className="af-screen">
@@ -121,6 +160,7 @@ export function ProfileScreen() {
         <h1>Profile</h1>
       </header>
       <div className="stack">
+        <ProfileHero />
         <AccountCard />
         <Card>
           <h3>Forge Academy</h3>

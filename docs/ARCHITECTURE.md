@@ -123,9 +123,40 @@ If a supported asset type is added later (e.g. 3D accessories, or if Roblox adds
 - Small UI preferences (theme) use localStorage; project data never does.
 - The service worker precaches the app shell so the installed app opens offline.
 
+## Cloud sync (Milestone 10)
+Local-first: the phone keeps working offline and the cloud is a backup and a way to move between devices.
+- **Engine** (`src/modules/sync/engine.ts`, pure TS, network behind the `SyncRemote` interface): one run claims
+  local-only projects for the signed-in account, pushes edited projects (pictures first, then the document), pulls
+  projects changed or created elsewhere, and carries deletions both ways (cloud rows are soft-deleted; local deletions
+  leave a tombstone in the `syncState` store until the cloud copy is gone).
+- **Conflict detection**: each project's `syncState` remembers the cloud revision last seen (`remoteVersion`) and the
+  local document version at that moment (`localVersion`). Cloud writes are conditional (`update … where version =
+  remoteVersion`), local writes are conditional too (`putProjectIfVersion`, one IndexedDB transaction), so neither side
+  can overwrite a change it hasn't seen. Both changed → the project is marked `conflict` and nothing is overwritten
+  until the user picks **keep this phone's / use the other device's / keep both** (Profile → Cloud backup). The losing
+  side is always recoverable: the cloud keeps the last 20 documents per project (`project_versions`, trigger), and
+  "use the other device's" snapshots the local version into history first.
+- **Failures**: each project is handled on its own; an error is stored with exponential back-off (5 s → 10 min) and
+  retried automatically; "Sync now" ignores the back-off. Picture uploads are recorded one by one, so an interrupted
+  run resumes where it stopped. Documents over 1.5 MB or pictures over 10 MB are refused with a plain message.
+- **Scheduling** (`SyncProvider.tsx`): when signed in and online — at start, on reconnect, on returning to the
+  foreground, 5 s after edits, every 3 minutes, and at the next back-off time. Going to the background aborts the run
+  between projects.
+- **Supabase adapter** (`supabaseRemote.ts`): tables `projects` and `assets`, private Storage bucket `assets` at
+  `<user id>/<project id>/<asset id>.<ext>`. supabase-js is only loaded when an account is configured.
+- Not synced yet: collections, export history and Academy progress stay on the device (tables for collections and
+  exports exist for a later step). Projects belonging to a different account on the same phone are left alone.
+
 ## Security
-- Only the Supabase URL and anon key are bundled; RLS protects every table.
-- AI and Roblox Open Cloud calls go through Edge Functions holding secrets server-side.
+- Only the Supabase URL and anon/publishable key are bundled; RLS protects every table (owner-only, anon revoked).
+  `npm run check:secrets` (run in CI and before every deploy) fails the build if a secret-looking value
+  (`sb_secret_`, `service_role`, service-role JWTs, AI/GitHub keys, private keys) appears in `dist/`.
+- Content Security Policy as a `<meta>` tag in production builds (GitHub Pages can't send headers): scripts from the
+  site only, network only to the site and the configured Supabase project.
+- AI, account deletion and future Roblox Open Cloud calls go through Edge Functions holding secrets server-side.
+  `delete-account` verifies the caller's token, removes their Storage files, then deletes the auth user (rows cascade).
+- Uploads are validated (type, size, dimensions) on the phone and again by the Storage bucket (10 MB, PNG/JPEG/WEBP/JSON)
+  and table constraints. Error messages shown to users never include server details.
 - The app never asks for Roblox passwords or cookies.
 
 ## Known dependency advisories

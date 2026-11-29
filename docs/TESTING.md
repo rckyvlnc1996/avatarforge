@@ -7,6 +7,7 @@
 | `npm run lint` | ESLint (typescript-eslint, react-hooks) |
 | `npm test` | Vitest (jsdom) unit and component tests |
 | `npm run build` | Production build incl. service worker |
+| `npm run check:secrets` | Fails if anything secret-looking is in `dist/` (after a build) |
 | `npm run check` | All of the above — required before every commit |
 
 - Tests live next to code as `*.test.ts(x)`; shared setup in `tests/setup.ts`.
@@ -23,6 +24,19 @@
   pictures kept by copies; Product and Collections screens (component).
 - Forge Academy: the step engine (advance only on the real event, route matching, skip/back, resume, progress parsing),
   tutorial definitions, and a full tutorial run with the coach-mark overlay and the Academy list (component).
+- Cloud sync engine (`src/modules/sync/engine.test.ts`, in-memory fake cloud with the real conditional-update rules):
+  first backup with pictures, conditional updates, pulls, new-phone restore, the conflict matrix and all three
+  resolutions, deletions both ways (including "deleted here but changed elsewhere" and "deleted elsewhere but edited
+  here"), retry back-off and "Sync now", one failing project not blocking others, resuming an interrupted picture
+  upload, oversized designs, offline runs, other accounts' projects untouched, and **Journey D** (offline edit, then
+  reconnect: the newer cloud change is not overwritten).
+- `delete-account` function logic (auth required, only the caller's files, user kept if files can't be removed, safe errors).
+- Cloud backup card, conflict chooser and project-card cloud badge (component).
+- **Database policy tests** (`supabase/tests/rls_isolation.test.sql`, pgTAP, **Journey F**): run by
+  `.github/workflows/db-tests.yml`, which starts a throwaway Supabase with Docker on GitHub's runner, applies every
+  migration and checks that user B can't read, change or delete user A's projects, assets, cloud history, profile or
+  Storage files, can't attach rows to A's project, and anonymous visitors can't read projects at all. The output is
+  shown on the workflow run's page.
 - `npm run verify:template` (network) re-checks the Shirt/Pants template regions against Roblox's official files.
 
 ### Templates, Guided and modes checklist (Milestone 4)
@@ -88,7 +102,6 @@
 ## Planned
 - Browser tests (Playwright) for the acceptance journeys run in GitHub Actions, since a phone can't run a headless browser
   reliably. Next step for the editor (Milestone 4).
-- Database policy tests for RLS (Milestone 10).
 
 ## Manual checks on Android (owner)
 After each deploy, on the phone's Chrome:
@@ -114,3 +127,16 @@ After each deploy, on the phone's Chrome:
 5. Editor: tools on the left rail, undo/redo bottom-right over the grid, Colours / Layers / + Add tabs, Save shows "Saved on this phone".
 6. Profile: avatar header with Designs / Exported / Published counts.
 7. Text is readable everywhere; buttons are easy to hit; nothing scrolls sideways by accident.
+
+## Phone checklist: cloud backup (Milestone 10)
+Needs the database deployed (see DEPLOYMENT.md → "Deploy the database").
+1. Profile → sign in. The **Cloud backup** card appears and soon says "Up to date". Library cards show "☁ Backed up".
+2. Edit a design; within a few seconds its card shows "Backing up…" then "Backed up".
+3. Turn on airplane mode, edit, reopen the app: the edit is there and the banner says it will back up later. Turn
+   airplane mode off: it backs up.
+4. Second device (or a private browser tab): sign in, tap **Restore from cloud**: your designs appear with their pictures.
+5. Conflict: edit the same design on both devices while one is offline, then reconnect. A banner asks you to choose;
+   try **Keep both** — you get two designs, nothing lost.
+6. Delete a design on one device; after a sync it disappears on the other.
+7. Profile → **Privacy policy** / **Terms of use** open and read well.
+8. Optional, only on a test account: **Delete account** (type DELETE). Designs stay on the phone.

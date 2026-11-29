@@ -10,6 +10,7 @@ Database `avatarforge`, see `src/modules/core/storage.ts`.
 | `assets` | `id` | `projectId` | Imported images as Blobs with format, dimensions, size |
 | `exports` | `id` | `projectId` | Export history `{ exportType, format, fileName, width, height, size, validation, createdAt }` (no file contents; added in DB version 2, Milestone 7) |
 | `collections` | `id` | — | Collections `{ id, name, projectIds, createdAt, updatedAt }` (added in DB version 3, Milestone 9) |
+| `syncState` | `projectId` | — | Cloud sync bookkeeping per project: account, cloud revision last seen, local version at that time, pictures already uploaded, last error + retry time, `deleted` tombstone, `conflict` details (added in DB version 5, Milestone 10) |
 | `avatarThumbs` | `projectId` | — | Cache of the design rendered on the 3D avatar `{ projectId, sourceKey, blob, createdAt }`; `sourceKey` = style version + design hash, so it is redrawn only when the design changes. Never backed up or duplicated (added in DB version 4, redesign). The key `showcase` holds the Home showcase picture |
 
 Deleting a project removes its versions, assets, export history and cached avatar picture in one transaction and takes it out of every
@@ -32,8 +33,23 @@ diamond shapes; zigzag/hearts/grid patterns) → v4 (Milestone 8: `publishing` =
 'app'|'user', note?}` (newest 100), checklist ticks, listing text (name/description/price notes) and the design
 fingerprint + time of the last verified export). `metadata.publishStatus` stays the current status.
 
-## Cloud (Supabase Postgres, Milestone 10)
-Planned tables mirror spec §11: `profiles`, `projects`, `design_layers` (kept inside the project JSON document as the
-single source; may be denormalised later), `design_assets`, `exports`, `ai_generations`, `subscriptions`, `plans`.
-All with `owner_id`/`user_id` foreign keys to `auth.users`, RLS `using (auth.uid() = owner_id)`, and migrations in
-`supabase/migrations/`. Plan prices and limits live in the `plans` table, never in code.
+## Cloud (Supabase, Milestone 10)
+Migrations live in `supabase/migrations/` and are applied by `.github/workflows/supabase-migrate.yml`
+(see DEPLOYMENT.md). Policy tests: `supabase/tests/`.
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `profiles` | One row per account (`id` = auth user) | Created by a trigger on sign-up. Only display name / avatar path; no real name or birthday. |
+| `projects` | Cloud copy of each design | `id` = the phone's project id; `document` = the project JSON without image bytes (≤ ~2 MB); `version` = cloud revision used for conditional updates; `deleted_at` = soft delete; `updated_at` set by the server. |
+| `project_versions` | Previous documents (newest 20 per project) | Written by a trigger on every document change; read-only for users. |
+| `assets` | Picture metadata | File in Storage bucket `assets` at `<owner>/<project>/<asset>.<ext>`; path must start with the owner id; format/size/dimension checks; optional sha256. |
+| `exports` | Export history (metadata only) | Created for a later sync step; not written yet. |
+| `collections`, `collection_projects` | Collections | Created for a later sync step; not written yet. |
+| `plans`, `user_credits`, `ai_generations` | AI credits (Milestone 6, paused) | Read-only for users; written only by the `ai-design` function. Reviewed in Milestone 10: idempotent and consistent with the new tables, no change needed. |
+
+**Row Level Security** is on for every table. Owner-keyed tables have select/insert/update/delete policies
+`auth.uid() = owner_id`; `profiles` uses `auth.uid() = id`; `anon` has no privileges on any of them. Triggers stop a
+row from pointing at another user's project and keep `owner_id`/`created_at` from changing.
+**Storage**: private bucket `assets` (10 MB per file; PNG, JPEG, WEBP, JSON) with policies allowing each user only the
+folder named after their own id. Deleting the auth user cascades to every table; the `delete-account` function removes
+Storage files first.

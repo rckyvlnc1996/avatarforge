@@ -15,7 +15,7 @@ _Last updated: 2026-11-29_
 | 8 | Roblox Publishing Assistant | ✅ Done (needs a check on the phone) |
 | 9 | Forge Academy and product preparation | ✅ Done (needs a check on the phone) |
 | — | Visual redesign (owner request) | ✅ Done (needs a check on the phone) |
-| 10 | Cloud sync and production readiness | ⏳ Next |
+| 10 | Cloud sync and production readiness | ✅ Built (goes live once the owner adds 2 secrets; see below) |
 
 ## Milestone 0 — Repository and architecture
 - Vite 8 + React 19 + TypeScript 6 (strict), ESLint flat config, Vitest + jsdom + Testing Library + fake-indexeddb.
@@ -199,6 +199,50 @@ _Last updated: 2026-11-29_
 - Secure Roblox OAuth architecture documented for later in `ARCHITECTURE.md`; nothing built.
 - Tests: 268 total (adds 13 publishing unit tests incl. fingerprint stability and v4 migration, 6 screen/filter tests).
 
+## Milestone 10 — Cloud sync and production readiness
+- **Database** (`supabase/migrations/20261130090000_cloud_sync.sql`): `profiles` (auto-created on sign-up),
+  `projects` (document JSON + cloud `version` + soft delete), `project_versions` (last 20 per project, by trigger),
+  `assets`, `exports`, `collections` + `collection_projects`; constraints, indexes, owner-only RLS on every table
+  (anon revoked), triggers that stop cross-account links; private Storage bucket `assets` (10 MB, PNG/JPEG/WEBP/JSON,
+  each user only in their own folder). The Milestone 6 AI-credits migration was reviewed: idempotent, consistent, unchanged.
+- **Deploying from a phone**: `supabase-migrate.yml` applies migrations and deploys the Edge Functions on push (or
+  manually) once the `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` secrets exist; without them it skips with a
+  notice. **Not deployed yet**: the live project has no tables until the owner adds the secrets (DEPLOYMENT.md).
+- **Policy tests** (Journey F): `supabase/tests/rls_isolation.test.sql` run by `db-tests.yml` on a throwaway Supabase.
+- **Sync engine** (`src/modules/sync/`): local-first; claims local-only projects on sign-in, pushes edits (pictures
+  first, resumable), pulls other devices' changes, new-phone restore, deletions both ways with tombstones; version-based
+  conflict detection with conditional writes on both sides; keep mine / use the other device's / keep both; per-project
+  errors with back-off; runs at start, on reconnect, on foreground, after edits, every 3 min.
+- **UI**: cloud badge on every Library card (Backed up / Waiting / Backing up… / Backup failed / Choose a version), a
+  conflict banner, Profile → **Cloud backup** (status, progress, Sync now, Restore from cloud, conflict chooser), offline
+  banner mentions backing up later, **Delete account** with typed confirmation (`delete-account` Edge Function), and
+  plain-language **Privacy policy** and **Terms** pages (drafts for the owner to have reviewed).
+- **Production readiness**: Content Security Policy (meta tag, production only); `npm run check:secrets` in CI and
+  deploy; safe error messages; upload limits enforced on the phone, in Storage and in table constraints; the only
+  chunk over 500 kB is the lazy Three.js chunk (startup JS ≈ 96 kB gzipped). Accessibility spot-check of the new UI:
+  every control has a visible text label, status text uses `role="status"`/`aria-live`, badges use icon + words (not
+  colour alone), dialogs reuse the shared accessible Dialog.
+- **Not synced yet**: collections, export history and Academy progress (device-only). Google sign-in deferred by the owner.
+- Tests: sync engine (19, incl. Journey D), delete-account logic (3), cloud UI (7); 335 app tests in total. Database
+  policy tests (19 pgTAP checks, Journey F) pass on GitHub Actions; CI, Pages deploy and the database-deploy workflow
+  (skipping until the secrets exist) are green as of commit d3565e7.
+
+## First release checklist (spec §17)
+| Requirement | Status |
+|---|---|
+| Mobile-first installable PWA | ✅ |
+| User accounts and home dashboard | ✅ (email accounts; custom SMTP needed before inviting others) |
+| Project management and local-first saving | ✅ |
+| Classic T-shirt, Shirt and Pants editor | ✅ |
+| Touch-friendly editing, layers, undo/redo | ✅ |
+| Guided Mode and Quick Edit Mode | ✅ |
+| 3D clothing preview | ✅ |
+| AI integration when credentials are configured | ⏸️ Paused by owner ("Coming soon"); server side built |
+| Export Center and Roblox publishing assistance | ✅ |
+| Forge Academy basics | ✅ |
+| Cloud synchronization and security policies | ✅ built and tested; ⚠️ live only after the owner adds the 2 deploy secrets |
+| Automated tests and deployment documentation | ✅ (browser tests with Playwright still planned) |
+
 ## Roadmap after the first release
 - **3D body-changing accessories (owner request, 2026-11-29).** Trending UGC that reshapes how an avatar's body looks.
   Plan: build on the Milestone 5 Three.js viewer as the **3D Accessory Studio** and **Body Morph Studio** (spec §7).
@@ -212,7 +256,10 @@ _Last updated: 2026-11-29_
 - Test the 3D preview on the phone, especially the **Orientation check** (checklist in `TESTING.md`).
 - Test exporting on the phone: PNG download/share, product pictures, backup and restore (checklist in `TESTING.md`).
 - Test the Publishing Assistant on the phone (checklist in `TESTING.md`).
-- Optional: Supabase project for accounts (the app works in local mode without it).
+- **Add the two GitHub secrets and run "Deploy database and server functions"** (DEPLOYMENT.md) so cloud backup and
+  account deletion work. Until then, signed-in users see "Cloud backup isn’t set up on the server yet".
+- Test cloud backup on the phone (checklist in `TESTING.md`).
+- Have the Privacy policy and Terms reviewed before public launch; connect a free SMTP provider before inviting others.
 
 ## Milestone 9 — Forge Academy and product preparation
 - **Schema v5** (migration from v4): `product` = category, `variantOf`/`variantName`, `outfitId`, `pictureAssetIds`. The item

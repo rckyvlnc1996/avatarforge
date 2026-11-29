@@ -57,9 +57,17 @@ $$, 'B cannot update A''s project');
 select is_empty($$
   delete from public.projects where id = 'aaaaaaaa-0000-4000-8000-000000000001' returning id
 $$, 'B cannot delete A''s project');
-select is_empty($$
-  delete from storage.objects where bucket_id = 'assets' returning name
-$$, 'B cannot delete A''s files');
+-- Supabase blocks direct SQL deletes on storage.objects (files are deleted through the Storage API, which applies
+-- this DELETE policy), so check the policy itself: only signed-in users, only inside their own folder.
+select ok(
+  exists (
+    select 1 from pg_policies
+    where schemaname = 'storage' and tablename = 'objects' and policyname = 'assets: own files delete'
+      and cmd = 'DELETE' and roles = array['authenticated']::name[]
+      and qual like '%storage.foldername(name)%' and qual like '%auth.uid()%' and qual like '%''assets''%'
+  ),
+  'B cannot delete A''s files (Storage delete policy is limited to the owner''s folder)'
+);
 
 select throws_ok($$
   insert into storage.objects (bucket_id, name, owner)

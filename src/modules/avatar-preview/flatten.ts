@@ -64,7 +64,6 @@ export function hasWebGL(): boolean {
       c.width = 0;
       c.height = 0;
     }
-    c = null;
   }
   return webGLSupport;
 }

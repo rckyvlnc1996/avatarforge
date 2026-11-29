@@ -117,6 +117,12 @@ Used by the Aura category of the 3D Accessory Studio (`src/modules/accessories/a
   mention particles or animation**; a ParticleEmitter would be an extra object, so a Marketplace aura is a single
   static mesh. In-game particle auras are built inside an experience instead.
 
+- Normal (Rthro) body rows, for comparison (same page): Back 9.86 × 8.59 × 4.87 (1.623 front, 3.246 behind) ·
+  Shoulder on NeckAttachment 6.90 × 3.68 × 3.24 · Shoulder on Collar attachments 2.95 × 3.68 × 3.24 · Neck 2.95 × 3.68 ×
+  2.16 · Waist 3.94 × 4.29 (1.842 up, 2.457 down) × 7.57 · Hat 1.87 × 2.5 × 1.87. These match the coordinator's brief.
+  AvatarForge checks the Classic rows (its blocky avatar is Classic-sized). Mismatch to note: Classic Back is 10 wide but
+  Normal Back is 9.86, so a Classic-sized item at the full width would be too wide on a Normal body.
+
 ### Emissive masks: https://create.roblox.com/docs/art/modeling/surface-appearance
 - "You can use emissive masks on avatar items published to the Marketplace, not just objects inside experiences."
 - A grayscale `EmissiveMaskContent` texture, tinted by `EmissiveTint`, scaled by `EmissiveStrength`; "Items published
@@ -124,7 +130,8 @@ Used by the Aura category of the 3D Accessory Studio (`src/modules/accessories/a
 - The mask's file format and resolution aren't given on that page (unknown here).
 
 ### Fee: https://create.roblox.com/docs/marketplace/marketplace-fees-and-commissions
-- "Items that use an emissive mask require an upload fee of 500 Robux." (standard: 80). Upload fees are generally not
+- "Items that use an emissive mask require an upload fee of 500 Robux." (standard: 80). Uploading needs Roblox's
+  creator requirements, including government ID verification (or a linked parent account). Upload fees are generally not
   refunded on rejection. The publishing advance for emissive items is on the Creator Dashboard pricing page, not the
   docs page (**unknown** here).
 

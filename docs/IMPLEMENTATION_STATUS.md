@@ -362,6 +362,22 @@ _Last updated: 2026-11-30_
 - Fix: saving no longer turns part `count` 0 into 1 (beanie without pompom, backpack without pockets, bob without
   ridges); per-kind minimum `minPartCount` in schema.ts.
 - Hair still needs a phone check: look of each style on the avatar, framing, colour row scrolling.
+- **Auras (schema v8, migration 7 → 8)**: 10 original procedural aura kinds in src/modules/accessories/aura.ts — flame
+  ring, energy spikes, back flame, orbit rings, floating crystals, lightning, sparkle stars, smoke wisps (twisted ribbons),
+  wing aura (three overlapping feather rows, 7/9/11 by default, mirrored) and crescent halo. Parts carry an `aura` shape
+  (spread, height, twist, taper; plus size/count/thickness); designs carry `glowColor` (core → optional edge), written as
+  vertex colours in the preview and the GLB. Closed solids (smooth tongues/ribbons/tori, hard-edged crystals, stars,
+  spikes and bolts), default material Glow. Adaptive segments keep each kind ≤ 2,400 triangles at max sliders; the
+  shape is scaled uniformly to fit the verified Classic box of its attachment (BodyBackAttachment, Waist back/front).
+  Back and hair boxes now use the page's depth offsets (back 1.5 front / 3 behind, hair 1.5 front / 2 behind).
+  New check "Covers too much of the avatar": the avatar's front/back silhouette is sampled on a 0.1-stud grid and the
+  accessory's triangles projected onto it; warns above 50% front / 80% back — an AvatarForge estimate (the policy says
+  "majority" without a number). 12 "Aura" presets (Inferno, Frost, Void, Thunder, Celestial, Sakura Petals, Toxic, Shadow
+  Wisps, Solar Ring, Crystal Orbit, Storm Wings, Moonlit), each warning only with the 500-Robux glow note. Studio: "Add
+  aura" grid, aura shape sliders, a Glow colour row (sets, custom core, two-tone edge), an info card (particles and
+  animation can't be sold; ID verification), and the camera frames the whole avatar when an aura is added. No
+  particles, animation or post-processing in the preview; the glow is a static emissive tint.
+- Auras still need a phone check: look of each kind and preset, camera framing, glow row, frame rate on a low-end phone.
 
 ## Anime-inspired template collection ✅
 - 43 more original starters (library now 100): 17 anime-inspired Shirts (gakuran, haori, shrine-maiden-inspired wrap top,

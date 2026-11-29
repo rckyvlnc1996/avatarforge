@@ -131,4 +131,38 @@ describe('3D Accessory Studio', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
     expect(screen.getByText(/Limit for a Hair/)).toBeTruthy();
   }, 30_000);
+
+  it('starts from an aura preset, recolours the glow and explains what Roblox allows', async () => {
+    render(<App />);
+    await go('#/create');
+    fireEvent.click(await screen.findByRole('button', { name: /3D Accessory/ }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog', { name: 'New 3D Accessory' }, { timeout: 5000 });
+    fireEvent.change(within(dialog).getByLabelText('Project name'), { target: { value: 'Aura test' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/accessory\/[0-9a-f-]+$/), { timeout: 5000 });
+    const id = window.location.hash.split('/')[2]!;
+
+    const start = await screen.findByRole('dialog', { name: 'Start from a preset' }, { timeout: 5000 });
+    fireEvent.click(within(start).getByRole('button', { name: 'Aura' }));
+    expect(within(start).getAllByText(/Glows: 500 Robux/)).toHaveLength(12);
+    fireEvent.click(within(start).getByRole('button', { name: /^Inferno/ }));
+    expect(screen.getByText(/Waist back/, { selector: '.acc-title span' })).toBeTruthy();
+
+    expect(screen.getByText(/Particles and animation can’t be sold on Roblox avatar items; this is the 3D shape version/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Add aura' })).toBeTruthy();
+    const row = screen.getByRole('group', { name: 'Glow colour' });
+    fireEvent.click(within(row).getByRole('button', { name: 'Ice' }));
+    await waitFor(async () => expect((await getProject(id))?.accessory?.glowColor).toEqual({ core: '#f0fbff', edge: '#38bdf8' }), { timeout: 4000 });
+    fireEvent.click(within(row).getByLabelText('Two-tone edge'));
+    expect(within(row).queryByLabelText('Edge glow colour')).toBeNull();
+
+    // Add a second aura kind from the grid, then edit its shape sliders.
+    fireEvent.click(screen.getByRole('button', { name: /Floating crystals/ }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Edit' }));
+    expect(screen.getByRole('heading', { name: /Floating crystals shape/ })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: /^Crystals/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
+    expect(screen.getByText(/AvatarForge estimate/)).toBeTruthy();
+    expect(screen.getAllByText(/500 Robux/).length).toBeGreaterThan(0);
+  }, 30_000);
 });

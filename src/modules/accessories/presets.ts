@@ -215,6 +215,20 @@ export const HAIR_COLORS: { id: string; name: string; color: HairColor; fantasy?
   { id: 'teal-violet', name: 'Teal to violet', color: { root: '#0f766e', tip: '#a78bfa', highlight: null }, fantasy: true },
 ];
 
+/** Glow colour sets for auras: core (inside / base) → edge (tips). */
+export const GLOW_COLORS: { id: string; name: string; color: GlowColor }[] = [
+  { id: 'fire', name: 'Fire', color: { core: '#fff3b0', edge: '#ef4410' } },
+  { id: 'ice', name: 'Ice', color: { core: '#f0fbff', edge: '#38bdf8' } },
+  { id: 'void', name: 'Void', color: { core: '#1e0b3a', edge: '#a855f7' } },
+  { id: 'electric', name: 'Electric', color: { core: '#ffffff', edge: '#facc15' } },
+  { id: 'gold', name: 'Gold', color: { core: '#fff7d6', edge: '#fbbf24' } },
+  { id: 'sakura', name: 'Sakura', color: { core: '#fff1f7', edge: '#f472b6' } },
+  { id: 'toxic', name: 'Toxic', color: { core: '#ecfccb', edge: '#16a34a' } },
+  { id: 'shadow', name: 'Shadow', color: { core: '#6b7280', edge: '#111827' } },
+  { id: 'ocean', name: 'Ocean', color: { core: '#e0f2fe', edge: '#2563eb' } },
+  { id: 'white', name: 'Pure white', color: { core: '#ffffff', edge: null } },
+];
+
 const hc = (root: string, tip: string | null = null, highlight: string | null = null): HairColor => ({ root, tip, highlight });
 
 /** About a dozen styles typically worn by women and a dozen typically worn by men; all original and generic. */

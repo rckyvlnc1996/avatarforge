@@ -2,8 +2,10 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { PALETTE_PRESETS, ROLE_LABELS } from '../core/palette';
 import {
   ACCESSORY_MATERIALS,
+  AURA_RANGES,
   COLOR_ROLES,
   HAIR_RANGES,
+  isAuraKind,
   isHairKind,
   MAX_ACCESSORY_PARTS,
   PART_RANGES,
@@ -12,6 +14,8 @@ import {
   type AccessoryMaterial,
   type AccessoryPart,
   type AccessoryPartKind,
+  type AuraShape,
+  type GlowColor,
   type HairColor,
   type HairShape,
   type ProjectDocument,
@@ -28,9 +32,9 @@ import { ATTACHMENT_LIST, ATTACHMENTS } from './attachments';
 import { EXPORT_NOTE, exportAccessoryGlb, glbFileName } from './exportGlb';
 import { UndoStack } from './history';
 import { overallStatus, runChecks, type CheckResult, type CheckStatus } from './limits';
-import { clampCount, createPart, HAIR_KIND_LIST, hairDefaultsFor, PART_KIND_LIST, PART_KINDS, SUGGESTED_ATTACHMENT } from './parts';
+import { auraDefaultsFor, AURA_KIND_LIST, clampCount, createPart, HAIR_KIND_LIST, hairDefaultsFor, PART_KIND_LIST, PART_KINDS, SUGGESTED_ATTACHMENT } from './parts';
 import { glowNote, PresetSheet } from './PresetPicker';
-import { applyPreset, HAIR_COLORS, type AccessoryPreset, type PresetMode } from './presets';
+import { applyPreset, GLOW_COLORS, HAIR_COLORS, type AccessoryPreset, type PresetMode } from './presets';
 import type { AccessoryView } from './view';
 import { Viewport, type Gesture, type GestureMode } from './Viewport';
 import './accessories.css';
@@ -262,6 +266,7 @@ function Studio({ session }: { session: ProjectSessionApi }) {
 
   const checks = useMemo(() => runChecks(design), [design]);
   const hasHair = design.parts.some((p) => isHairKind(p.kind));
+  const hasAura = design.parts.some((p) => isAuraKind(p.kind));
   const overall = overallStatus(checks);
 
   return (
@@ -309,6 +314,7 @@ function Studio({ session }: { session: ProjectSessionApi }) {
       </div>
       {mode !== 'view' && selected && <p className="acc-hint small">Drag on the 3D view to {mode === 'move' ? 'move' : mode === 'turn' ? 'rotate' : 'resize'} “{selected.name}”.</p>}
       {hasHair && <HairColorRow color={design.hairColor} onChange={(c, key) => change((d) => ({ ...d, hairColor: c }), key)} />}
+      {hasAura && <GlowColorRow color={design.glowColor} onChange={(c, key) => change((d) => ({ ...d, glowColor: c }), key)} />}
 
       <div className="acc-tabs af-segmented" role="tablist" aria-label="Studio panels">
         {TABS.map((t) => (
@@ -490,7 +496,11 @@ function PartsPanel({
                   {p.visible ? '' : ' · hidden'}
                 </span>
               </span>
-              <span className="acc-swatch" style={{ background: isHairKind(p.kind) ? design.hairColor.root : design.palette[p.colorRole] }} aria-hidden="true" />
+              <span
+                className="acc-swatch"
+                style={{ background: isHairKind(p.kind) ? design.hairColor.root : isAuraKind(p.kind) ? design.glowColor.core : design.palette[p.colorRole] }}
+                aria-hidden="true"
+              />
             </button>
             <button type="button" className="acc-icon-btn" aria-label={p.visible ? `Hide ${p.name}` : `Show ${p.name}`} aria-pressed={!p.visible} onClick={() => onToggle(p)}>
               {p.visible ? '👁' : '🚫'}
@@ -528,8 +538,22 @@ function PartsPanel({
         ))}
       </div>
 
+      <h2 className="acc-h2">Add aura</h2>
+      <p className="muted small" style={{ margin: 0 }}>
+        Glowing shapes around the body. Each one attaches to the back or waist and stays inside Roblox’s size box for it.
+      </p>
+      <div className="acc-kind-grid">
+        {AURA_KIND_LIST.map((k) => (
+          <button key={k.kind} type="button" className="acc-kind" disabled={full} onClick={() => onAdd(k.kind)}>
+            <span aria-hidden="true">{k.icon}</span>
+            {k.label}
+          </button>
+        ))}
+      </div>
+      <AuraInfoCard />
+
       <Button variant="secondary" block onClick={onAddPreset}>
-        ✨ Add preset (hair and more)
+        ✨ Add preset (hair, auras and more)
       </Button>
 
       <h2 className="acc-h2">Colours</h2>
@@ -625,7 +649,8 @@ function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: Ac
         <input id={nameId} className="af-input" value={part.name} maxLength={40} onChange={(e) => onChange({ name: e.target.value }, key('name'))} />
       </div>
       {isHairKind(part.kind) && <HairSliders part={part} onChange={onChange} />}
-      {!isHairKind(part.kind) && (
+      {isAuraKind(part.kind) && <AuraSliders part={part} onChange={onChange} />}
+      {!isHairKind(part.kind) && !isAuraKind(part.kind) && (
         <Group title={`${info.icon} ${info.label} shape`}>
           {info.sliders.size && <Slider label={info.sliders.size} value={part.size} min={R.size[0]} max={R.size[1]} step={0.05} unit=" studs" onChange={(v) => onChange({ size: v }, key('size'))} />}
           {info.sliders.curve && <Slider label={info.sliders.curve} value={part.curve} min={0} max={1} step={0.01} onChange={(v) => onChange({ curve: v }, key('curve'))} />}
@@ -655,6 +680,12 @@ function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: Ac
         <Group title="Colour">
           <p className="muted small" style={{ margin: 0 }}>
             Hair parts share the accessory’s hair colour: use the Hair colour row under the 3D view (swatches, custom, two-tone tips and highlights).
+          </p>
+        </Group>
+      ) : isAuraKind(part.kind) ? (
+        <Group title="Colour">
+          <p className="muted small" style={{ margin: 0 }}>
+            Aura parts share the accessory’s glow colour: use the Glow colour row under the 3D view (core and edge colours, or one colour).
           </p>
         </Group>
       ) : (
@@ -713,10 +744,88 @@ function HairSliders({ part, onChange }: { part: AccessoryPart; onChange: (patch
   );
 }
 
-/** Mixes a hex colour towards white (for a default two-tone tip). */
+function AuraSliders({ part, onChange }: { part: AccessoryPart; onChange: (patch: Partial<AccessoryPart>, key: string) => void }) {
+  const info = PART_KINDS[part.kind];
+  if (!isAuraKind(part.kind)) return null;
+  const kind = part.kind;
+  const aura = part.aura ?? auraDefaultsFor(kind);
+  const R = PART_RANGES;
+  const keys = (Object.keys(AURA_RANGES) as (keyof AuraShape)[]).filter((k) => info.auraSliders?.[k]);
+  return (
+    <Group title={`${info.icon} ${info.label} shape`}>
+      {info.sliders.size && <Slider label={info.sliders.size} value={part.size} min={R.size[0]} max={R.size[1]} step={0.05} onChange={(v) => onChange({ size: v }, `${part.id}:size`)} />}
+      {info.sliders.count && info.countRange && (
+        <Slider label={info.sliders.count} value={clampCount(kind, part.count)} min={info.countRange[0]} max={info.countRange[1]} step={1} onChange={(v) => onChange({ count: v }, `${part.id}:count`)} />
+      )}
+      {keys.map((k) => (
+        <Slider key={k} label={info.auraSliders![k]!} value={aura[k]} min={AURA_RANGES[k][0]} max={AURA_RANGES[k][1]} step={0.01} onChange={(v) => onChange({ aura: { ...aura, [k]: v } }, `${part.id}:aura-${k}`)} />
+      ))}
+      {info.sliders.thickness && <Slider label={info.sliders.thickness} value={part.thickness} min={R.thickness[0]} max={R.thickness[1]} step={0.01} onChange={(v) => onChange({ thickness: v }, `${part.id}:thickness`)} />}
+      <span className="muted small">Detail adapts as you add pieces, so each aura stays under Roblox’s 4,000-triangle limit, and it’s scaled to fit the size box of its attachment.</span>
+      <Button variant="secondary" onClick={() => onChange({ aura: auraDefaultsFor(kind), size: info.defaults.size, count: info.defaults.count, thickness: info.defaults.thickness }, `${part.id}:aura-reset`)}>
+        Reset shape
+      </Button>
+    </Group>
+  );
+}
+
+/** Quick glow colour row under the 3D view for auras: colour sets, custom core and edge colours, or one colour. */
+function GlowColorRow({ color, onChange }: { color: GlowColor; onChange: (c: GlowColor, key: string | null) => void }) {
+  const same = (a: GlowColor, b: GlowColor) => a.core === b.core && a.edge === b.edge;
+  return (
+    <div className="acc-hair-row" role="group" aria-label="Glow colour">
+      <div className="acc-hair-swatches">
+        <span className="acc-hair-label small">Glow colour</span>
+        {GLOW_COLORS.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            className="acc-hair-swatch"
+            aria-pressed={same(color, g.color)}
+            aria-label={g.name}
+            title={g.name}
+            onClick={() => onChange({ ...g.color }, null)}
+            style={{ background: g.color.edge ? `radial-gradient(circle, ${g.color.core} 35%, ${g.color.edge})` : g.color.core }}
+          />
+        ))}
+      </div>
+      <div className="acc-hair-options">
+        <label className="acc-hair-custom small">
+          <input type="color" value={color.core} aria-label="Core glow colour" onChange={(e) => onChange({ ...color, core: e.target.value }, 'glow:core')} />
+          Core
+        </label>
+        <label className="acc-check small">
+          <input type="checkbox" checked={color.edge !== null} onChange={(e) => onChange({ ...color, edge: e.target.checked ? lighter(color.core, -0.4) : null }, null)} />
+          Two-tone edge
+        </label>
+        {color.edge !== null && <input type="color" className="acc-hair-picker" aria-label="Edge glow colour" value={color.edge} onChange={(e) => onChange({ ...color, edge: e.target.value }, 'glow:edge')} />}
+      </div>
+    </div>
+  );
+}
+
+function AuraInfoCard() {
+  return (
+    <Card className="stack acc-note" role="note" aria-labelledby="aura-info-title">
+      <strong id="aura-info-title">About auras</strong>
+      <p className="small" style={{ margin: 0 }}>
+        Particles and animation can’t be sold on Roblox avatar items; this is the 3D shape version. In-game particle auras are made inside a game, not as Marketplace items.
+      </p>
+      <p className="small muted" style={{ margin: 0 }}>
+        A glowing item needs an emissive mask set up in Studio (EmissiveStrength 0–40) and costs 500 Robux to upload. Uploading also needs Roblox’s creator requirements, including ID
+        verification.
+      </p>
+    </Card>
+  );
+}
+
+/** Mixes a hex colour towards white (amount > 0) or black (amount < 0), e.g. for a default two-tone tip. */
 function lighter(hex: string, amount = 0.45): string {
   const n = Number.parseInt(hex.slice(1), 16);
-  const ch = (shift: number) => Math.round(((n >> shift) & 255) + (255 - ((n >> shift) & 255)) * amount);
+  const ch = (shift: number) => {
+    const v = (n >> shift) & 255;
+    return Math.round(amount >= 0 ? v + (255 - v) * amount : v * (1 + amount));
+  };
   return `#${[16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, '0')).join('')}`;
 }
 

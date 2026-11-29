@@ -114,6 +114,11 @@ export function PresetSheet({
             </p>
           </>
         )}
+        {category === 'Aura' && (
+          <p className="muted small" style={{ margin: 0 }}>
+            Auras are one static glowing shape, the kind of item Roblox’s Marketplace allows. Particle and animated auras are made inside a game instead.
+          </p>
+        )}
         <ul className="acc-preset-grid" aria-label="Presets">
           {list.map((p) => (
             <li key={p.id}>

@@ -101,3 +101,37 @@ Used by the 3D Accessory Studio (`src/modules/accessories/limits.ts` carries the
 - **Not stated:** any rule specifically about accessories that reshape how the body looks (e.g. "muscle" or
   "body-shape" accessories), or the words "imitate"/"misleading" for accessories. AvatarForge doesn't build body
   morphs in phase 1 and says so.
+
+## Auras: glowing, body-surrounding accessories (checked 2026-11-30)
+Used by the Aura category of the 3D Accessory Studio (`src/modules/accessories/aura.ts`). Re-check before relying on it.
+
+### Size boxes: https://create.roblox.com/docs/art/accessories/specifications
+- Classic body rows re-read with their offsets (X × Y × Z, studs): Back 10 × 7 × 4.5 (**depth not centred: 1.5 front,
+  3 behind**) · Waist 4 × 3.5 (1.5 up, 2 down) × 7 · Hair 3 × 5 (2 up, 3 down) × 3.5 (**1.5 front, 2 behind**) ·
+  Neck 3 × 3 × 2 · Shoulder on NeckAttachment 7 × 3 × 3 · other Shoulder 3 × 3 × 3 · Front 3 × 3 × 3 · Hat 3 × 4 × 3.
+  The back and hair depth offsets are now copied into `attachments.ts` (they were checked as centred before).
+- Attachment names unchanged (Back `BodyBackAttachment`; Waist `WaistFrontAttachment` / `WaistCenterAttachment` /
+  `WaistBackAttachment`; Shoulder incl. `NeckAttachment`; Neck `NeckAttachment`). Auras use **BodyBackAttachment**
+  (the biggest box), `WaistBackAttachment` / `WaistFrontAttachment` for low rings, and `NeckAttachment` for halos.
+- The Accessory must not contain "extraneous objects, like Script or additional Part objects". The page **doesn't
+  mention particles or animation**; a ParticleEmitter would be an extra object, so a Marketplace aura is a single
+  static mesh. In-game particle auras are built inside an experience instead.
+
+### Emissive masks: https://create.roblox.com/docs/art/modeling/surface-appearance
+- "You can use emissive masks on avatar items published to the Marketplace, not just objects inside experiences."
+- A grayscale `EmissiveMaskContent` texture, tinted by `EmissiveTint`, scaled by `EmissiveStrength`; "Items published
+  to the Marketplace must keep EmissiveStrength between 0 and 40 to pass validation."
+- The mask's file format and resolution aren't given on that page (unknown here).
+
+### Fee: https://create.roblox.com/docs/marketplace/marketplace-fees-and-commissions
+- "Items that use an emissive mask require an upload fee of 500 Robux." (standard: 80). Upload fees are generally not
+  refunded on rejection. The publishing advance for emissive items is on the Creator Dashboard pricing page, not the
+  docs page (**unknown** here).
+
+### Policy: https://create.roblox.com/docs/marketplace/marketplace-policy
+- Not allowed: items that intentionally disrupt a game by "Obscuring the majority of the user's avatar", "Obscuring
+  the user's in-game UI", "Obscuring other users' avatars or in-game view", "Making a user's avatar disappear
+  (completely or partially)".
+- **Not stated:** any numeric coverage threshold, a rule on oversized silhouettes beyond the size boxes, or anything
+  about auras, particles or glowing items. AvatarForge's "Covers too much of the avatar" check is its own estimate
+  (share of the avatar's front/back silhouette inside the aura's bounding box), not a Roblox number.

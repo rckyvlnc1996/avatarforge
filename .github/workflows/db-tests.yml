@@ -16,16 +16,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      # The CLI comes from npm: setup-cli's "latest" lookup hits GitHub API rate limits on shared runners.
+      - uses: actions/setup-node@v4
         with:
-          version: latest
+          node-version: 24
       - name: Start local Supabase (applies migrations)
-        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime
+        run: npx --yes supabase@2 start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime
       - name: Run policy tests
         shell: bash
         run: |
           set -o pipefail
-          supabase test db 2>&1 | tee test-output.txt
+          npx --yes supabase@2 test db 2>&1 | tee test-output.txt
       - name: Show results on the run page
         if: always()
         shell: bash
@@ -44,4 +45,4 @@ jobs:
           fi
       - name: Stop
         if: always()
-        run: supabase stop --no-backup
+        run: npx --yes supabase@2 stop --no-backup

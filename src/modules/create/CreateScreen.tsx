@@ -42,7 +42,7 @@ export function CreateScreen() {
       <header className="af-screen-header">
         <h1>Create</h1>
       </header>
-      <a className="af-card af-start-template af-start-guided" href={href('/guided')}>
+      <a className="af-card af-start-template af-start-guided" data-tour="create-guided" href={href('/guided')}>
         <span className="af-type-icon" aria-hidden="true">
           🧭
         </span>
@@ -67,7 +67,7 @@ export function CreateScreen() {
       <p className="muted">Or start from scratch. What would you like to make?</p>
       <div className="stack">
         {CLOTHING_TYPE_LIST.map((t) => (
-          <CardButton key={t.type} className="af-type-card" aria-disabled={!t.editorAvailable} onClick={() => choose(t)}>
+          <CardButton key={t.type} className="af-type-card" data-tour={`create-${t.type}`} aria-disabled={!t.editorAvailable} onClick={() => choose(t)}>
             <span className="af-type-icon" aria-hidden="true">
               {ICON[t.type]}
             </span>

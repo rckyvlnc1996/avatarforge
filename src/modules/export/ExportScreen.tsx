@@ -1,3 +1,4 @@
+import { emitAppEvent } from '../core/events';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { renderProjectFlat } from '../avatar-preview/flatten';
 import { CLOTHING_TYPES } from '../core/clothing';
@@ -26,6 +27,7 @@ function FileActions({ blob, fileName, title }: { blob: Blob; fileName: string; 
   const share = async () => {
     try {
       const outcome = await shareFile(blob, fileName, title);
+      if (outcome === 'shared') emitAppEvent({ type: 'export-saved' });
       if (outcome === 'unsupported') toast.show('Sharing files isn’t supported here. Use “Save to phone” instead.');
     } catch (err) {
       toast.show(errMsg(err, 'Couldn’t open the share menu.'), 'error');
@@ -34,9 +36,11 @@ function FileActions({ blob, fileName, title }: { blob: Blob; fileName: string; 
   return (
     <div className="row">
       <Button
+        data-tour="export-save"
         onClick={() => {
           downloadFile(blob, fileName);
           toast.show(`Saving ${fileName} to your Downloads.`);
+          emitAppEvent({ type: 'export-saved' });
         }}
       >
         ⬇️ Save to phone
@@ -145,6 +149,7 @@ function Exporter({ session }: { session: ProjectSessionApi }) {
       // Remembers what was exported; early statuses move to Exported (later publishing steps are left alone).
       session.update((d) => markExported(d));
       setHistoryTick((n) => n + 1);
+      emitAppEvent({ type: 'export-created' });
     } catch (err) {
       setExportError(errMsg(err, 'The export failed. Close other apps and try again.'));
     } finally {
@@ -248,7 +253,7 @@ function Exporter({ session }: { session: ProjectSessionApi }) {
           <Card className="stack">
             <h2 style={{ margin: 0, fontSize: 'var(--text-lg)' }}>3. Export</h2>
             {!result && (
-              <Button block size="lg" disabled={!validation.canExport || busy !== null} onClick={() => void exportPng()}>
+              <Button block size="lg" data-tour="export-create" disabled={!validation.canExport || busy !== null} onClick={() => void exportPng()}>
                 {busy === 'png' ? 'Creating PNG…' : 'Create PNG file'}
               </Button>
             )}

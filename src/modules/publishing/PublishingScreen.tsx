@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { emitAppEvent } from '../core/events';
+import { useEffect, useId, useState } from 'react';
 import { CLOTHING_TYPES } from '../core/clothing';
 import {
   changedSinceExport,
@@ -201,9 +202,17 @@ function Assistant({ session }: { session: ProjectSessionApi }) {
   const stale = changedSinceExport(doc);
   const exported = doc.publishing.exportedAt !== null;
 
-  const setListing = (field: ListingField, value: string) =>
+  const setListing = (field: ListingField, value: string) => {
     session.update((d) => ({ ...d, publishing: { ...d.publishing, listing: { ...d.publishing.listing, [field]: value } } }));
-  const tick = (id: string, done: boolean) => session.update((d) => setChecklistItem(d, id, done));
+    emitAppEvent({ type: 'listing-edited' });
+  };
+  const tick = (id: string, done: boolean) => {
+    session.update((d) => setChecklistItem(d, id, done));
+    if (done) emitAppEvent({ type: 'checklist-ticked' });
+  };
+  useEffect(() => {
+    emitAppEvent({ type: 'publish-opened' });
+  }, []);
 
   const fillFromProject = () =>
     session.update((d) => ({
@@ -261,7 +270,9 @@ function Assistant({ session }: { session: ProjectSessionApi }) {
               Use the project’s name and description
             </Button>
           )}
-          <ListingField field="name" label="Name" value={listing.name} onChange={(v) => setListing('name', v)} />
+          <div data-tour="publish-listing">
+            <ListingField field="name" label="Name" value={listing.name} onChange={(v) => setListing('name', v)} />
+          </div>
           <ListingField field="description" label="Description" value={listing.description} multiline onChange={(v) => setListing('description', v)} />
           {validateListing(listing)
             .filter((i) => i.level === 'fail')
@@ -278,7 +289,7 @@ function Assistant({ session }: { session: ProjectSessionApi }) {
 
         <Card className="stack">
           <h2 className="af-pub-h2">Submission checklist</h2>
-          <ul className="af-pub-checklist">
+          <ul className="af-pub-checklist" data-tour="publish-checklist">
             {CHECKLIST.map((item) => (
               <li key={item.id}>
                 <label className="af-toggle">
@@ -326,7 +337,13 @@ function Assistant({ session }: { session: ProjectSessionApi }) {
             AvatarForge doesn’t keep exported files. In the upload box, choose the PNG you saved (usually in Downloads). If you don’t have it any more,
             export it again.
           </p>
-          <a className="af-btn af-btn--primary af-btn--block" href={ROBLOX_FACTS.creatorDashboardUrl} {...external}>
+          <a
+            className="af-btn af-btn--primary af-btn--block"
+            href={ROBLOX_FACTS.creatorDashboardUrl}
+            data-tour="publish-dashboard"
+            onClick={() => emitAppEvent({ type: 'dashboard-opened' })}
+            {...external}
+          >
             Open Roblox Creator Dashboard ↗
           </a>
           <a className="small" href={ROBLOX_FACTS.classicClothingDocsUrl} {...external}>

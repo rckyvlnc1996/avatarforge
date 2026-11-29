@@ -98,7 +98,19 @@ export function HomeScreen() {
       )}
 
       <section className="af-section stack" aria-label="More tools">
-        <a className="af-card" href={href('/export')} style={{ textDecoration: 'none', display: 'block' }}>
+        <a className="af-card" href={href('/academy')} style={{ textDecoration: 'none', display: 'block' }}>
+          <strong>🎓 Forge Academy</strong>
+          <span className="muted small" style={{ display: 'block' }}>
+            Short hands-on tutorials: your first shirt, matching outfits, layers, exporting and uploading.
+          </span>
+        </a>
+        <a className="af-card" href={href('/collections')} style={{ textDecoration: 'none', display: 'block' }}>
+          <strong>🗂️ Collections</strong>
+          <span className="muted small" style={{ display: 'block' }}>
+            Group designs into drops and outfit sets.
+          </span>
+        </a>
+        <a className="af-card" data-tour="home-export" href={href('/export')} style={{ textDecoration: 'none', display: 'block' }}>
           <strong>📤 Export & publish</strong>
           <span className="muted small" style={{ display: 'block' }}>
             Check a design, save the PNG for Roblox, make product pictures or restore a backup.

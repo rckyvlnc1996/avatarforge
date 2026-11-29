@@ -1,0 +1,41 @@
+/* Forge Academy coach marks. Above sheets (50), toasts (60) and the 3D preview (60), but never blocking taps elsewhere. */
+.af-coach-ring {
+  position: fixed;
+  z-index: 70;
+  border: 3px solid var(--primary);
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 4px rgb(139 92 246 / 0.3);
+  pointer-events: none;
+  transition: top 0.2s, left 0.2s, width 0.2s, height 0.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .af-coach-ring { transition: none; }
+}
+.af-coach {
+  position: fixed;
+  z-index: 71;
+  left: var(--space-3);
+  right: var(--space-3);
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: var(--space-3);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+.af-coach--top { top: calc(env(safe-area-inset-top, 0px) + var(--space-2)); }
+/* Above the bottom navigation bar. */
+.af-coach--bottom { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--nav-h, 64px) + var(--space-2)); }
+.af-coach-progress { margin: 0; font-size: var(--text-sm); color: var(--text-muted, inherit); opacity: 0.8; }
+.af-coach-title { margin: var(--space-1, 4px) 0; font-size: var(--text-lg); }
+.af-coach-body { margin: 0; }
+.af-coach-hint { margin: var(--space-2) 0 0; font-size: var(--text-sm); font-weight: 600; }
+.af-coach-actions { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--space-2); }
+
+.af-tutorial { display: flex; align-items: center; gap: var(--space-3); }
+.af-tutorial-icon { font-size: 28px; flex: none; width: 44px; text-align: center; }
+.af-tutorial-text { flex: 1 1 auto; min-width: 0; }
+.af-tutorial-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-top: var(--space-2); }
+.af-tutorial-bar span { display: block; height: 100%; background: var(--primary); }

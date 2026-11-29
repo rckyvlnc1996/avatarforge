@@ -141,6 +141,13 @@ export function ProfileScreen() {
             ))}
           </div>
         </Card>
+        <Card>
+          <h3>Forge Academy</h3>
+          <p className="muted small">Hands-on tutorials that run inside the app. Your progress is saved on this device.</p>
+          <a className="af-btn af-btn--secondary" href="#/academy">
+            Open Forge Academy
+          </a>
+        </Card>
         <StorageInfo />
         <Card>
           <h3>About</h3>

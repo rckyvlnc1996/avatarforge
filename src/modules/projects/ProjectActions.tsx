@@ -104,6 +104,9 @@ export function ProjectActionsSheet({
           <button type="button" className="af-sheet-item" onClick={() => navigate(`/projects/${doc.id}`)}>
             Details and version history
           </button>
+          <button type="button" className="af-sheet-item" data-tour="project-product" onClick={() => navigate(`/product/${doc.id}`)}>
+            Product page: pictures, variations, outfits
+          </button>
           <button type="button" className="af-sheet-item" onClick={() => setPending('rename')}>
             Rename
           </button>

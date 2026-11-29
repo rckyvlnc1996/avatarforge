@@ -1,4 +1,6 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { TutorialOverlay } from './modules/academy/TutorialOverlay';
+import { emitAppEvent } from './modules/core/events';
 import { AuthProvider } from './modules/auth';
 import { BottomNav, type Tab } from './modules/shared/BottomNav';
 import { dismissPwaNotice, applyPwaUpdate, usePwaStatus } from './modules/shared/pwa';
@@ -19,6 +21,7 @@ const PublishingScreen = lazy(() => import('./modules/publishing/PublishingScree
 const ExportHub = lazy(() => import('./modules/export/ExportHub').then((m) => ({ default: m.ExportHub })));
 const ProductScreen = lazy(() => import('./modules/products/ProductScreen').then((m) => ({ default: m.ProductScreen })));
 const CollectionsScreen = lazy(() => import('./modules/products/CollectionsScreen').then((m) => ({ default: m.CollectionsScreen })));
+const AcademyScreen = lazy(() => import('./modules/academy/AcademyScreen').then((m) => ({ default: m.AcademyScreen })));
 const ProfileScreen = lazy(() => import('./modules/profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
 
 interface Resolved {
@@ -61,6 +64,8 @@ export function resolveRoute(route: Route): Resolved {
       return notFound();
     case 'collections':
       return { tab: 'projects', screen: <CollectionsScreen key={route.segments[1] ?? 'list'} id={route.segments[1]} /> };
+    case 'academy':
+      return { tab: 'home', screen: <AcademyScreen /> };
     case 'profile':
       return { tab: 'profile', screen: <ProfileScreen /> };
     default:
@@ -125,6 +130,10 @@ function Banners() {
 export function App() {
   const route = useRoute();
   const { tab, screen, fullScreen } = resolveRoute(route);
+  // Forge Academy steps like “Open Create” finish when the screen is reached.
+  useEffect(() => {
+    emitAppEvent({ type: 'route', path: route.path });
+  }, [route.path]);
   return (
     <ErrorBoundary>
       <AuthProvider>
@@ -134,6 +143,7 @@ export function App() {
             <Suspense fallback={<Spinner />}>{screen}</Suspense>
           </div>
           {!fullScreen && <BottomNav active={tab} />}
+          <TutorialOverlay />
         </ToastProvider>
       </AuthProvider>
     </ErrorBoundary>

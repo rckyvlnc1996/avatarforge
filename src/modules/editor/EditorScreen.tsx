@@ -1,3 +1,4 @@
+import { emitAppEvent } from '../core/events';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CLOTHING_TYPES } from '../core/clothing';
 import { applyPalette, usedRoles, type Palette } from '../core/palette';
@@ -82,6 +83,14 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
   /** Open 3D preview, with the live design canvas captured when the button was tapped. */
   const [show3d, setShow3d] = useState<{ design: HTMLCanvasElement | null } | null>(null);
   const [sheet, setSheet] = useState<Sheet>(startStep === 'colors' ? 'palette' : null);
+  useEffect(() => {
+    emitAppEvent({ type: 'editor-opened', clothingType: session.doc.clothingType });
+    // Only on open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (sheet === 'layers') emitAppEvent({ type: 'layers-opened' });
+  }, [sheet]);
   const [layerSheetId, setLayerSheetId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [textTask, setTextTask] = useState<TextTask>(null);
@@ -115,7 +124,10 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
     (change: (art: ArtState) => ArtState) => {
       update((d) => {
         history.push(artOf(d));
-        return applyArt(d, change(artOf(d)));
+        const next = applyArt(d, change(artOf(d)));
+        // Forge Academy: "add something" steps finish when a layer really appears.
+        if (next.layers.length > d.layers.length) queueMicrotask(() => emitAppEvent({ type: 'layer-added' }));
+        return next;
       });
       bump();
     },
@@ -131,6 +143,7 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
   const live = useCallback((change: (layers: Layer[]) => Layer[]) => update((d) => ({ ...d, layers: change(d.layers) })), [update]);
 
   const undo = () => {
+    emitAppEvent({ type: 'undo' });
     update((d) => {
       const prev = history.undo(artOf(d));
       return prev ? applyArt(d, prev) : d;
@@ -464,16 +477,16 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         <button type="button" className="af-mode-chip" aria-label={`Editor mode: ${EDITOR_MODES.find((m) => m.id === mode)?.label}. Change mode`} onClick={() => setSheet('menu')}>
           {EDITOR_MODES.find((m) => m.id === mode)?.label}
         </button>
-        <Button variant="ghost" icon aria-label="Undo" disabled={!history.canUndo} onClick={undo}>
+        <Button variant="ghost" icon aria-label="Undo" data-tour="editor-undo" disabled={!history.canUndo} onClick={undo}>
           ↶
         </Button>
         <Button variant="ghost" icon aria-label="Redo" disabled={!history.canRedo} onClick={redo}>
           ↷
         </Button>
-        <Button variant="ghost" icon aria-label="View on 3D avatar" onClick={() => setShow3d({ design: designRef.current })}>
+        <Button variant="ghost" icon aria-label="View on 3D avatar" data-tour="editor-3d" onClick={() => setShow3d({ design: designRef.current })}>
           3D
         </Button>
-        <Button variant="ghost" icon aria-label="Editor options" onClick={() => setSheet('menu')}>
+        <Button variant="ghost" icon aria-label="Editor options" data-tour="editor-menu" onClick={() => setSheet('menu')}>
           ⋯
         </Button>
       </header>
@@ -582,17 +595,19 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
               </Button>
             )}
             {features.layers && (
-              <Button variant="secondary" onClick={() => setSheet('layers')}>
+              <Button variant="secondary" data-tour="editor-layers" onClick={() => setSheet('layers')}>
                 Layers
               </Button>
             )}
-            <Button onClick={() => setSheet('add')}>+ Add</Button>
+            <Button data-tour="editor-add" onClick={() => setSheet('add')}>
+              + Add
+            </Button>
           </div>
         )}
 
         <nav className="af-tools" aria-label="Tools">
           {visibleTools.map((t) => (
-            <button key={t.id} type="button" className="af-tool" aria-pressed={tool === t.id} onClick={() => (setTool(t.id), setPreview(false))}>
+            <button key={t.id} type="button" className="af-tool" data-tour={`tool-${t.id}`} aria-pressed={tool === t.id} onClick={() => (setTool(t.id), setPreview(false))}>
               <span aria-hidden="true">{t.icon}</span>
               {t.label}
             </button>
@@ -642,9 +657,14 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         }}
         onToggle={(id, key) => {
           const l = doc.layers.find((x) => x.id === id);
-          if (l) commitLayers((layers) => updateLayer(layers, id, { [key]: !l[key] }));
+          if (!l) return;
+          commitLayers((layers) => updateLayer(layers, id, { [key]: !l[key] }));
+          if (key === 'visible' && l.visible) emitAppEvent({ type: 'layer-hidden' });
         }}
-        onMove={(id, dir) => commitLayers((layers) => moveLayer(layers, id, dir))}
+        onMove={(id, dir) => {
+          commitLayers((layers) => moveLayer(layers, id, dir));
+          emitAppEvent({ type: 'layer-moved' });
+        }}
         onBackground={(c) => commitArt((a) => ({ ...a, background: c }))}
         onEdit={openLayerSheet}
       />
@@ -701,11 +721,11 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
             ))}
           </div>
           {!features.layers && (
-            <button type="button" className="af-sheet-item" onClick={() => setSheet('layers')}>
+            <button type="button" className="af-sheet-item" data-tour="editor-layers" onClick={() => setSheet('layers')}>
               📚 Layers
             </button>
           )}
-          <button type="button" className="af-sheet-item" onClick={() => void session.flush().then(() => navigate(`/export/${doc.id}`))}>
+          <button type="button" className="af-sheet-item" data-tour="editor-export" onClick={() => void session.flush().then(() => navigate(`/export/${doc.id}`))}>
             📤 Export PNG
           </button>
           <button type="button" className="af-sheet-item" onClick={() => setSheet('ai')}>

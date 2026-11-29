@@ -20,7 +20,7 @@ export function BottomNav({ active }: { active: Tab | null }) {
   return (
     <nav className="af-nav" aria-label="Main">
       {TABS.map(({ tab, label, path }) => (
-        <a key={tab} href={href(path)} aria-current={active === tab ? 'page' : undefined}>
+        <a key={tab} href={href(path)} data-tour={`nav-${tab}`} aria-current={active === tab ? 'page' : undefined}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d={ICONS[tab]} />
           </svg>

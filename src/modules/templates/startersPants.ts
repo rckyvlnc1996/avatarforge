@@ -16,6 +16,7 @@ import {
   type Builder,
   type Paint,
 } from './builders';
+import { seam } from './detailKit';
 import { B, cuffs, cuffY, cx, F, neckY, RF, tNew, type StarterTemplate } from './kit';
 
 /**
@@ -37,10 +38,15 @@ const frontPockets = (b: Builder, color: Paint, width = 2): Layer[] => [
   b.line(F.x + F.w - 8, F.y + 16, F.x + F.w - 30, F.y + 42, color, width, 'Front pocket right'),
 ];
 
-const backPockets = (b: Builder, color: Paint, fill: Paint | null = null): Layer[] => [
-  b.shape('rect', { x: B.x + 14, y: B.y + 26, w: 38, h: 40 }, fill, 'Back pocket left', { stroke: color, strokeWidth: 1.5 }),
-  b.shape('rect', { x: B.x + B.w - 52, y: B.y + 26, w: 38, h: 40 }, fill, 'Back pocket right', { stroke: color, strokeWidth: 1.5 }),
-];
+/** Patch pockets on the seat with a stitched top hem (their drop shadow comes from the detail pass). */
+const backPockets = (b: Builder, color: Paint, fill: Paint | null = null): Layer[] =>
+  [B.x + 14, B.x + B.w - 52].flatMap((x, i) => {
+    const side = i === 0 ? 'left' : 'right';
+    return [
+      b.shape('rect', { x, y: B.y + 26, w: 38, h: 40 }, fill, `Back pocket ${side}`, { stroke: color, strokeWidth: 1.5 }),
+      seam(b, x + 3, B.y + 31, 32, 'h', `back pocket ${side} hem`, 2),
+    ];
+  });
 
 const fly = (b: Builder, color: Paint): Layer => b.line(mx, neckY + 12, mx + 2, F.y + 58, color, 1.5, 'Fly stitch');
 

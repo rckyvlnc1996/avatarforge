@@ -387,3 +387,35 @@ _Last updated: 2026-11-30_
   original rock band). Files: `templates/animeKit.ts`, `startersAnime.ts`, `startersAnimeBottoms.ts`, `startersVariety.ts`.
   Genre tropes only, no franchise outfits/crests/symbols. Palettes: Sakura, Neon Tokyo, Twilight Shrine, Mecha Steel.
   Preview cache version bumped to 3.
+
+## Template depth and fabric detail (owner request: "no depth") ✅ phase 1
+- `templates/detailKit.ts` adds a detail pass on top of every Shirt/Pants starter (in `templateLayers`), built only
+  from existing layer types: per-face shading that follows the verified regions (torso R/L sides darker towards the
+  back, back slightly darker, limbs darkest on the inner face, Up faces lit, Down faces dark), hem / sleeve-end /
+  under-collar shadows, chest and shoulder top-light, tapered folds with a highlight above (chest V folds, elbows, waist,
+  crotch, knees with knee highlight, ankles), dashed stitched seams (side seams, underarm/inseams, outer leg seams, hems,
+  cuffs, shoulders, armholes, waistband, fly), soft shadows under pockets/flaps/belts/collars/hoods and inside cuffs
+  (derived from each template's own layers), and low-opacity fabric textures guessed from tags (denim twill + fade,
+  knit ribs + V stitches, fleece heather, quilt diamond seams + puff, leather/satin/metal sheen, flannel twill).
+- Shading uses a hue-shifted near-black and a warm white fading to alpha 0 (no roles), so recolouring keeps the depth;
+  strength follows the default base colour's brightness. All detail layers are locked and named "Shading · …",
+  "Highlight · …", "Fold · …", "Stitching · …", "Fabric · …". Groups are priority-ordered and trimmed so every
+  template stays ≤ 44 layers (`MAX_TEMPLATE_LAYERS`); the two largest templates were slimmed. Zips get teeth, split,
+  pull shine; buttons get a rim and shine; drawstrings get aglets and a shadow; hoods a drop shadow.
+- T-shirts get no shading: they are transparent decals, so a shade layer would tint the shirt instead of the graphic.
+- Preview cache version bumped to 4. Needs a phone check of the look at avatar scale.
+
+### Phase 2: renderer detail features (proposal, not started)
+Ranked by how much depth they would add per layer:
+1. Layer blend modes (`multiply`, `screen`, `overlay`, `soft-light`) via `globalCompositeOperation`: real Multiply
+   shading that tracks any recolour exactly, instead of the alpha-black approximation and brightness-based strengths.
+2. Clip a layer to the layer below (alpha clipping / "clip to shape"): shading and sheen that follow pockets, graphics
+   and T-shirt decals; would also allow T-shirt shading.
+3. Multi-stop gradients plus an elliptical radial (centre, radii, falloff): one layer for a dark-light-dark face
+   roll-off instead of two edge bands; soft spots without hard edges.
+4. Soft edges / blur (`ctx.filter = blur()`, or a feather amount on shapes): tapered soft folds and drop shadows.
+5. Dashed strokes (`setLineDash`) on lines and shape outlines, plus a polyline/path shape: stitched curves
+   (J-stitch fly, curved pocket seams, round collars) in one layer.
+6. Procedural noise / fabric texture pattern kinds (noise, twill, rib, knit V, herringbone) with an offset/phase field,
+   so textures stay one layer and seams can be aligned across faces.
+7. Layer groups (collapse, hide, lock as one) so beginners see "Details" as a single row.

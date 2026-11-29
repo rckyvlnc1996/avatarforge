@@ -5,18 +5,21 @@ import {
   classicBase,
   limbBand,
   limbSides,
+  locked,
   outerFace,
   plaid,
   polyline,
   quilt,
   region,
   ribbing,
+  SHADE,
   torsoBand,
   torsoSides,
   zip,
   type Builder,
   type Paint,
 } from './builders';
+import { drawstringPair, seam } from './detailKit';
 import { B, cuffs, cuffY, cx, F, hemY, LF, neckY, RF, tNew, U, type StarterTemplate } from './kit';
 
 /**
@@ -52,18 +55,17 @@ const kangarooPocket = (b: Builder, edge: Paint, shade: Paint): Layer[] => {
     b.shape('rect', p, null, 'Pocket edge', { stroke: edge, strokeWidth: 2 }),
     b.line(p.x + 2, p.y + 2, p.x + 14, p.y + p.h - 2, edge, 3, 'Pocket opening left'),
     b.line(p.x + p.w - 2, p.y + 2, p.x + p.w - 14, p.y + p.h - 2, edge, 3, 'Pocket opening right'),
+    seam(b, p.x + 16, p.y + 4, p.w - 32, 'h', 'pocket top', 2),
   ];
 };
 
-const drawstrings = (b: Builder, color: Paint, tip: Paint): Layer[] => [
-  b.line(mx - 10, F.y + 8, mx - 12, F.y + 46, color, 3, 'Drawstring left'),
-  b.line(mx + 10, F.y + 8, mx + 12, F.y + 46, color, 3, 'Drawstring right'),
-  b.shape('ellipse', { x: mx - 15, y: F.y + 44, w: 6, h: 9 }, tip, 'Drawstring tip left'),
-  b.shape('ellipse', { x: mx + 9, y: F.y + 44, w: 6, h: 9 }, tip, 'Drawstring tip right'),
-];
+/** Cords with a soft shadow and aglets (detailKit). */
+const drawstrings = (b: Builder, color: Paint, tip: Paint): Layer[] => drawstringPair(b, mx, F.y + 8, 10, 38, color, tip);
 
 const hood = (b: Builder, fill: Paint, shade: Paint): Layer[] => [
   b.fill(U, shade, 'Hood shadow', { opacity: 0.35 }),
+  // The hood rests on the back: a soft shadow just below its rim.
+  locked(b.shape('ellipse', { x: B.x + 14, y: B.y - 30, w: 100, h: 86 }, SHADE, 'Shading · hood drop', { clip: 'torso-B', opacity: 0.25 })),
   b.shape('ellipse', { x: B.x + 16, y: B.y - 34, w: 96, h: 84 }, fill, 'Hood', { clip: 'torso-B', stroke: shade, strokeWidth: 3 }),
   b.shape('ellipse', { x: B.x + 30, y: B.y - 34, w: 68, h: 60 }, shade, 'Hood inside', { clip: 'torso-B', opacity: 0.3 }),
   b.shape('ellipse', { x: mx - 26, y: F.y - 16, w: 52, h: 34 }, shade, 'Hood opening', { clip: 'torso-F', opacity: 0.55 }),

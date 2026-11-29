@@ -1,6 +1,6 @@
 import type { ClothingType } from '../core/clothing';
-import type { GradientLayer, ImageAdjust, ImageLayer, Layer, PatternKind, PatternLayer, ProjectDocument } from '../core/schema';
-import { CLASSIC_TEMPLATE, faceShortLabel, partLabel, usesClassicTemplate } from '../templates/geometry';
+import type { GradientLayer, ImageAdjust, ImageLayer, Layer, PatternKind, PatternLayer, ProjectDocument, ShapeKind } from '../core/schema';
+import { CANVAS_REGION_ID, CLASSIC_TEMPLATE, faceShortLabel, getRegion, partLabel, usesClassicTemplate, type Rect } from '../templates/geometry';
 import { fontCss, layerCenter } from './layers';
 
 type Ctx = CanvasRenderingContext2D;
@@ -40,7 +40,7 @@ function patternTile(kind: PatternKind, size: number, color: string): HTMLCanvas
   const key = `${kind}|${s}|${color}`;
   const hit = tileCache.get(key);
   if (hit) return hit;
-  const tall = kind === 'stars' || kind === 'dots';
+  const tall = kind === 'stars' || kind === 'dots' || kind === 'hearts';
   const tile = createCanvas(s, tall ? s * 2 : s);
   const ctx = tile.getContext('2d');
   if (ctx) {
@@ -66,6 +66,30 @@ function patternTile(kind: PatternKind, size: number, color: string): HTMLCanvas
           ctx.fill();
         }
         break;
+      case 'hearts':
+        for (const [cx, cy] of [[s / 2, s / 2], [0, s * 1.5], [s, s * 1.5]] as const) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          shapePath(ctx, 'heart', s * 0.5, s * 0.46);
+          ctx.fill();
+          ctx.restore();
+        }
+        break;
+      case 'zigzag':
+        // A row of upward points: reads as flames, teeth or mountains depending on colour and size.
+        ctx.beginPath();
+        ctx.moveTo(0, s);
+        ctx.lineTo(s / 2, 0);
+        ctx.lineTo(s, s);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      case 'grid': {
+        const t = Math.max(1, Math.round(s / 12));
+        ctx.fillRect(0, 0, s, t);
+        ctx.fillRect(0, 0, t, s);
+        break;
+      }
     }
   }
   if (tileCache.size > 64) tileCache.clear();
@@ -87,8 +111,10 @@ function drawPattern(ctx: Ctx, l: PatternLayer) {
   if (!pattern) return;
   const reach = Math.hypot(w, h) / 2 + l.size * 2;
   ctx.rotate(rad(l.angle));
+  // Anchor the repeat at the layer's top-left corner so a band exactly one cell tall shows one clean row.
+  ctx.translate(-w / 2, -h / 2);
   ctx.fillStyle = pattern;
-  ctx.fillRect(-reach, -reach, reach * 2, reach * 2);
+  ctx.fillRect(-reach + w / 2, -reach + h / 2, reach * 2, reach * 2);
 }
 
 function drawGradient(ctx: Ctx, l: GradientLayer) {
@@ -140,12 +166,74 @@ function drawImageLayer(ctx: Ctx, l: ImageLayer, src: CanvasImageSource) {
   ctx.drawImage(src, sx, sy, cw, ch, -l.width / 2, -l.height / 2, l.width, l.height);
 }
 
+// ---------- shapes ----------
+
+/** Builds the path for a closed shape centred on the origin, filling a w×h box. */
+export function shapePath(ctx: Ctx, shape: ShapeKind, w: number, h: number) {
+  const hw = w / 2;
+  const hh = h / 2;
+  ctx.beginPath();
+  switch (shape) {
+    case 'ellipse':
+      ctx.ellipse(0, 0, hw, hh, 0, 0, Math.PI * 2);
+      break;
+    case 'triangle':
+      ctx.moveTo(0, -hh);
+      ctx.lineTo(hw, hh);
+      ctx.lineTo(-hw, hh);
+      ctx.closePath();
+      break;
+    case 'diamond':
+      ctx.moveTo(0, -hh);
+      ctx.lineTo(hw, 0);
+      ctx.lineTo(0, hh);
+      ctx.lineTo(-hw, 0);
+      ctx.closePath();
+      break;
+    case 'star':
+      for (let i = 0; i < 10; i++) {
+        const k = i % 2 === 0 ? 1 : 0.42;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const x = hw * k * Math.cos(a);
+        // Pull the star down slightly so its visual centre sits in the box.
+        const y = hh * k * Math.sin(a) * 1.05 + hh * 0.05;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      break;
+    case 'heart':
+      ctx.moveTo(0, hh);
+      ctx.bezierCurveTo(-hw * 1.1, hh * 0.15, -hw, -hh * 0.95, -hw * 0.45, -hh * 0.95);
+      ctx.bezierCurveTo(-hw * 0.15, -hh * 0.95, 0, -hh * 0.7, 0, -hh * 0.45);
+      ctx.bezierCurveTo(0, -hh * 0.7, hw * 0.15, -hh * 0.95, hw * 0.45, -hh * 0.95);
+      ctx.bezierCurveTo(hw, -hh * 0.95, hw * 1.1, hh * 0.15, 0, hh);
+      ctx.closePath();
+      break;
+    default:
+      ctx.rect(-hw, -hh, w, h);
+  }
+}
+
+/** The rectangle a layer's `clipRegionId` limits it to, or null when unclipped/unknown. */
+export function clipRect(l: Layer, canvas: { width: number; height: number }): Rect | null {
+  if (!l.clipRegionId) return null;
+  if (l.clipRegionId === CANVAS_REGION_ID) return { x: 0, y: 0, w: canvas.width, h: canvas.height };
+  return getRegion(l.clipRegionId) ?? null;
+}
+
 // ---------- layers ----------
 
-export function drawLayer(ctx: Ctx, l: Layer, source: SourceLookup) {
+export function drawLayer(ctx: Ctx, l: Layer, source: SourceLookup, canvas?: { width: number; height: number }) {
   if (!l.visible || l.opacity <= 0) return;
   ctx.save();
   ctx.globalAlpha = l.opacity;
+  const clip = canvas ? clipRect(l, canvas) : null;
+  if (clip) {
+    ctx.beginPath();
+    ctx.rect(clip.x, clip.y, clip.w, clip.h);
+    ctx.clip();
+  }
   if (l.type === 'shape' && l.shape === 'line') {
     if (l.stroke && l.strokeWidth > 0) {
       ctx.strokeStyle = l.stroke;
@@ -190,9 +278,7 @@ export function drawLayer(ctx: Ctx, l: Layer, source: SourceLookup) {
       break;
     }
     case 'shape': {
-      ctx.beginPath();
-      if (l.shape === 'ellipse') ctx.ellipse(0, 0, Math.abs(w) / 2, Math.abs(h) / 2, 0, 0, Math.PI * 2);
-      else ctx.rect(-w / 2, -h / 2, w, h);
+      shapePath(ctx, l.shape, Math.abs(w), Math.abs(h));
       if (l.fill) {
         ctx.fillStyle = l.fill;
         ctx.fill();
@@ -237,7 +323,7 @@ export function renderDesign(ctx: Ctx, doc: ProjectDocument, source: SourceLooku
   };
   let pendingDrawn = false;
   for (const l of doc.layers) {
-    drawLayer(ctx, l, lookup);
+    drawLayer(ctx, l, lookup, doc.canvas);
     if (opts.pending && opts.pending.aboveId === l.id) {
       drawPending();
       pendingDrawn = true;

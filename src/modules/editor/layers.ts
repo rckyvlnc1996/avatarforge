@@ -38,8 +38,18 @@ export function makeFill(color: string, box: Box, name = 'Colour block', regionI
   return { ...base(name, box), type: 'fill', color, regionId };
 }
 
+export const SHAPE_NAMES: Record<ShapeLayer['shape'], string> = {
+  rect: 'Rectangle',
+  ellipse: 'Circle',
+  line: 'Line',
+  star: 'Star',
+  heart: 'Heart',
+  triangle: 'Triangle',
+  diamond: 'Diamond',
+};
+
 export function makeShape(shape: ShapeLayer['shape'], box: Box, color: string, strokeWidth: number): ShapeLayer {
-  const name = { rect: 'Rectangle', ellipse: 'Circle', line: 'Line' }[shape];
+  const name = SHAPE_NAMES[shape];
   return {
     ...base(name, box),
     type: 'shape',
@@ -95,8 +105,18 @@ export function makeText(text: string, center: { x: number; y: number }, color: 
   };
 }
 
+export const PATTERN_NAMES: Record<PatternKind, string> = {
+  stripes: 'Stripes',
+  checks: 'Checks',
+  dots: 'Dots',
+  stars: 'Stars',
+  zigzag: 'Zigzag',
+  hearts: 'Hearts',
+  grid: 'Grid',
+};
+
 export function makePattern(pattern: PatternKind, box: Box, color: string, background: string | null): PatternLayer {
-  const label = { stripes: 'Stripes', checks: 'Checks', dots: 'Dots', stars: 'Stars' }[pattern];
+  const label = PATTERN_NAMES[pattern];
   return { ...base(label, box), type: 'pattern', pattern, color, background, size: 32, angle: pattern === 'stripes' ? 45 : 0 };
 }
 

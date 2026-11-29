@@ -77,7 +77,7 @@ describe('schema v1 → v2 migration', () => {
       layers: [{ id: 'f', type: 'fill', name: 'Base', color: '#123456' }],
     };
     const doc = migrateProject(v1);
-    expect(doc.schemaVersion).toBe(2);
+    expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(doc.templateVersion).toBe(CLASSIC_TEMPLATE_VERSION);
     expect(doc.layers[0]).toMatchObject({ type: 'fill', color: '#123456', regionId: null });
   });
@@ -101,5 +101,46 @@ describe('runMigrations', () => {
 
   it('fails loudly when a step is missing', () => {
     expect(() => runMigrations({ schemaVersion: 1 }, { 1: (d) => d }, 3)).toThrow(/Missing upgrade step for project format 2/);
+  });
+});
+
+describe('schema v2 → v3 migration', () => {
+  it('keeps v2 layers unchanged and accepts the new optional fields and shapes', () => {
+    const v2 = {
+      schemaVersion: 2,
+      id: 'p2',
+      clothingType: 'shirt',
+      layers: [
+        { id: 'a', type: 'shape', shape: 'ellipse', fill: '#ff0000' },
+        {
+          id: 'b',
+          type: 'shape',
+          shape: 'heart',
+          fill: '#00ff00',
+          colorRoles: { fill: 'accent', stroke: 'nonsense' },
+          clipRegionId: 'torso-F',
+          fitMode: 'fill',
+        },
+      ],
+    };
+    const doc = migrateProject(v2);
+    expect(doc.schemaVersion).toBe(3);
+    expect(doc.layers[0]).toMatchObject({ shape: 'ellipse', fill: '#ff0000' });
+    expect(doc.layers[0]).not.toHaveProperty('colorRoles');
+    expect(doc.layers[0]).not.toHaveProperty('clipRegionId');
+    expect(doc.layers[1]).toMatchObject({ shape: 'heart', colorRoles: { fill: 'accent' }, clipRegionId: 'torso-F', fitMode: 'fill' });
+    expect((doc.layers[1] as { colorRoles: object }).colorRoles).not.toHaveProperty('stroke');
+  });
+
+  it('round-trips clip and role fields through JSON', () => {
+    const doc = migrateProject({
+      schemaVersion: 3,
+      id: 'p3',
+      clothingType: 'pants',
+      layers: [{ id: 'i', type: 'image', assetId: 'x', clipRegionId: 'left-F', fitMode: 'fit', colorRoles: {} }],
+    });
+    const again = migrateProject(JSON.parse(JSON.stringify(doc)));
+    expect(again.layers[0]).toMatchObject({ clipRegionId: 'left-F', fitMode: 'fit' });
+    expect(again.layers[0]).not.toHaveProperty('colorRoles');
   });
 });

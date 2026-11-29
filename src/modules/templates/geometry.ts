@@ -151,3 +151,14 @@ export function placementTargets(clothing: ClothingType, canvas: { width: number
 export function usesClassicTemplate(clothing: ClothingType): boolean {
   return clothing === 'shirt' || clothing === 'pants';
 }
+
+/** Pseudo region id meaning "the whole canvas" (a T-shirt has no template parts). */
+export const CANVAS_REGION_ID = 'canvas';
+
+/** Parts an image or graphic can be placed into and clipped to. */
+export function clipTargets(clothing: ClothingType, canvas: { width: number; height: number }): PlacementTarget[] {
+  if (!usesClassicTemplate(clothing)) {
+    return [{ id: CANVAS_REGION_ID, label: 'Whole T-shirt', rect: { x: 0, y: 0, w: canvas.width, h: canvas.height } }];
+  }
+  return CLASSIC_TEMPLATE.regions.map((reg) => ({ id: reg.id, label: regionLabel(reg, clothing), rect: { x: reg.x, y: reg.y, w: reg.w, h: reg.h } }));
+}

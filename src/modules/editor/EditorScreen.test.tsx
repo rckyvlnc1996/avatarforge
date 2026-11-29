@@ -18,7 +18,7 @@ describe('Editor screen', () => {
     const first = render(<App />);
     await go(`#/edit/${doc.id}`);
 
-    fireEvent.click(await screen.findByRole('button', { name: '+ Add' }));
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add' }, { timeout: 10000 }));
     const sheet = await screen.findByRole('dialog', { name: 'Add to your design' });
     // Shirts offer the template parts as placement targets.
     expect(within(sheet).getByLabelText('Put it on')).toBeTruthy();
@@ -36,7 +36,7 @@ describe('Editor screen', () => {
 
     render(<App />);
     await go(`#/edit/${doc.id}`);
-    fireEvent.click(await screen.findByRole('button', { name: 'Layers' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Layers' }, { timeout: 10000 }));
     const layers = await screen.findByRole('dialog', { name: /layers/i });
     expect(within(layers).getByText(/stripes/i)).toBeTruthy();
     // Three debounced autosaves plus a restart: slow phones under parallel test load need more than the 5 s default.

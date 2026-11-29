@@ -6,7 +6,7 @@ import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type Clothing
  *
  * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
  */
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export type ProjectType = 'classic-clothing';
 
@@ -28,6 +28,14 @@ export type PublishStatus = (typeof PUBLISH_STATUSES)[number];
 export type LocalSyncStatus = 'saved' | 'unsaved';
 export type CloudSyncStatus = 'local-only' | 'pending' | 'synced' | 'conflict';
 
+/** Named colour slots a template exposes, so "change the main colour" edits structured layers, not pixels. */
+export const COLOR_ROLES = ['primary', 'secondary', 'accent'] as const;
+export type ColorRole = (typeof COLOR_ROLES)[number];
+/** Colour properties a role can drive (whichever ones exist on the layer type). */
+export const COLOR_PROPS = ['color', 'background', 'from', 'to', 'fill', 'stroke'] as const;
+export type ColorProp = (typeof COLOR_PROPS)[number];
+export type ColorRoles = Partial<Record<ColorProp, ColorRole>>;
+
 interface LayerBase {
   id: string;
   name: string;
@@ -41,7 +49,17 @@ interface LayerBase {
   width: number;
   height: number;
   rotation: number;
+  /** Which palette role drives which colour property (set by templates; optional). */
+  colorRoles?: ColorRoles;
+  /**
+   * Template part this layer is clipped to (e.g. `torso-F`, or `canvas` for a T-shirt). Non-destructive: the layer
+   * keeps its full box; only drawing is limited to the part. Null/absent = not clipped.
+   */
+  clipRegionId?: string | null;
+  /** How an image placed into a part was fitted, kept so "Replace image" re-fits the same way. */
+  fitMode?: FitMode;
 }
+export type FitMode = 'fit' | 'fill';
 
 /** Solid colour block. When it was placed on a template part, regionId records which one (e.g. `torso-F`). */
 export interface FillLayer extends LayerBase {
@@ -49,7 +67,7 @@ export interface FillLayer extends LayerBase {
   color: string;
   regionId: string | null;
 }
-export const PATTERN_KINDS = ['stripes', 'checks', 'dots', 'stars'] as const;
+export const PATTERN_KINDS = ['stripes', 'checks', 'dots', 'stars', 'zigzag', 'hearts', 'grid'] as const;
 export type PatternKind = (typeof PATTERN_KINDS)[number];
 /** Procedural, original pattern drawn inside the layer box (fully editable: colours, size, angle). */
 export interface PatternLayer extends LayerBase {
@@ -110,9 +128,11 @@ export interface TextLayer extends LayerBase {
   color: string;
   align: 'left' | 'center' | 'right';
 }
+export const SHAPE_KINDS = ['rect', 'ellipse', 'line', 'star', 'heart', 'triangle', 'diamond'] as const;
+export type ShapeKind = (typeof SHAPE_KINDS)[number];
 export interface ShapeLayer extends LayerBase {
   type: 'shape';
-  shape: 'rect' | 'ellipse' | 'line';
+  shape: ShapeKind;
   fill: string | null;
   stroke: string | null;
   strokeWidth: number;
@@ -182,6 +202,9 @@ export const MIGRATIONS: Record<number, Migration> = {
     const needsTemplate = (doc.clothingType === 'shirt' || doc.clothingType === 'pants') && typeof doc.templateVersion !== 'string';
     return needsTemplate ? { ...doc, templateVersion: CLASSIC_TEMPLATE_VERSION } : doc;
   },
+  // 2 → 3 (Milestone 4): optional layer fields colorRoles / clipRegionId / fitMode and the star, heart, triangle and
+  // diamond shapes, plus zigzag/hearts/grid patterns. Nothing to convert; bumped so older app versions refuse v3 files instead of dropping these.
+  2: (doc) => doc,
 };
 
 export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {
@@ -228,6 +251,16 @@ export function normalizeAdjust(raw: unknown): ImageAdjust {
   return { brightness: pct(a.brightness), contrast: pct(a.contrast), saturation: pct(a.saturation) };
 }
 
+export function normalizeColorRoles(raw: unknown): ColorRoles | undefined {
+  if (!isObj(raw)) return undefined;
+  const out: ColorRoles = {};
+  for (const prop of COLOR_PROPS) {
+    const role = raw[prop];
+    if (COLOR_ROLES.includes(role as ColorRole)) out[prop] = role as ColorRole;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 function normalizeLayer(raw: unknown, canvasW: number, canvasH: number): Layer | null {
   if (!isObj(raw) || typeof raw.id !== 'string' || typeof raw.type !== 'string') return null;
   const base: LayerBase = {
@@ -242,6 +275,10 @@ function normalizeLayer(raw: unknown, canvasW: number, canvasH: number): Layer |
     height: num(raw.height, canvasH),
     rotation: num(raw.rotation, 0),
   };
+  const roles = normalizeColorRoles(raw.colorRoles);
+  if (roles) base.colorRoles = roles;
+  if (typeof raw.clipRegionId === 'string' && raw.clipRegionId) base.clipRegionId = raw.clipRegionId;
+  if (raw.fitMode === 'fit' || raw.fitMode === 'fill') base.fitMode = raw.fitMode;
   switch (raw.type) {
     case 'fill':
       return { ...base, type: 'fill', color: str(raw.color, '#ffffff'), regionId: typeof raw.regionId === 'string' ? raw.regionId : null };
@@ -285,7 +322,7 @@ function normalizeLayer(raw: unknown, canvasW: number, canvasH: number): Layer |
       };
     }
     case 'shape': {
-      const shape = raw.shape === 'ellipse' || raw.shape === 'line' ? raw.shape : 'rect';
+      const shape = oneOf(raw.shape, SHAPE_KINDS, 'rect');
       return {
         ...base,
         type: 'shape',

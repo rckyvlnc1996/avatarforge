@@ -5,6 +5,8 @@ import type { PlacementTarget } from '../templates/geometry';
 import { cropPatch, FONT_CHOICES } from './layers';
 import { normalizeHex, PALETTE } from './tools';
 
+const PATTERN_ICONS: Record<PatternKind, string> = { stripes: '〰️', checks: '🏁', dots: '⚪', stars: '⭐', zigzag: '🔥', hearts: '💗', grid: '#️⃣' };
+
 // ---------- colour ----------
 
 export function ColorField({ label, value, onChange, allowNone }: { label: string; value: string | null; onChange: (v: string | null) => void; allowNone?: boolean }) {
@@ -114,7 +116,7 @@ const ADD_ITEMS: { kind: AddKind; icon: string; label: string }[] = [
   { kind: 'text', icon: '🔤', label: 'Text' },
   { kind: 'block', icon: '🟪', label: 'Colour block' },
   { kind: 'gradient', icon: '🌈', label: 'Gradient' },
-  ...PATTERN_KINDS.map((p) => ({ kind: p as AddKind, icon: { stripes: '〰️', checks: '🏁', dots: '⚪', stars: '⭐' }[p], label: p[0]!.toUpperCase() + p.slice(1) })),
+  ...PATTERN_KINDS.map((p) => ({ kind: p as AddKind, icon: PATTERN_ICONS[p], label: p[0]!.toUpperCase() + p.slice(1) })),
 ];
 
 export function AddSheet(props: {

@@ -1,0 +1,16 @@
+# Minimal Supabase CLI config. Used by GitHub Actions only (`supabase start` for the database policy tests,
+# `supabase link`/`db push`/`functions deploy` for the hosted project). Everything not listed uses CLI defaults.
+project_id = "avatarforge"
+
+[db]
+major_version = 17
+
+[auth]
+site_url = "https://rckyvlnc1996.github.io/avatarforge/"
+additional_redirect_urls = ["https://rckyvlnc1996.github.io/avatarforge/**", "http://localhost:5173/**"]
+
+[functions.ai-design]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true

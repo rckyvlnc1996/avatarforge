@@ -1,0 +1,28 @@
+name: Database policy tests
+
+# Starts a throwaway local Supabase (Docker on the runner), applies every migration and runs the
+# Row Level Security tests in supabase/tests (Journey F: accounts can't see each other's data).
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**', '.github/workflows/db-tests.yml']
+  pull_request:
+    paths: ['supabase/**']
+  workflow_dispatch:
+
+jobs:
+  rls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start local Supabase (applies migrations)
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime
+      - name: Run policy tests
+        run: supabase test db
+      - name: Stop
+        if: always()
+        run: supabase stop --no-backup

@@ -1,6 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshStandardMaterial, Scene } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AccessoryDesign } from '../core/schema';
+import { HAIR_TONE, hairVertexColors } from './hair';
 import { buildPartGeometry, partMatrix } from './parts';
 
 /**
@@ -11,17 +12,26 @@ import { buildPartGeometry, partMatrix } from './parts';
 export const EXPORT_NOTE =
   'This file is a starting point — Roblox requires extra steps (e.g. in Roblox Studio) and moderation before it can be sold. It is not automatically Marketplace-ready.';
 
-/** One merged geometry of all visible parts with a COLOR_0 attribute from each part's colour role. */
+/**
+ * One merged geometry of all visible parts with a COLOR_0 attribute: each part's colour role, or for hair the
+ * design's hair colours per vertex (two-tone gradient and highlights).
+ */
 export function buildAccessoryGeometry(design: AccessoryDesign): BufferGeometry | null {
   const pieces: BufferGeometry[] = [];
   for (const part of design.parts) {
     if (!part.visible) continue;
     const geo = buildPartGeometry(part);
     geo.applyMatrix4(partMatrix(part));
-    const c = new Color(design.palette[part.colorRole]).convertSRGBToLinear();
-    const n = geo.getAttribute('position').count;
-    const colors = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
+    let colors: Float32Array;
+    if (geo.getAttribute(HAIR_TONE)) {
+      colors = hairVertexColors(geo, design.hairColor);
+      geo.deleteAttribute(HAIR_TONE);
+    } else {
+      const c = new Color(design.palette[part.colorRole]).convertSRGBToLinear();
+      const n = geo.getAttribute('position').count;
+      colors = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
+    }
     geo.setAttribute('color', new Float32BufferAttribute(colors, 3));
     pieces.push(geo);
   }

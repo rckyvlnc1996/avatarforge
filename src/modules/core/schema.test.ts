@@ -4,6 +4,7 @@ import {
   createAccessoryDocument,
   CURRENT_SCHEMA_VERSION,
   DEFAULT_ACCESSORY_PALETTE,
+  DEFAULT_HAIR_COLOR,
   emptyAccessory,
   MAX_ACCESSORY_PARTS,
   createProjectDocument,
@@ -152,12 +153,12 @@ describe('schema v2 → v3 migration', () => {
 });
 
 describe('3D accessory projects (schema v6)', () => {
-  it('migrates a v5 clothing project to v6 with no accessory', () => {
+  it('migrates a v5 clothing project to the current version with no accessory', () => {
     const v5 = { ...JSON.parse(JSON.stringify(createProjectDocument('shirt', 'Old'))), schemaVersion: 5 } as Record<string, unknown>;
     delete v5.accessory;
     const doc = migrateProject(v5);
-    expect(CURRENT_SCHEMA_VERSION).toBe(6);
-    expect(doc.schemaVersion).toBe(6);
+    expect(CURRENT_SCHEMA_VERSION).toBe(7);
+    expect(doc.schemaVersion).toBe(7);
     expect(doc.projectType).toBe('classic-clothing');
     expect(doc.accessory).toBeNull();
     expect(doc.clothingType).toBe('shirt');
@@ -217,5 +218,26 @@ describe('3D accessory projects (schema v6)', () => {
     expect(again.accessory?.parts.map((p) => p.count)).toEqual([0, 0, 1]);
     expect(minPartCount('beanie')).toBe(0);
     expect(minPartCount('crown')).toBe(1);
+  });
+
+  it('v6 accessories open in v7 with default hair colours; hair parts keep a clamped hair shape', () => {
+    const raw = JSON.parse(JSON.stringify(createAccessoryDocument('A', 'HairAttachment'))) as Record<string, unknown>;
+    raw.schemaVersion = 6;
+    raw.accessory = {
+      attachment: 'HairAttachment',
+      parts: [
+        { id: 'h', kind: 'hair-bob', count: 0, hair: { length: 5, volume: -1, fringe: 0.5 } },
+        { id: 'c', kind: 'cap', hair: { length: 1 } },
+      ],
+      hairColor: { root: '#ABCDEF', tip: 'nope', highlight: '#ffffff' },
+    };
+    const doc = migrateProject(raw);
+    expect(doc.schemaVersion).toBe(7);
+    const [hair, cap] = doc.accessory!.parts;
+    expect(hair).toMatchObject({ count: 0, hair: { length: 1, volume: 0, fringe: 0.5, part: 0, curl: 0, tilt: 0 } });
+    expect(cap).not.toHaveProperty('hair');
+    expect(doc.accessory!.hairColor).toEqual({ root: '#abcdef', tip: null, highlight: '#ffffff' });
+    delete (raw.accessory as Record<string, unknown>).hairColor;
+    expect(migrateProject(raw).accessory!.hairColor).toEqual(DEFAULT_HAIR_COLOR);
   });
 });

@@ -44,7 +44,7 @@ const MODES: { id: GestureMode; label: string }[] = [
   { id: 'turn', label: 'Rotate' },
   { id: 'size', label: 'Resize' },
 ];
-const MATERIAL_LABEL: Record<AccessoryMaterial, string> = { matte: 'Matte', gloss: 'Gloss', metal: 'Metal', emissive: 'Glow' };
+const MATERIAL_LABEL: Record<AccessoryMaterial, string> = { matte: 'Matte', gloss: 'Gloss', metal: 'Metal', emissive: 'Glow', sheen: 'Soft sheen' };
 const STATUS_LABEL: Record<CheckStatus, string> = { pass: 'Pass', warn: 'Check', fail: 'Fix' };
 const POLICY_URL = 'https://create.roblox.com/docs/marketplace/marketplace-policy';
 const SPEC_URL = 'https://create.roblox.com/docs/art/accessories/specifications';

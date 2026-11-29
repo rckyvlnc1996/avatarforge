@@ -15,7 +15,19 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { newId, type AccessoryAttachment, type AccessoryPart, type AccessoryPartKind, type ColorRole, type Vec3Tuple } from '../core/schema';
+import {
+  DEFAULT_HAIR_SHAPE,
+  isHairKind,
+  newId,
+  type AccessoryAttachment,
+  type AccessoryPart,
+  type AccessoryPartKind,
+  type ColorRole,
+  type HairPartKind,
+  type HairShape,
+  type Vec3Tuple,
+} from '../core/schema';
+import { HAIR_GENERATORS, HAIR_TONE, hairShapeOf } from './hair';
 
 /**
  * Parametric accessory parts. Every shape is our own original geometry built from closed solids (lathes with both
@@ -34,6 +46,11 @@ export interface PartKindInfo {
   /** Allowed count range for this kind (within PART_RANGES.count). */
   countRange?: [number, number];
   defaults: Pick<AccessoryPart, 'size' | 'curve' | 'count' | 'thickness' | 'position' | 'rotation' | 'colorRole' | 'material'>;
+  /** 'hair' kinds are listed under Hair and use the hair sliders below. */
+  group: 'accessory' | 'hair';
+  /** Labels of the hair style sliders this kind uses. */
+  hairSliders?: Partial<Record<keyof HairShape, string>>;
+  hairDefaults?: Partial<HairShape>;
 }
 
 const d = (
@@ -47,10 +64,61 @@ const d = (
   rotation: Vec3Tuple = [0, 0, 0],
 ): PartKindInfo['defaults'] => ({ size, curve, count, thickness, position, rotation, colorRole, material });
 
+const hairKind = (
+  kind: HairPartKind,
+  label: string,
+  icon: string,
+  hairSliders: PartKindInfo['hairSliders'],
+  hairDefaults: Partial<HairShape>,
+  count?: { label: string; range: [number, number]; value: number },
+  material: AccessoryPart['material'] = 'sheen',
+): PartKindInfo => ({
+  kind,
+  label,
+  icon,
+  group: 'hair',
+  sliders: count ? { count: count.label } : {},
+  ...(count ? { countRange: count.range } : {}),
+  hairSliders,
+  hairDefaults,
+  defaults: d(1, 0.5, count?.value ?? 1, 0.1, [0, 0, 0], 'primary', material),
+});
+
+const L = 'Length';
+const V = 'Volume';
+/** Hair kinds: a scalp base and style modules, all original procedural shapes (src/modules/accessories/hair.ts). */
+const HAIR_KINDS: Record<HairPartKind, PartKindInfo> = {
+  'hair-cap': hairKind('hair-cap', 'Scalp base', '🧑', { length: 'Hairline', volume: 'Thickness' }, { length: 0.3, volume: 0.3 }, undefined, 'matte'),
+  'hair-buzz': hairKind('hair-buzz', 'Buzz', '💈', { length: 'Hairline', volume: 'Thickness' }, { length: 0.2, volume: 0.5 }, undefined, 'matte'),
+  'hair-crop': hairKind('hair-crop', 'Short crop', '✂️', { length: L, volume: V, fringe: 'Sweep', curl: 'Messy', tilt: 'Lean' }, { length: 0.4, volume: 0.4, tilt: 0.3 }, { label: 'Tufts', range: [6, 20], value: 14 }, 'matte'),
+  'hair-spikes': hairKind('hair-spikes', 'Spikes', '⚡', { length: L, volume: V, fringe: 'Bangs sweep', part: 'Turn', curl: 'Droop', tilt: 'Lean' }, { length: 0.6, volume: 0.5, tilt: -0.3, curl: 0.2 }, { label: 'Spikes', range: [5, 16], value: 11 }),
+  'hair-side-fringe': hairKind('hair-side-fringe', 'Side fringe', '🌬️', { length: L, volume: V, fringe: 'Sweep side', part: 'Part side', curl: 'Flick' }, { length: 0.5, volume: 0.4, fringe: 0.7, part: -0.3 }, { label: 'Locks', range: [3, 9], value: 6 }),
+  'hair-curtain': hairKind('hair-curtain', 'Curtain bangs', '🪟', { length: L, volume: V, part: 'Part', curl: 'Flick' }, { length: 0.35, volume: 0.4, curl: 0.3 }, { label: 'Locks', range: [2, 12], value: 6 }),
+  'hair-undercut': hairKind('hair-undercut', 'Undercut', '💇', { length: 'Top length', volume: V, part: 'Sweep side', curl: 'Tip curl', tilt: 'Quiff' }, { length: 0.4, volume: 0.5, part: 0.4, tilt: 0.4 }, { label: 'Locks', range: [4, 12], value: 9 }, 'matte'),
+  'hair-mohawk': hairKind('hair-mohawk', 'Mohawk', '🦔', { length: 'Height', volume: 'Thickness', curl: 'Bend back', tilt: 'Lean' }, { length: 0.5, volume: 0.5, tilt: 0.2 }, { label: 'Spikes', range: [4, 12], value: 7 }),
+  'hair-side-shave': hairKind('hair-side-shave', 'Side shave', '〰️', { length: L, volume: V, part: 'Hair side', curl: 'Flick' }, { length: 0.5, volume: 0.4, part: 1 }, { label: 'Locks', range: [4, 12], value: 8 }),
+  'hair-wolf': hairKind('hair-wolf', 'Wolf cut', '🐺', { length: L, volume: V, fringe: 'Fringe sweep', part: 'Part', curl: 'Flicks' }, { length: 0.5, volume: 0.6, curl: 0.5 }, { label: 'Locks', range: [6, 20], value: 14 }),
+  'hair-wavy': hairKind('hair-wavy', 'Wavy medium', '🌊', { length: L, volume: V, part: 'Part', curl: 'Waves' }, { length: 0.5, volume: 0.5, curl: 0.5 }, { label: 'Locks', range: [8, 20], value: 14 }),
+  'hair-bob': hairKind('hair-bob', 'Bob', '💁', { length: L, volume: V, curl: 'Tuck under' }, { length: 0.6, volume: 0.4, curl: 0.4 }, { label: 'Ridges', range: [0, 16], value: 8 }),
+  'hair-hime': hairKind('hair-hime', 'Hime cut', '🎎', { length: L, volume: V }, { length: 0.6, volume: 0.3 }),
+  'hair-long': hairKind('hair-long', 'Long straight', '💇‍♀️', { length: L, volume: V, part: 'Part', curl: 'Wave' }, { length: 0.6, volume: 0.4, curl: 0.1 }, { label: 'Locks', range: [10, 24], value: 14 }),
+  'hair-long-wavy': hairKind('hair-long-wavy', 'Long wavy', '🌊', { length: L, volume: V, part: 'Part', curl: 'Waves' }, { length: 0.6, volume: 0.5, curl: 0.5 }, { label: 'Locks', range: [10, 24], value: 14 }),
+  'hair-ponytail-high': hairKind('hair-ponytail-high', 'High ponytail', '🎀', { length: L, volume: V, curl: 'Curl', tilt: 'Height' }, { length: 0.5, volume: 0.5, tilt: 0.4 }),
+  'hair-ponytail-low': hairKind('hair-ponytail-low', 'Low ponytail', '🎀', { length: L, volume: V, curl: 'Curl', tilt: 'Height' }, { length: 0.5, volume: 0.4 }),
+  'hair-twin-tails': hairKind('hair-twin-tails', 'Twin tails', '🎏', { length: L, volume: V, curl: 'Curl', tilt: 'Height' }, { length: 0.5, volume: 0.5, tilt: 0.2 }),
+  'hair-space-buns': hairKind('hair-space-buns', 'Space buns', '🍡', { volume: 'Size', curl: 'Swirl', tilt: 'Height' }, { volume: 0.4, curl: 0.5 }, undefined, 'matte'),
+  'hair-bun': hairKind('hair-bun', 'Bun', '🍙', { volume: 'Size', curl: 'Swirl', tilt: 'Height' }, { volume: 0.5, curl: 0.5, tilt: 0.6 }, undefined, 'matte'),
+  'hair-braid': hairKind('hair-braid', 'Braid', '🪢', { length: L, volume: V, part: 'Swing', tilt: 'Height' }, { length: 0.6, volume: 0.5 }, { label: 'Crossings', range: [3, 12], value: 7 }),
+  'hair-twin-braids': hairKind('hair-twin-braids', 'Twin braids', '🪢', { length: L, volume: V, tilt: 'Height' }, { length: 0.5, volume: 0.4 }, { label: 'Crossings', range: [3, 12], value: 6 }),
+  'hair-curly': hairKind('hair-curly', 'Curly volume', '☁️', { length: L, volume: V, curl: 'Curl depth' }, { length: 0.3, volume: 0.6, curl: 0.6 }, { label: 'Coil size', range: [2, 12], value: 7 }, 'matte'),
+  'hair-locs': hairKind('hair-locs', 'Locs', '🌿', { length: L, volume: V, curl: 'Wave' }, { length: 0.5, volume: 0.4, curl: 0.2 }, { label: 'Locs', range: [10, 24], value: 16 }, 'matte'),
+};
+
 export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
-  cap: { kind: 'cap', label: 'Cap', icon: '🧢', sliders: { size: 'Width', curve: 'Crown height', thickness: 'Brim length' }, defaults: d(1.35, 0.45, 1, 0.3, [0, -0.4, 0]) },
+  cap: { kind: 'cap', group: 'accessory', label: 'Cap', icon: '🧢', sliders: { size: 'Width', curve: 'Crown height', thickness: 'Brim length' }, defaults: d(1.35, 0.45, 1, 0.3, [0, -0.4, 0]) },
   beanie: {
     kind: 'beanie',
+    group: 'accessory',
     label: 'Beanie',
     icon: '🧶',
     sliders: { size: 'Width', curve: 'Height', count: 'Pompoms', thickness: 'Cuff' },
@@ -59,6 +127,7 @@ export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
   },
   crown: {
     kind: 'crown',
+    group: 'accessory',
     label: 'Crown',
     icon: '👑',
     sliders: { size: 'Width', curve: 'Point height', count: 'Points', thickness: 'Band height' },
@@ -67,18 +136,20 @@ export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
   },
   horns: {
     kind: 'horns',
+    group: 'accessory',
     label: 'Horns',
     icon: '😈',
     sliders: { size: 'Length', curve: 'Bend', count: 'Horns', thickness: 'Base width' },
     countRange: [1, 4],
     defaults: d(0.8, 0.5, 2, 0.16, [0, -0.1, 0.1], 'secondary', 'gloss'),
   },
-  halo: { kind: 'halo', label: 'Halo', icon: '😇', sliders: { size: 'Width', curve: 'Tilt', thickness: 'Thickness' }, defaults: d(1.1, 0, 1, 0.06, [0, 0.55, 0], 'accent', 'emissive') },
-  'cat-ears': { kind: 'cat-ears', label: 'Cat ears', icon: '🐱', sliders: { size: 'Height', curve: 'Tilt out', thickness: 'Width' }, defaults: d(0.5, 0.3, 1, 0.4, [0, -0.05, 0]) },
-  visor: { kind: 'visor', label: 'Visor', icon: '🥽', sliders: { size: 'Width', curve: 'Wrap', thickness: 'Height' }, defaults: d(1.3, 0.6, 1, 0.35, [0, 0.1, 0.05], 'accent', 'gloss') },
-  mask: { kind: 'mask', label: 'Mask', icon: '😷', sliders: { size: 'Width', curve: 'Wrap', thickness: 'Height' }, defaults: d(1.25, 0.6, 1, 0.45, [0, -0.3, 0.05], 'secondary') },
+  halo: { kind: 'halo', group: 'accessory', label: 'Halo', icon: '😇', sliders: { size: 'Width', curve: 'Tilt', thickness: 'Thickness' }, defaults: d(1.1, 0, 1, 0.06, [0, 0.55, 0], 'accent', 'emissive') },
+  'cat-ears': { kind: 'cat-ears', group: 'accessory', label: 'Cat ears', icon: '🐱', sliders: { size: 'Height', curve: 'Tilt out', thickness: 'Width' }, defaults: d(0.5, 0.3, 1, 0.4, [0, -0.05, 0]) },
+  visor: { kind: 'visor', group: 'accessory', label: 'Visor', icon: '🥽', sliders: { size: 'Width', curve: 'Wrap', thickness: 'Height' }, defaults: d(1.3, 0.6, 1, 0.35, [0, 0.1, 0.05], 'accent', 'gloss') },
+  mask: { kind: 'mask', group: 'accessory', label: 'Mask', icon: '😷', sliders: { size: 'Width', curve: 'Wrap', thickness: 'Height' }, defaults: d(1.25, 0.6, 1, 0.45, [0, -0.3, 0.05], 'secondary') },
   wings: {
     kind: 'wings',
+    group: 'accessory',
     label: 'Wings',
     icon: '🪽',
     sliders: { size: 'Span', curve: 'Spread', count: 'Feathers', thickness: 'Thickness' },
@@ -87,6 +158,7 @@ export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
   },
   backpack: {
     kind: 'backpack',
+    group: 'accessory',
     label: 'Backpack',
     icon: '🎒',
     sliders: { size: 'Height', curve: 'Pocket size', count: 'Pockets', thickness: 'Depth' },
@@ -95,6 +167,7 @@ export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
   },
   tail: {
     kind: 'tail',
+    group: 'accessory',
     label: 'Tail',
     icon: '🦊',
     sliders: { size: 'Length', curve: 'Curl', count: 'Smoothness', thickness: 'Thickness' },
@@ -103,12 +176,14 @@ export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
   },
   'shoulder-pads': {
     kind: 'shoulder-pads',
+    group: 'accessory',
     label: 'Shoulder pad',
     icon: '🛡️',
     sliders: { size: 'Width', curve: 'Height', count: 'Layers', thickness: 'Thickness' },
     countRange: [1, 4],
     defaults: d(1.15, 0.5, 2, 0.1, [0, -0.1, 0], 'accent', 'metal'),
   },
+  ...HAIR_KINDS,
 };
 
 /** Where each kind is usually worn; the first part of a new accessory moves the attachment there. */
@@ -125,9 +200,16 @@ export const SUGGESTED_ATTACHMENT: Record<AccessoryPartKind, AccessoryAttachment
   backpack: 'BodyBackAttachment',
   tail: 'WaistBackAttachment',
   'shoulder-pads': 'LeftShoulderAttachment',
+  ...(Object.fromEntries(Object.keys(HAIR_KINDS).map((k) => [k, 'HairAttachment'])) as Record<HairPartKind, AccessoryAttachment>),
 };
 
-export const PART_KIND_LIST: PartKindInfo[] = Object.values(PART_KINDS);
+export const PART_KIND_LIST: PartKindInfo[] = Object.values(PART_KINDS).filter((k) => k.group === 'accessory');
+export const HAIR_KIND_LIST: PartKindInfo[] = Object.values(HAIR_KINDS);
+
+/** The full hair shape of a new part of this kind. */
+export function hairDefaultsFor(kind: HairPartKind): HairShape {
+  return { ...DEFAULT_HAIR_SHAPE, ...PART_KINDS[kind].hairDefaults };
+}
 
 export function clampCount(kind: AccessoryPartKind, count: number): number {
   const [lo, hi] = PART_KINDS[kind].countRange ?? [1, 1];
@@ -146,6 +228,7 @@ export function createPart(kind: AccessoryPartKind, existing: AccessoryPart[] = 
     rotation: [...info.defaults.rotation],
     scale: 1,
     visible: true,
+    ...(isHairKind(kind) ? { hair: hairDefaultsFor(kind) } : {}),
   };
 }
 
@@ -153,10 +236,10 @@ export function createPart(kind: AccessoryPartKind, existing: AccessoryPart[] = 
 
 const SEG = 20;
 
-/** Only position + normal, non-indexed, so every piece can be merged into one mesh. */
+/** Only position + normal (+ the hair tone), non-indexed, so every piece can be merged into one mesh. */
 function clean(geo: BufferGeometry): BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
-  for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+  for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== HAIR_TONE) g.deleteAttribute(name);
   g.clearGroups();
   if (g !== geo) geo.dispose();
   return g;
@@ -276,7 +359,7 @@ function extrude(shape: Shape, depth: number, curveSegments = 4): BufferGeometry
 
 type Gen = (p: AccessoryPart) => BufferGeometry[];
 
-const GENERATORS: Record<AccessoryPartKind, Gen> = {
+const GENERATORS: Record<Exclude<AccessoryPartKind, HairPartKind>, Gen> = {
   cap: (p) => {
     const r = p.size / 2;
     const h = r * (0.45 + p.curve * 0.75);
@@ -388,6 +471,7 @@ const GENERATORS: Record<AccessoryPartKind, Gen> = {
 
 /** The part's shape in its own space (before its position/rotation/scale). Caller disposes it. */
 export function buildPartGeometry(part: AccessoryPart): BufferGeometry {
+  if (isHairKind(part.kind)) return combine(HAIR_GENERATORS[part.kind](hairShapeOf(part), clampCount(part.kind, part.count)));
   return combine(GENERATORS[part.kind](part));
 }
 

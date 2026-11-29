@@ -1,4 +1,6 @@
 import {
+  DEFAULT_ACCESSORY_PALETTE,
+  isHairKind,
   MAX_ACCESSORY_PARTS,
   PART_RANGES,
   newId,
@@ -8,10 +10,13 @@ import {
   type AccessoryPart,
   type AccessoryPartKind,
   type ColorRole,
+  type HairColor,
+  type HairPartKind,
+  type HairShape,
   type Vec3Tuple,
 } from '../core/schema';
 import { ATTACHMENTS } from './attachments';
-import { PART_KINDS } from './parts';
+import { hairDefaultsFor, PART_KINDS } from './parts';
 
 /**
  * Ready-made accessories: plain accessory documents built only from the studio's own part kinds and sliders, so a
@@ -21,8 +26,16 @@ import { PART_KINDS } from './parts';
  * Bump a preset's `version` when its design changes: thumbnails are cached by id + version.
  */
 
-export const PRESET_CATEGORIES = ['Headwear', 'Face', 'Back', 'Shoulders', 'Fantasy', 'Cute', 'Tech'] as const;
+export const PRESET_CATEGORIES = ['Hair', 'Headwear', 'Face', 'Back', 'Shoulders', 'Fantasy', 'Cute', 'Tech'] as const;
 export type PresetCategory = (typeof PRESET_CATEGORIES)[number];
+
+/** Neutral style groups inside Hair. Any hairstyle can be worn by anyone; nothing is gated. */
+export const HAIR_STYLE_TAGS = ['Long', 'Medium', 'Short', 'Updos', 'Textured', 'Anime'] as const;
+export type HairStyleTag = (typeof HAIR_STYLE_TAGS)[number];
+/** The owner asked for women's and men's hair: these are just "typically worn by" picks, shown as filter chips. */
+export const HAIR_PICKS = { women: 'Women’s picks', men: 'Men’s picks' } as const;
+export type HairPick = keyof typeof HAIR_PICKS;
+export type HairFilter = HairStyleTag | HairPick | 'all';
 
 export interface AccessoryPreset {
   id: string;
@@ -32,6 +45,8 @@ export interface AccessoryPreset {
   categories: PresetCategory[];
   version: number;
   design: AccessoryDesign;
+  /** Hair presets only. */
+  hair?: { styles: HairStyleTag[]; pick?: HairPick };
 }
 
 interface PartSpec {
@@ -45,6 +60,7 @@ interface PartSpec {
   scale?: number;
   colorRole?: ColorRole;
   material?: AccessoryMaterial;
+  hair?: Partial<HairShape>;
 }
 
 /** A part from the kind's defaults plus overrides. Ids inside a preset are stable; instantiating gives new ones. */
@@ -64,6 +80,7 @@ function part(presetId: string, index: number, kind: AccessoryPartKind, spec: Pa
     colorRole: spec.colorRole ?? d.colorRole,
     material: spec.material ?? d.material,
     visible: true,
+    ...(isHairKind(kind) ? { hair: { ...hairDefaultsFor(kind), ...spec.hair } } : {}),
   };
 }
 
@@ -78,9 +95,152 @@ function preset(
     id,
     ...meta,
     version: meta.version ?? 1,
-    design: { attachment, palette, parts: parts.map(([kind, spec], i) => part(id, i, kind, spec)) },
+    design: { attachment, palette, parts: parts.map(([kind, spec], i) => part(id, i, kind, spec)), hairColor: { root: '#3b2416', tip: null, highlight: null } },
   };
 }
+
+function hairPreset(
+  id: string,
+  meta: { name: string; description: string; icon: string; styles: HairStyleTag[]; pick?: HairPick; version?: number },
+  hairColor: HairColor,
+  parts: [HairPartKind, PartSpec][],
+): AccessoryPreset {
+  const { styles, pick, ...rest } = meta;
+  return {
+    id,
+    ...rest,
+    categories: ['Hair'],
+    version: meta.version ?? 1,
+    hair: pick ? { styles, pick } : { styles },
+    design: { attachment: 'HairAttachment', palette: { ...DEFAULT_ACCESSORY_PALETTE }, parts: parts.map(([kind, spec], i) => part(id, i, kind, spec)), hairColor },
+  };
+}
+
+/** Hair colour presets: a natural range plus fantasy shades. `tip` makes it two-tone (roots → tips). */
+export const HAIR_COLORS: { id: string; name: string; color: HairColor; fantasy?: boolean }[] = [
+  { id: 'black', name: 'Black', color: { root: '#1b1712', tip: null, highlight: null } },
+  { id: 'dark-brown', name: 'Dark brown', color: { root: '#3b2416', tip: null, highlight: null } },
+  { id: 'brown', name: 'Brown', color: { root: '#6b4329', tip: null, highlight: null } },
+  { id: 'auburn', name: 'Auburn', color: { root: '#7a2e1c', tip: null, highlight: null } },
+  { id: 'ginger', name: 'Ginger', color: { root: '#b5541c', tip: null, highlight: null } },
+  { id: 'blonde', name: 'Blonde', color: { root: '#d8b26e', tip: null, highlight: null } },
+  { id: 'platinum', name: 'Platinum', color: { root: '#ece3cf', tip: null, highlight: null } },
+  { id: 'grey', name: 'Grey', color: { root: '#9a9a9a', tip: null, highlight: null } },
+  { id: 'white', name: 'White', color: { root: '#ececec', tip: null, highlight: null } },
+  { id: 'ombre', name: 'Brown to blonde', color: { root: '#3b2416', tip: '#d8b26e', highlight: null } },
+  { id: 'pink', name: 'Pink', color: { root: '#f472b6', tip: null, highlight: null }, fantasy: true },
+  { id: 'blue', name: 'Blue', color: { root: '#3b82f6', tip: null, highlight: null }, fantasy: true },
+  { id: 'purple', name: 'Purple', color: { root: '#8b5cf6', tip: null, highlight: null }, fantasy: true },
+  { id: 'green', name: 'Green', color: { root: '#22c55e', tip: null, highlight: null }, fantasy: true },
+  { id: 'silver', name: 'Silver', color: { root: '#c0c7d1', tip: null, highlight: '#f8fafc' }, fantasy: true },
+  { id: 'midnight-pink', name: 'Midnight to pink', color: { root: '#1f2937', tip: '#ec4899', highlight: null }, fantasy: true },
+  { id: 'teal-violet', name: 'Teal to violet', color: { root: '#0f766e', tip: '#a78bfa', highlight: null }, fantasy: true },
+];
+
+const hc = (root: string, tip: string | null = null, highlight: string | null = null): HairColor => ({ root, tip, highlight });
+
+/** About a dozen styles typically worn by women and a dozen typically worn by men; all original and generic. */
+export const HAIR_PRESETS: AccessoryPreset[] = [
+  // ----- women's picks -----
+  hairPreset('hair-long-sleek', { name: 'Long and sleek', description: 'Straight hair past the shoulders with curtain bangs.', icon: '💇‍♀️', styles: ['Long'], pick: 'women' }, hc('#1b1712'), [
+    ['hair-cap', { hair: { length: 0.4 } }],
+    ['hair-long', { count: 14, hair: { length: 0.75, volume: 0.4, curl: 0.05 } }],
+    ['hair-curtain', { count: 6, hair: { length: 0.45 } }],
+  ]),
+  hairPreset('hair-beach-waves', { name: 'Beach waves', description: 'Long loose waves, brown fading to blonde.', icon: '🌊', styles: ['Long'], pick: 'women' }, hc('#3b2416', '#d8b26e'), [
+    ['hair-cap', { hair: { length: 0.4 } }],
+    ['hair-long-wavy', { count: 14, hair: { length: 0.7, volume: 0.6, curl: 0.55 } }],
+    ['hair-side-fringe', { count: 5, hair: { length: 0.4, fringe: 0.6 } }],
+  ]),
+  hairPreset('hair-shoulder-waves', { name: 'Shoulder waves', description: 'Medium wavy hair with a middle part.', icon: '🌊', styles: ['Medium'], pick: 'women' }, hc('#7a2e1c'), [
+    ['hair-cap', {}],
+    ['hair-wavy', { count: 14, hair: { length: 0.55, curl: 0.6 } }],
+    ['hair-curtain', { count: 4, hair: { length: 0.3 } }],
+  ]),
+  hairPreset('hair-soft-bob', { name: 'Soft bob', description: 'Chin-length bob with a side-swept fringe.', icon: '💁', styles: ['Short', 'Medium'], pick: 'women' }, hc('#6b4329', null, '#b07b4f'), [
+    ['hair-cap', {}],
+    ['hair-bob', { count: 8, hair: { length: 0.6, volume: 0.45, curl: 0.5 } }],
+    ['hair-side-fringe', { count: 6, hair: { length: 0.5, fringe: 0.8 } }],
+  ]),
+  hairPreset('hair-high-pony', { name: 'Sleek high ponytail', description: 'Pulled-back hair in a high ponytail.', icon: '🎀', styles: ['Updos'], pick: 'women' }, hc('#d8b26e'), [
+    ['hair-cap', { hair: { length: 0.1, volume: 0.2 } }],
+    ['hair-ponytail-high', { hair: { length: 0.6, volume: 0.5, curl: 0.2, tilt: 0.4 } }],
+    ['hair-curtain', { count: 4, hair: { length: 0.25, volume: 0.2 } }],
+  ]),
+  hairPreset('hair-low-pony', { name: 'Low ponytail', description: 'Relaxed ponytail at the nape with face-framing bangs.', icon: '🎀', styles: ['Updos'], pick: 'women' }, hc('#3b2416'), [
+    ['hair-cap', { hair: { length: 0.2, volume: 0.25 } }],
+    ['hair-ponytail-low', { hair: { length: 0.6, volume: 0.45 } }],
+    ['hair-curtain', { count: 6, hair: { length: 0.5 } }],
+  ]),
+  hairPreset('hair-top-bun', { name: 'Messy top bun', description: 'Big swirled bun on top with loose bangs.', icon: '🍙', styles: ['Updos'], pick: 'women' }, hc('#b5541c'), [
+    ['hair-cap', { hair: { length: 0.1, volume: 0.25 } }],
+    ['hair-bun', { hair: { volume: 0.6, curl: 0.7, tilt: 0.8 } }],
+    ['hair-curtain', { count: 4, hair: { length: 0.3, curl: 0.5 } }],
+  ]),
+  hairPreset('hair-space-buns', { name: 'Space buns', description: 'Two buns on top with a short fringe.', icon: '🍡', styles: ['Updos', 'Anime'], pick: 'women' }, hc('#f472b6'), [
+    ['hair-cap', { hair: { length: 0.2 } }],
+    ['hair-space-buns', { hair: { volume: 0.45, curl: 0.5 } }],
+    ['hair-side-fringe', { count: 7, hair: { length: 0.35, fringe: 0 } }],
+  ]),
+  hairPreset('hair-twin-tails', { name: 'Twin tails with bangs', description: 'Two high tails and straight bangs.', icon: '🎏', styles: ['Anime', 'Long'], pick: 'women' }, hc('#3b82f6', '#93c5fd'), [
+    ['hair-cap', { hair: { length: 0.3 } }],
+    ['hair-twin-tails', { hair: { length: 0.75, volume: 0.5, tilt: 0.3 } }],
+    ['hair-side-fringe', { count: 7, hair: { length: 0.5, fringe: 0 } }],
+  ]),
+  hairPreset('hair-single-braid', { name: 'Single braid', description: 'One long braid down the back.', icon: '🪢', styles: ['Long', 'Updos'], pick: 'women' }, hc('#6b4329'), [
+    ['hair-cap', { hair: { length: 0.2, volume: 0.25 } }],
+    ['hair-braid', { count: 8, hair: { length: 0.7, volume: 0.5 } }],
+    ['hair-curtain', { count: 4, hair: { length: 0.3 } }],
+  ]),
+  hairPreset('hair-twin-braids', { name: 'Twin braids', description: 'Two braids behind the ears.', icon: '🪢', styles: ['Long'], pick: 'women' }, hc('#1b1712'), [
+    ['hair-cap', { hair: { length: 0.2, volume: 0.25 } }],
+    ['hair-twin-braids', { count: 6, hair: { length: 0.55, volume: 0.4 } }],
+    ['hair-side-fringe', { count: 4, hair: { length: 0.3, fringe: -0.5 } }],
+  ]),
+  hairPreset('hair-hime', { name: 'Hime cut', description: 'Blunt bangs, cheek-length side locks and long straight hair.', icon: '🎎', styles: ['Long', 'Anime'], pick: 'women' }, hc('#1b1712', null, '#4c1d95'), [
+    ['hair-cap', {}],
+    ['hair-hime', { hair: { length: 0.7, volume: 0.3 } }],
+  ]),
+  hairPreset('hair-big-curls', { name: 'Big curls', description: 'Full, rounded curly hair with lots of volume.', icon: '☁️', styles: ['Textured', 'Medium'], pick: 'women' }, hc('#1b1712', '#6b4329'), [
+    ['hair-curly', { count: 6, hair: { length: 0.7, volume: 0.75, curl: 0.7 } }],
+  ]),
+  // ----- men's picks -----
+  hairPreset('hair-short-crop', { name: 'Classic short crop', description: 'Short textured top, neat sides.', icon: '✂️', styles: ['Short'], pick: 'men' }, hc('#3b2416'), [['hair-crop', { count: 14, hair: { length: 0.35, volume: 0.4, tilt: 0.4 } }]]),
+  hairPreset('hair-buzz-cut', { name: 'Buzz cut', description: 'Very short all over.', icon: '💈', styles: ['Short'], pick: 'men' }, hc('#1b1712'), [['hair-buzz', { hair: { length: 0.2, volume: 0.5 } }]]),
+  hairPreset('hair-undercut-quiff', { name: 'Undercut quiff', description: 'Short sides, longer top swept up and over.', icon: '💇', styles: ['Short'], pick: 'men' }, hc('#6b4329'), [['hair-undercut', { count: 9, hair: { length: 0.45, volume: 0.55, part: 0.5, tilt: 0.7 } }]]),
+  hairPreset('hair-side-part', { name: 'Swept side part', description: 'Short hair parted on one side and swept across.', icon: '🌬️', styles: ['Short'], pick: 'men' }, hc('#1b1712'), [
+    ['hair-cap', { hair: { length: 0.15, volume: 0.45 } }],
+    ['hair-side-fringe', { count: 6, hair: { length: 0.1, volume: 0.6, fringe: 1, part: -0.7 } }],
+  ]),
+  hairPreset('hair-spiky', { name: 'Spiky anime', description: 'Big sharp spikes with spiky bangs.', icon: '⚡', styles: ['Anime', 'Short'], pick: 'men' }, hc('#facc15', '#f97316'), [
+    ['hair-cap', { hair: { volume: 0.4 } }],
+    ['hair-spikes', { count: 12, hair: { length: 0.7, volume: 0.6, tilt: -0.3, curl: 0.15 } }],
+  ]),
+  hairPreset('hair-mohawk', { name: 'Mohawk', description: 'A tall fin of spikes on a shaved head.', icon: '🦔', styles: ['Short'], pick: 'men' }, hc('#22c55e', '#166534'), [['hair-mohawk', { count: 8, hair: { length: 0.6, volume: 0.5, tilt: 0.3 } }]]),
+  hairPreset('hair-wolf-cut', { name: 'Wolf cut', description: 'Shaggy layers with flicked-out ends.', icon: '🐺', styles: ['Medium'], pick: 'men' }, hc('#3b2416'), [['hair-wolf', { count: 14, hair: { length: 0.5, volume: 0.6, curl: 0.6, fringe: 0.2 } }]]),
+  hairPreset('hair-middle-curtains', { name: 'Middle-part curtains', description: 'Medium hair parted in the middle, falling to each side.', icon: '🪟', styles: ['Medium'], pick: 'men' }, hc('#6b4329'), [
+    ['hair-cap', { hair: { length: 0.3, volume: 0.4 } }],
+    ['hair-curtain', { count: 8, hair: { length: 0.3, volume: 0.5 } }],
+  ]),
+  hairPreset('hair-messy-medium', { name: 'Messy medium', description: 'Loose, slightly wavy hair to the jaw.', icon: '🌊', styles: ['Medium'], pick: 'men' }, hc('#7a2e1c'), [
+    ['hair-cap', { hair: { volume: 0.45 } }],
+    ['hair-wavy', { count: 12, hair: { length: 0.15, volume: 0.4, curl: 0.35 } }],
+    ['hair-side-fringe', { count: 5, hair: { length: 0.3, fringe: 0.4 } }],
+  ]),
+  hairPreset('hair-side-shave', { name: 'Side shave', description: 'One side buzzed, longer hair swept to the other.', icon: '〰️', styles: ['Short', 'Medium'], pick: 'men' }, hc('#8b5cf6'), [
+    ['hair-buzz', { hair: { length: 0.2, volume: 0.4 } }],
+    ['hair-side-shave', { count: 8, hair: { length: 0.35, volume: 0.45, part: 1 } }],
+  ]),
+  hairPreset('hair-locs', { name: 'Shoulder locs', description: 'Rope-like locs falling to the shoulders.', icon: '🌿', styles: ['Textured', 'Long'], pick: 'men' }, hc('#1b1712', '#3b2416'), [
+    ['hair-buzz', { hair: { length: 0.2, volume: 0.6 } }],
+    ['hair-locs', { count: 16, hair: { length: 0.35, volume: 0.5, curl: 0.2 } }],
+  ]),
+  hairPreset('hair-afro', { name: 'Rounded afro', description: 'Full rounded afro-textured hair.', icon: '☁️', styles: ['Textured'], pick: 'men' }, hc('#1b1712'), [['hair-curly', { count: 8, hair: { length: 0.1, volume: 0.9, curl: 0.8 } }]]),
+  hairPreset('hair-low-bun', { name: 'Low bun', description: 'Hair pulled back into a bun at the nape.', icon: '🍙', styles: ['Updos'], pick: 'men' }, hc('#3b2416'), [
+    ['hair-cap', { hair: { length: 0.2, volume: 0.35 } }],
+    ['hair-bun', { hair: { volume: 0.35, curl: 0.4, tilt: -0.5 } }],
+  ]),
+];
 
 /** Headband arch over the top of the head (a visor plate bent ear to ear). */
 const ARCH: PartSpec = { name: 'Headband', size: 2, curve: 1, thickness: 0.16, position: [0, 0.08, 0], rotation: [-90, 0, 0] };
@@ -101,7 +261,7 @@ const flower = (a: number, role: ColorRole): PartSpec => {
   };
 };
 
-export const ACCESSORY_PRESETS: AccessoryPreset[] = [
+const ITEM_PRESETS: AccessoryPreset[] = [
   preset(
     'royal-crown',
     { name: 'Royal crown', description: 'Gold crown with a velvet cap and a jewel on top.', icon: '👑', categories: ['Headwear', 'Fantasy'] },
@@ -337,7 +497,19 @@ export const ACCESSORY_PRESETS: AccessoryPreset[] = [
   ),
 ];
 
+/** Hair first, then the other accessories. */
+export const ACCESSORY_PRESETS: AccessoryPreset[] = [...HAIR_PRESETS, ...ITEM_PRESETS];
+
 export const PRESETS_BY_ID: ReadonlyMap<string, AccessoryPreset> = new Map(ACCESSORY_PRESETS.map((p) => [p.id, p]));
+
+/** Hair presets matching a style group or a picks chip. */
+export function hairPresetsFor(filter: HairFilter): AccessoryPreset[] {
+  if (filter === 'all') return HAIR_PRESETS;
+  if (filter === 'women' || filter === 'men') return HAIR_PRESETS.filter((p) => p.hair?.pick === filter);
+  return HAIR_PRESETS.filter((p) => p.hair?.styles.includes(filter));
+}
+
+export const isHairPreset = (p: AccessoryPreset) => p.design.parts.some((x) => isHairKind(x.kind));
 
 export function presetsInCategory(category: PresetCategory | 'all'): AccessoryPreset[] {
   return category === 'all' ? ACCESSORY_PRESETS : ACCESSORY_PRESETS.filter((p) => p.categories.includes(category));
@@ -353,12 +525,13 @@ const copyPart = (p: AccessoryPart, offset: Vec3Tuple = [0, 0, 0]): AccessoryPar
     id: newId(),
     position: [clamp(p.position[0] + offset[0]), clamp(p.position[1] + offset[1]), clamp(p.position[2] + offset[2])],
     rotation: [...p.rotation],
+    ...(p.hair ? { hair: { ...p.hair } } : {}),
   };
 };
 
 /** An independent copy of a preset's design: new part ids, no shared arrays or objects. */
 export function instantiatePreset(p: AccessoryPreset): AccessoryDesign {
-  return { attachment: p.design.attachment, palette: { ...p.design.palette }, parts: p.design.parts.map((x) => copyPart(x)) };
+  return { attachment: p.design.attachment, palette: { ...p.design.palette }, parts: p.design.parts.map((x) => copyPart(x)), hairColor: { ...p.design.hairColor } };
 }
 
 export type PresetMode = 'replace' | 'merge';
@@ -382,5 +555,8 @@ export function applyPreset(current: AccessoryDesign, p: AccessoryPreset, mode: 
   const offset: Vec3Tuple = [from[0] - to[0], from[1] - to[1], from[2] - to[2]];
   const room = Math.max(0, MAX_ACCESSORY_PARTS - current.parts.length);
   const added = p.design.parts.slice(0, room).map((x) => copyPart(x, offset));
-  return { design: { ...current, parts: [...current.parts, ...added] }, dropped: p.design.parts.length - added.length };
+  // Adding hair to an accessory without hair brings the preset's hair colours along.
+  const hadHair = current.parts.some((x) => isHairKind(x.kind));
+  const hairColor = !hadHair && added.some((x) => isHairKind(x.kind)) ? { ...p.design.hairColor } : current.hairColor;
+  return { design: { ...current, parts: [...current.parts, ...added], hairColor }, dropped: p.design.parts.length - added.length };
 }

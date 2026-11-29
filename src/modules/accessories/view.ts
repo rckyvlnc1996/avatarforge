@@ -1,9 +1,10 @@
-import { Box3, Box3Helper, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3, MeshBasicMaterial } from 'three';
+import { Box3, Box3Helper, BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3, MeshBasicMaterial } from 'three';
 import { composeLegs, composeUpper, drawHead, TEX_H, TEX_W } from '../avatar-preview/compose';
 import { HEAD_TEXTURE_SIZE } from '../avatar-preview/rig';
 import { AvatarScene } from '../avatar-preview/scene';
-import type { AccessoryDesign, AccessoryMaterial, AccessoryPart } from '../core/schema';
+import { isHairKind, type AccessoryDesign, type AccessoryMaterial, type AccessoryPart } from '../core/schema';
 import { ATTACHMENTS } from './attachments';
+import { HAIR_TONE, hairVertexColors } from './hair';
 import { buildPartGeometry, partMatrix } from './parts';
 
 const SKIN = '#e0ac69';
@@ -15,7 +16,11 @@ const MATERIAL: Record<AccessoryMaterial, { roughness: number; metalness: number
   gloss: { roughness: 0.22, metalness: 0, emissive: 0 },
   metal: { roughness: 0.32, metalness: 0.75, emissive: 0 },
   emissive: { roughness: 0.6, metalness: 0, emissive: 0.9 },
+  sheen: { roughness: 0.48, metalness: 0.06, emissive: 0 },
 };
+
+/** Camera framing for hair: the head and shoulders, close up. */
+const HAIR_FOCUS = { y: 4.35, distance: 5.2 };
 
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
@@ -27,9 +32,11 @@ function canvas(w: number, h: number) {
 interface PartMesh {
   mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
   shapeKey: string;
+  /** Hair parts: the colours their vertex colours were made from. */
+  colorKey: string;
 }
 
-const shapeKey = (p: AccessoryPart) => `${p.kind}|${p.size}|${p.curve}|${p.count}|${p.thickness}`;
+const shapeKey = (p: AccessoryPart) => `${p.kind}|${p.size}|${p.curve}|${p.count}|${p.thickness}|${p.hair ? JSON.stringify(p.hair) : ''}`;
 
 /**
  * The studio's 3D view: the avatar-preview scene (plain avatar) plus the accessory, attached at the chosen point.
@@ -46,6 +53,8 @@ export class AccessoryView {
   private readonly selectHelper: Box3Helper;
   private readonly sources: HTMLCanvasElement[];
   private attachment: AccessoryDesign['attachment'] | null = null;
+  /** Hair part being edited (or the number of hair parts), to frame the head once when hair editing starts. */
+  private hairFocus = '';
 
   constructor(target: HTMLCanvasElement) {
     const upper = canvas(TEX_W, TEX_H);
@@ -81,6 +90,15 @@ export class AccessoryView {
       this.attachment = design.attachment;
       this.scene.focusHeight(att.focusY, design.attachment === 'BodyBackAttachment' ? 12 : 8);
     }
+    // Editing hair: frame the head (once per selected hair part / added hair part, so zooming by hand still works).
+    const hairParts = design.parts.filter((p) => isHairKind(p.kind));
+    const selectedHair = hairParts.find((p) => p.id === selectedId);
+    const focus = hairParts.length ? `${selectedHair?.id ?? ''}|${hairParts.length}` : '';
+    if (focus !== this.hairFocus) {
+      if (focus && (selectedHair || focus.split('|')[1] !== this.hairFocus.split('|')[1])) this.scene.focusHeight(HAIR_FOCUS.y, HAIR_FOCUS.distance);
+      this.hairFocus = focus;
+    }
+    const colorKey = JSON.stringify(design.hairColor);
     const keep = new Set<string>();
     for (const part of design.parts) {
       keep.add(part.id);
@@ -89,24 +107,34 @@ export class AccessoryView {
       if (!entry) {
         const mesh = new Mesh(buildPartGeometry(part), new MeshStandardMaterial());
         mesh.matrixAutoUpdate = false;
-        entry = { mesh, shapeKey: key };
+        entry = { mesh, shapeKey: key, colorKey: '' };
         this.parts.set(part.id, entry);
         this.root.add(mesh);
       } else if (entry.shapeKey !== key) {
         entry.mesh.geometry.dispose();
         entry.mesh.geometry = buildPartGeometry(part);
         entry.shapeKey = key;
+        entry.colorKey = '';
+      }
+      const hair = entry.mesh.geometry.getAttribute(HAIR_TONE) !== undefined;
+      if (hair && entry.colorKey !== colorKey) {
+        entry.mesh.geometry.setAttribute('color', new Float32BufferAttribute(hairVertexColors(entry.mesh.geometry, design.hairColor), 3));
+        entry.colorKey = colorKey;
+      }
+      if (entry.mesh.material.vertexColors !== hair) {
+        entry.mesh.material.vertexColors = hair;
+        entry.mesh.material.needsUpdate = true;
       }
       const { mesh } = entry;
       mesh.visible = part.visible;
       mesh.matrix.copy(partMatrix(part));
       mesh.matrixWorldNeedsUpdate = true;
-      const color = new Color(design.palette[part.colorRole]);
+      const color = hair ? new Color(0xffffff) : new Color(design.palette[part.colorRole]);
       const m = MATERIAL[part.material];
       mesh.material.color.copy(color);
       mesh.material.roughness = m.roughness;
       mesh.material.metalness = m.metalness;
-      mesh.material.emissive.copy(color).multiplyScalar(m.emissive);
+      mesh.material.emissive.copy(hair ? new Color(design.hairColor.root) : color).multiplyScalar(m.emissive);
     }
     for (const [id, entry] of this.parts) {
       if (keep.has(id)) continue;

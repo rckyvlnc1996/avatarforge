@@ -6,7 +6,7 @@ import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type Clothing
  *
  * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
  */
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 
 /** 'accessory' (schema v6) = a 3D accessory built in the Accessory Studio (src/modules/accessories). */
 export const PROJECT_TYPES = ['classic-clothing', 'accessory'] as const;
@@ -46,10 +46,39 @@ export const ACCESSORY_PART_KINDS = [
   'backpack',
   'tail',
   'shoulder-pads',
+  // Hair (schema v7): a scalp base plus style modules, all on HairAttachment.
+  'hair-cap',
+  'hair-buzz',
+  'hair-crop',
+  'hair-spikes',
+  'hair-side-fringe',
+  'hair-curtain',
+  'hair-undercut',
+  'hair-mohawk',
+  'hair-side-shave',
+  'hair-wolf',
+  'hair-wavy',
+  'hair-bob',
+  'hair-hime',
+  'hair-long',
+  'hair-long-wavy',
+  'hair-ponytail-high',
+  'hair-ponytail-low',
+  'hair-twin-tails',
+  'hair-space-buns',
+  'hair-bun',
+  'hair-braid',
+  'hair-twin-braids',
+  'hair-curly',
+  'hair-locs',
 ] as const;
 export type AccessoryPartKind = (typeof ACCESSORY_PART_KINDS)[number];
+export type HairPartKind = Extract<AccessoryPartKind, `hair-${string}`>;
+export const isHairKind = (kind: AccessoryPartKind): kind is HairPartKind => kind.startsWith('hair-');
+export const HAIR_PART_KINDS = ACCESSORY_PART_KINDS.filter(isHairKind);
 
-export const ACCESSORY_MATERIALS = ['matte', 'gloss', 'metal', 'emissive'] as const;
+/** 'sheen' (schema v7) = the soft hair sheen; like every material it's a preview look only. */
+export const ACCESSORY_MATERIALS = ['matte', 'gloss', 'metal', 'emissive', 'sheen'] as const;
 export type AccessoryMaterial = (typeof ACCESSORY_MATERIALS)[number];
 
 export type Vec3Tuple = [number, number, number];
@@ -58,7 +87,7 @@ export type Vec3Tuple = [number, number, number];
 export const PART_RANGES = {
   size: [0.2, 3],
   curve: [0, 1],
-  count: [0, 12],
+  count: [0, 24],
   thickness: [0.02, 0.6],
   position: [-6, 6],
   rotation: [-180, 180],
@@ -69,8 +98,44 @@ export const PART_RANGES = {
  * Kinds whose generator works with count 0 (a beanie without a pompom, a backpack without pockets). Every other kind
  * needs at least 1. Kept here so loading a saved project never turns a 0 back into 1.
  */
-export const ZERO_COUNT_PART_KINDS: readonly AccessoryPartKind[] = ['beanie', 'backpack'];
+export const ZERO_COUNT_PART_KINDS: readonly AccessoryPartKind[] = ['beanie', 'backpack', 'hair-bob'];
 export const minPartCount = (kind: AccessoryPartKind): number => (ZERO_COUNT_PART_KINDS.includes(kind) ? 0 : 1);
+
+/** Style sliders of a hair part (schema v7). Unitless: the generator maps them to studs inside the hair size box. */
+export interface HairShape {
+  /** 0..1 short..long. */
+  length: number;
+  /** 0..1 flat..full. */
+  volume: number;
+  /** -1..1 fringe/bangs sweep: towards the avatar's right (-1) or left (+1); 0 = straight. */
+  fringe: number;
+  /** -1..1 where the part sits: avatar's right (-1), middle (0), left (+1). */
+  part: number;
+  /** 0..1 straight..curly (waves, coils, flicks). */
+  curl: number;
+  /** -1..1 lean back (-1) or forward (+1); for buns and tails, low (-1) to high (+1). */
+  tilt: number;
+}
+export const HAIR_RANGES: Record<keyof HairShape, readonly [number, number]> = {
+  length: [0, 1],
+  volume: [0, 1],
+  fringe: [-1, 1],
+  part: [-1, 1],
+  curl: [0, 1],
+  tilt: [-1, 1],
+};
+export const DEFAULT_HAIR_SHAPE: HairShape = { length: 0.5, volume: 0.5, fringe: 0, part: 0, curl: 0, tilt: 0 };
+
+/** The accessory's hair colours (schema v7), saved as vertex colours on hair parts. */
+export interface HairColor {
+  /** Colour at the roots. */
+  root: string;
+  /** Two-tone: colour at the tips (null = one colour). */
+  tip: string | null;
+  /** Streaks on some locks (null = none). */
+  highlight: string | null;
+}
+export const DEFAULT_HAIR_COLOR: HairColor = { root: '#3b2416', tip: null, highlight: null };
 
 export interface AccessoryPart {
   id: string;
@@ -92,6 +157,8 @@ export interface AccessoryPart {
   colorRole: ColorRole;
   material: AccessoryMaterial;
   visible: boolean;
+  /** Hair kinds only (schema v7); absent on other kinds. */
+  hair?: HairShape;
 }
 
 export interface AccessoryDesign {
@@ -100,13 +167,15 @@ export interface AccessoryDesign {
   palette: Record<ColorRole, string>;
   /** At most MAX_ACCESSORY_PARTS. */
   parts: AccessoryPart[];
+  /** Colours of the hair parts (schema v7). Always present; unused when there's no hair. */
+  hairColor: HairColor;
 }
 
 export const MAX_ACCESSORY_PARTS = 12;
 export const DEFAULT_ACCESSORY_PALETTE: Record<ColorRole, string> = { primary: '#7c3aed', secondary: '#f6f3ff', accent: '#fde68a' };
 
 export function emptyAccessory(attachment: AccessoryAttachment = 'HatAttachment'): AccessoryDesign {
-  return { attachment, palette: { ...DEFAULT_ACCESSORY_PALETTE }, parts: [] };
+  return { attachment, palette: { ...DEFAULT_ACCESSORY_PALETTE }, parts: [], hairColor: { ...DEFAULT_HAIR_COLOR } };
 }
 
 /** Roblox publishing workflow statuses (spec Module 10). */
@@ -376,6 +445,9 @@ export const MIGRATIONS: Record<number, Migration> = {
   // 5 → 6 (3D Accessory Studio): projectType 'accessory' and the `accessory` field. Clothing projects get
   // accessory: null from normalize(). Bumped so older app versions refuse accessory projects instead of opening them as T-shirts.
   5: (doc) => doc,
+  // 6 → 7 (hair): hair part kinds with a `hair` shape, the 'sheen' material and the design's `hairColor`. Nothing to
+  // convert (normalize() fills the default colours); bumped so older app versions refuse hair instead of dropping it.
+  6: (doc) => doc,
 };
 
 export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {
@@ -579,7 +651,15 @@ export function normalizeAccessoryPart(raw: unknown): AccessoryPart | null {
     colorRole: oneOf(raw.colorRole, COLOR_ROLES, 'primary'),
     material: oneOf(raw.material, ACCESSORY_MATERIALS, 'matte'),
     visible: bool(raw.visible, true),
+    ...(isHairKind(kind) ? { hair: normalizeHairShape(raw.hair) } : {}),
   };
+}
+
+export function normalizeHairShape(raw: unknown): HairShape {
+  const h = isObj(raw) ? raw : {};
+  const out = { ...DEFAULT_HAIR_SHAPE };
+  for (const key of Object.keys(HAIR_RANGES) as (keyof HairShape)[]) out[key] = clampNum(h[key], HAIR_RANGES[key], DEFAULT_HAIR_SHAPE[key]);
+  return out;
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -588,6 +668,9 @@ export function normalizeAccessory(raw: unknown): AccessoryDesign {
   const pal = isObj(a.palette) ? a.palette : {};
   const palette = { ...DEFAULT_ACCESSORY_PALETTE };
   for (const role of COLOR_ROLES) if (typeof pal[role] === 'string' && HEX.test(pal[role])) palette[role] = pal[role];
+  const hc = isObj(a.hairColor) ? a.hairColor : {};
+  const hex = (v: unknown): string | null => (typeof v === 'string' && HEX.test(v) ? v.toLowerCase() : null);
+  const hairColor: HairColor = { root: hex(hc.root) ?? DEFAULT_HAIR_COLOR.root, tip: hex(hc.tip), highlight: hex(hc.highlight) };
   return {
     attachment: oneOf(a.attachment, ACCESSORY_ATTACHMENTS, 'HatAttachment'),
     palette,
@@ -597,6 +680,7 @@ export function normalizeAccessory(raw: unknown): AccessoryDesign {
           .filter((p): p is AccessoryPart => p !== null)
           .slice(0, MAX_ACCESSORY_PARTS)
       : [],
+    hairColor,
   };
 }
 

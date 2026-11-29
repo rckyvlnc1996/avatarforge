@@ -5,8 +5,8 @@ import { navigate } from '../shared/router';
 import { EmptyState, Spinner } from '../shared/ui';
 import { AvatarPreview } from './AvatarPreview';
 
-/** `#/preview/<id>`: the 3D preview of a saved project (opened from the project screen). */
-export function PreviewScreen({ id }: { id: string }) {
+/** `#/preview/<id>` (optionally `?with=<otherId>` to wear two pieces together): the 3D preview of a saved project. */
+export function PreviewScreen({ id, withId }: { id: string; withId?: string }) {
   const [state, setState] = useState<{ kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; doc: ProjectDocument }>({ kind: 'loading' });
   useEffect(() => {
     let alive = true;
@@ -37,5 +37,5 @@ export function PreviewScreen({ id }: { id: string }) {
       </main>
     );
   }
-  return <AvatarPreview doc={state.doc} onClose={close} />;
+  return <AvatarPreview doc={state.doc} onClose={close} initialPairId={withId} />;
 }

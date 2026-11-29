@@ -1,0 +1,31 @@
+/* Product preparation & collections (Milestone 9). Uses the shared design tokens. */
+.af-card-title { margin: 0; font-size: var(--text-lg); }
+
+.af-product-pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.af-product-pic { aspect-ratio: 1; border-radius: var(--radius-md); overflow: hidden; background: var(--surface-2); display: grid; place-items: center; }
+.af-product-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.af-mini-project { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.af-mini-project-link { display: flex; align-items: center; gap: var(--space-3); flex: 1 1 12rem; min-height: 44px; color: inherit; text-decoration: none; }
+.af-mini-project-link .af-thumb { width: 56px; flex: none; }
+
+.af-variant-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.af-variant-option {
+  display: flex; align-items: center; gap: var(--space-2); min-height: 48px; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font: inherit; text-align: left;
+}
+.af-variant-option:active { background: var(--surface-2); }
+.af-variant-swatches { display: inline-flex; flex: none; }
+.af-variant-swatches span { width: 18px; height: 28px; border: 1px solid rgba(0, 0, 0, 0.25); }
+.af-variant-swatches span:first-child { border-radius: 6px 0 0 6px; }
+.af-variant-swatches span:last-child { border-radius: 0 6px 6px 0; }
+
+.af-collection-card { display: flex; align-items: center; gap: var(--space-3); min-height: 64px; color: inherit; text-decoration: none; }
+.af-collection-thumbs { display: flex; flex: none; }
+.af-collection-thumbs .af-thumb { width: 40px; margin-right: -12px; border: 2px solid var(--surface); }
+.af-collection-thumbs:empty { width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--surface-2); }
+.af-collection-member { display: flex; flex-direction: column; gap: var(--space-1); }
+.af-outfit-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.af-outfit-row .small { flex: 1 1 8rem; }
+.af-add-member { display: flex; align-items: center; gap: var(--space-3); }
+.af-add-member .af-thumb { width: 44px; flex: none; }

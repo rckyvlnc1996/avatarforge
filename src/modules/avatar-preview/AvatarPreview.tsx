@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CLOTHING_TYPES } from '../core/clothing';
+import { emitAppEvent } from '../core/events';
 import { getProject } from '../core/projects';
 import type { ProjectDocument } from '../core/schema';
 import { useProjectList } from '../shared/useProjects';
@@ -66,15 +67,17 @@ export interface AvatarPreviewProps {
   /** The editor's live design canvas, so unsaved strokes show up too. Otherwise the saved project is rendered. */
   liveDesign?: HTMLCanvasElement | null;
   onClose: () => void;
+  /** Another project to wear at the same time (e.g. the matching pants of an outfit set). */
+  initialPairId?: string;
 }
 
 /** Full-screen 3D preview of a clothing project on a blocky avatar (Three.js loads only when this opens). */
-export function AvatarPreview({ doc, liveDesign, onClose }: AvatarPreviewProps) {
+export function AvatarPreview({ doc, liveDesign, onClose, initialPairId }: AvatarPreviewProps) {
   const toast = useToast();
   const [status, setStatus] = useState<Status>(() => (hasWebGL() ? { kind: 'loading' } : { kind: 'nogl' }));
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [orientation, setOrientation] = useState(false);
-  const [pairId, setPairId] = useState('');
+  const [pairId, setPairId] = useState(initialPairId ?? '');
   const [design, setDesign] = useState<HTMLCanvasElement | null>(null);
   const [loadedPair, setLoadedPair] = useState<{ id: string; type: ProjectDocument['clothingType']; canvas: HTMLCanvasElement } | null>(null);
   // Only the project currently picked counts (a stale one is ignored while the new one loads).
@@ -89,6 +92,11 @@ export function AvatarPreview({ doc, liveDesign, onClose }: AvatarPreviewProps) 
   useEffect(() => {
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
   }, [prefs]);
+
+  // Forge Academy listens for this ("see it in 3D", "wear them together").
+  useEffect(() => {
+    emitAppEvent({ type: 'preview-opened', paired: pairId !== '' });
+  }, [pairId]);
 
   // Escape closes; the page behind must not scroll.
   useEffect(() => {

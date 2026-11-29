@@ -34,6 +34,9 @@ function ProjectList() {
     <main className="af-screen">
       <header className="af-screen-header">
         <h1>Projects</h1>
+        <a className={buttonClass({ variant: 'secondary' })} href="#/collections">
+          Collections
+        </a>
         <a className={buttonClass({ variant: 'primary' })} href="#/create">
           + New
         </a>

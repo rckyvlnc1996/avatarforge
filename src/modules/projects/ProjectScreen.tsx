@@ -125,7 +125,10 @@ function ProjectDetails({ session }: { session: ProjectSessionApi }) {
               <Button variant="secondary" block onClick={() => void session.flush().then(() => navigate(`/export/${doc.id}`))}>
                 Export & download
               </Button>
-              <Button variant="secondary" block onClick={() => void session.flush().then(() => navigate(`/publish/${doc.id}`))}>
+              <Button variant="secondary" block data-tour="project-product" onClick={() => void session.flush().then(() => navigate(`/product/${doc.id}`))}>
+                Product page: pictures, variations, outfits
+              </Button>
+              <Button variant="secondary" block data-tour="project-publish" onClick={() => void session.flush().then(() => navigate(`/publish/${doc.id}`))}>
                 Publish on Roblox · <StatusBadge status={doc.metadata.publishStatus} />
               </Button>
             </>

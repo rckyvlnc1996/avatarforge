@@ -17,6 +17,8 @@ const PreviewScreen = lazy(() => import('./modules/avatar-preview/PreviewScreen'
 const ExportScreen = lazy(() => import('./modules/export/ExportScreen').then((m) => ({ default: m.ExportScreen })));
 const PublishingScreen = lazy(() => import('./modules/publishing/PublishingScreen').then((m) => ({ default: m.PublishingScreen })));
 const ExportHub = lazy(() => import('./modules/export/ExportHub').then((m) => ({ default: m.ExportHub })));
+const ProductScreen = lazy(() => import('./modules/products/ProductScreen').then((m) => ({ default: m.ProductScreen })));
+const CollectionsScreen = lazy(() => import('./modules/products/CollectionsScreen').then((m) => ({ default: m.CollectionsScreen })));
 const ProfileScreen = lazy(() => import('./modules/profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
 
 interface Resolved {
@@ -43,7 +45,10 @@ export function resolveRoute(route: Route): Resolved {
       if (route.segments[1]) return { tab: null, screen: <EditorScreen key={route.segments[1]} id={route.segments[1]} />, fullScreen: true };
       return notFound();
     case 'preview':
-      if (route.segments[1]) return { tab: null, screen: <PreviewScreen key={route.segments[1]} id={route.segments[1]} />, fullScreen: true };
+      if (route.segments[1]) {
+        const withId = route.query.get('with') ?? undefined;
+        return { tab: null, screen: <PreviewScreen key={`${route.segments[1]}:${withId ?? ''}`} id={route.segments[1]} withId={withId} />, fullScreen: true };
+      }
       return notFound();
     case 'export':
       if (route.segments[1]) return { tab: null, screen: <ExportScreen key={route.segments[1]} id={route.segments[1]} /> };
@@ -51,6 +56,11 @@ export function resolveRoute(route: Route): Resolved {
     case 'publish':
       if (route.segments[1]) return { tab: null, screen: <PublishingScreen key={route.segments[1]} id={route.segments[1]} /> };
       return { tab: 'home', screen: <ExportHub /> };
+    case 'product':
+      if (route.segments[1]) return { tab: 'projects', screen: <ProductScreen key={route.segments[1]} id={route.segments[1]} /> };
+      return notFound();
+    case 'collections':
+      return { tab: 'projects', screen: <CollectionsScreen key={route.segments[1] ?? 'list'} id={route.segments[1]} /> };
     case 'profile':
       return { tab: 'profile', screen: <ProfileScreen /> };
     default:

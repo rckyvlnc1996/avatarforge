@@ -1,6 +1,6 @@
 # Implementation status
 
-_Last updated: 2026-11-29_
+_Last updated: 2026-11-30_
 
 | # | Milestone | Status |
 |---|---|---|
@@ -16,6 +16,7 @@ _Last updated: 2026-11-29_
 | 9 | Forge Academy and product preparation | ✅ Done (needs a check on the phone) |
 | — | Visual redesign (owner request) | ✅ Done (needs a check on the phone) |
 | 10 | Cloud sync and production readiness | ✅ Built (goes live once the owner adds 2 secrets; see below) |
+| — | 3D Accessory Studio, phase 1 (owner request) | ✅ Done (needs a check on the phone) |
 
 ## Milestone 0 — Repository and architecture
 - Vite 8 + React 19 + TypeScript 6 (strict), ESLint flat config, Vitest + jsdom + Testing Library + fake-indexeddb.
@@ -254,9 +255,9 @@ _Last updated: 2026-11-29_
 | Automated tests and deployment documentation | ✅ (browser tests with Playwright still planned) |
 
 ## Roadmap after the first release
-- **3D body-changing accessories (owner request, 2026-11-29).** Trending UGC that reshapes how an avatar's body looks.
-  Plan: build on the Milestone 5 Three.js viewer as the **3D Accessory Studio** and **Body Morph Studio** (spec §7).
-  Not built now. To verify before starting (Roblox rules change): UGC creator eligibility and upload fees; accessory
+- **3D Accessory Studio phase 1 is built** (see its section below). Still planned: **body-shape items / Body Morph
+  Studio** (not built, no fake morphs; the studio shows an honest info card), layered clothing (cages), textures/UV
+  painting, Rthro-scale limits. Verified facts: docs/ROBLOX_REFERENCES.md → 3D accessories. Originally to verify (Roblox rules change): UGC creator eligibility and upload fees; accessory
   technical requirements (size bounds, triangle and texture limits, attachment points, layered-clothing cages); and
   Marketplace policy on items that alter, imitate or hide body parts. A GLB export is never automatically
   Marketplace-ready. Meanwhile, the 2D **Illusion** templates cover the classic-clothing version of this idea.
@@ -309,3 +310,30 @@ _Last updated: 2026-11-29_
 - Details: `docs/DESIGN_SYSTEM.md`. Tests: five-tab nav and active tab, avatar thumbnail cache (render once, re-render
   only on design change, shared in-flight render, no cache without WebGL, removal with the project).
 - Known limits: avatar pictures and the look itself need a phone check (jsdom has no WebGL or real layout).
+
+## 3D Accessory Studio — phase 1 (owner request, 2026-11-30)
+- **Verified first** (docs/ROBLOX_REFERENCES.md → "3D accessories", checked 2026-11-30): 4,000-triangle limit, single
+  mesh, watertight, Classic-body size boxes, 2048×2048 Marketplace texture limit, exact attachment names, the
+  Marketplace body/obscuring policy, fees (80 / 500 Robux for emissive). Unknowns are marked there (GLB import support,
+  attachment coordinates, Rthro scale, rules on "body-shape" accessories).
+- **Schema v6** (migration 5 → 6): `projectType: 'accessory'` and `accessory` (attachment, palette by colour role, up to 12
+  parts with shape sliders, position/rotation/scale, colour role, material). Accessory documents keep
+  `clothingType: 'tshirt'` as an unused placeholder so the cloud table's `clothing_type` check and older code paths keep
+  working; always check `projectType` first. Plain JSON, synced like any project. `editPath()`/`projectTypeLabel()` in
+  core/projects route and label it; Library has a "3D Accessories" filter; cards show the studio's saved picture.
+- **Studio** (`#/accessory/<id>`, lazy, src/modules/accessories): reuses the avatar-preview `AvatarScene` (new small
+  helpers: addObject/removeObject/requestRender/setOrbitEnabled/viewCamera/focusHeight). 12 original parametric parts
+  (cap, beanie, crown, horns, halo, cat ears, visor, mask, wings, backpack, tail, shoulder pad), attachment picker with
+  the Roblox names, violet size-limit box, drag modes (turn view / move / rotate / resize) plus sliders, palette roles
+  and presets, matte/gloss/metal/glow materials, undo/redo (merged per slider drag), autosave via `useProjectSession`.
+  Pixel ratio capped at 1.5, rendering pauses off screen and when hidden, all GPU data disposed on close.
+- **Live checks**: triangles, size vs the attachment's box, head contact (hat/hair/face), single mesh, texture, emissive
+  fee warning. Pass / warn / fail with plain explanations.
+- **Export**: GLB (GLTFExporter, lazy), all visible parts merged into one mesh, origin at the attachment, 1 unit =
+  1 stud, vertex colours; Download or Share. Shows: "This file is a starting point — Roblox requires extra steps (e.g. in
+  Roblox Studio) and moderation before it can be sold. It is not automatically Marketplace-ready." No upload.
+- Entry points: Create → "3D Accessory", Home → More tools → "3D Accessory".
+- Tests: schema v6 migration/normalisation, generators (triangles, bounds), limit checks, GLB header + single mesh,
+  undo stack, studio journey (create → parts → undo/redo → checks → export note).
+- Known limits: attachment positions on our blocky avatar are approximations; materials are preview-only; the 3D view and
+  gestures need a phone check (jsdom has no WebGL); opening an accessory via an old `#/edit/<id>` link isn't redirected.

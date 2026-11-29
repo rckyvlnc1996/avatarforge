@@ -118,6 +118,12 @@ If a supported asset type is added later (e.g. 3D accessories, or if Roblox adds
    entitlement checks, rate limits and an audit row per upload.
 4. Users can disconnect (token revoked and deleted). Never Roblox passwords or `.ROBLOSECURITY` cookies.
 
+## 3D Accessory Studio (phase 1)
+`src/modules/accessories`: `parts.ts` (parametric closed solids, pure three.js math), `limits.ts` (checks vs
+verified Roblox limits), `exportGlb.ts` (merge → GLTFExporter, lazy), `view.ts` (wraps avatar-preview's
+`AvatarScene`), `Viewport.tsx` (lifecycle, gestures), `AccessoryStudio.tsx` (screen). Documents use schema v6
+(`projectType: 'accessory'`); see IMPLEMENTATION_STATUS.md.
+
 ## Offline and persistence
 - IndexedDB is the source of truth for projects. Edits autosave (debounced) and periodic snapshots go into a `versions` store.
 - Small UI preferences (theme) use localStorage; project data never does.

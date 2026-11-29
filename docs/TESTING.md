@@ -140,3 +140,16 @@ Needs the database deployed (see DEPLOYMENT.md → "Deploy the database").
 6. Delete a design on one device; after a sync it disappears on the other.
 7. Profile → **Privacy policy** / **Terms of use** open and read well.
 8. Optional, only on a test account: **Delete account** (type DELETE). Designs stay on the phone.
+
+## Phone checklist: 3D Accessory Studio (phase 1)
+1. Create → **3D Accessory** → name it → Create. The studio opens with the avatar; the yellow dot marks the attachment.
+2. Add **Cap**, then **Crown**: they sit on the head. Drag on the view to orbit; pinch to zoom.
+3. Select a part → **Move** / **Rotate** / **Resize** chips, then drag on the view: the part follows, the view stays put.
+4. Edit tab: every slider changes the shape live; colour role and material chips work; **Undo/Redo** step back cleanly.
+5. Make a part huge: the top-right badge and Checks tab show "Fix" with a plain reason; the violet box shows the limit.
+6. Add a **Halo** with Glow: Checks show the 500 Robux emissive warning.
+7. Export → **Download GLB** (lands in Downloads) and **Share GLB**; the starting-point note is shown. Open the file in a
+   GLB viewer to confirm one mesh with colours.
+8. Back to Library: the card shows the avatar wearing the accessory (after ~3 s in the studio); filter "3D Accessories".
+9. Lock the phone / switch apps in the studio and come back: edits are kept; the view resumes.
+10. Low-end phone: scrolling the panels stays smooth; leaving the studio frees memory (open/close it 5 times).

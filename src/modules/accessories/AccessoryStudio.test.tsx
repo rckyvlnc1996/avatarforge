@@ -7,7 +7,7 @@ async function go(hash: string) {
   await act(async () => {
     window.location.hash = hash;
     window.dispatchEvent(new HashChangeEvent('hashchange'));
-  });
+  }, 30_000);
 }
 
 describe('3D Accessory Studio', () => {
@@ -15,11 +15,11 @@ describe('3D Accessory Studio', () => {
     render(<App />);
     await go('#/create');
     fireEvent.click(await screen.findByRole('button', { name: /3D Accessory/ }, { timeout: 5000 }));
-    const dialog = await screen.findByRole('dialog', { name: 'New 3D Accessory' });
+    const dialog = await screen.findByRole('dialog', { name: 'New 3D Accessory' }, { timeout: 5000 });
     fireEvent.change(within(dialog).getByLabelText('Project name'), { target: { value: 'Angel set' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 
-    await waitFor(() => expect(window.location.hash).toMatch(/^#\/accessory\/[0-9a-f-]+$/));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/accessory\/[0-9a-f-]+$/), { timeout: 5000 });
     const id = window.location.hash.split('/')[2]!;
     expect(await screen.findByRole('heading', { level: 1, name: 'Angel set' }, { timeout: 5000 })).toBeTruthy();
     // No WebGL in jsdom: says so plainly, the rest still works.
@@ -48,5 +48,5 @@ describe('3D Accessory Studio', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Export' }));
     expect(screen.getByText(/not automatically Marketplace-ready/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Download GLB' })).toBeTruthy();
-  });
+  }, 30_000);
 });

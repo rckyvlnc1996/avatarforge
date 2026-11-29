@@ -29,12 +29,12 @@ describe('floodFillMask', () => {
   it('fills only the connected area of the same colour', () => {
     expect(count(floodFillMask(shape, 2, 2, 0))).toBe(2); // inside the ring
     expect(count(floodFillMask(shape, 0, 0, 0))).toBe(25 - 8 - 2 + 0); // outside wraps around (ring is open on the right)
-    expect(count(floodFillMask(shape, 1, 1, 0))).toBe(8); // the ring itself
+    expect(count(floodFillMask(shape, 1, 1, 0))).toBe(7); // the ring; (4,2) only touches it diagonally so 4-way fill skips it
   });
 
   it('stays inside a limit rectangle (one template face)', () => {
     const m = floodFillMask(shape, 0, 0, 0, { x: 0, y: 0, w: 2, h: 5 });
-    expect(count(m)).toBe(5); // column 0 only; column 1 is the ring
+    expect(count(m)).toBe(7); // column 0 (5) + the two transparent ends of column 1
   });
 
   it('uses tolerance for near colours and ignores out-of-range seeds', () => {

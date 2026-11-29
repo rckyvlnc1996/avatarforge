@@ -34,8 +34,8 @@ describe('Editor screen', () => {
     first.unmount();
     await closeDatabase();
 
+    window.location.hash = `#/edit/${doc.id}?mode=quick`;
     render(<App />);
-    await go(`#/edit/${doc.id}`);
     fireEvent.click(await screen.findByRole('button', { name: 'Layers' }, { timeout: 10000 }));
     const layers = await screen.findByRole('dialog', { name: /layers/i });
     expect(within(layers).getByText(/stripes/i)).toBeTruthy();

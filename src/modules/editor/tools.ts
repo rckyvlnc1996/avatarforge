@@ -3,7 +3,8 @@
  * separate project format: every mode edits the same layers.
  */
 export type ToolId = 'select' | 'brush' | 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'ellipse' | 'text';
-export type ToolLevel = 'basic' | 'advanced';
+/** The simplest editor mode a tool appears in: 'guided' tools show everywhere, 'basic' from Quick Edit up. */
+export type ToolLevel = 'guided' | 'basic' | 'advanced';
 
 export interface ToolInfo {
   id: ToolId;
@@ -14,10 +15,10 @@ export interface ToolInfo {
 }
 
 export const TOOLS: ToolInfo[] = [
-  { id: 'select', label: 'Move', icon: '✋', level: 'basic', hint: 'Tap something to select it. Drag to move, use the corner dot to resize and the top dot to rotate. One finger on empty space pans; two fingers zoom.' },
-  { id: 'brush', label: 'Brush', icon: '🖌️', level: 'basic', hint: 'Draw smooth strokes. Each drawing goes on its own layer.' },
-  { id: 'fill', label: 'Fill', icon: '🪣', level: 'basic', hint: 'Colour a whole part, a connected area, or the whole design.' },
-  { id: 'text', label: 'Text', icon: '🔤', level: 'basic', hint: 'Tap where the text should go.' },
+  { id: 'select', label: 'Move', icon: '✋', level: 'guided', hint: 'Tap something to select it. Drag to move, use the corner dot to resize and the top dot to rotate. One finger on empty space pans; two fingers zoom.' },
+  { id: 'brush', label: 'Brush', icon: '🖌️', level: 'guided', hint: 'Draw smooth strokes. Each drawing goes on its own layer.' },
+  { id: 'fill', label: 'Fill', icon: '🪣', level: 'guided', hint: 'Colour a whole part, a connected area, or the whole design.' },
+  { id: 'text', label: 'Text', icon: '🔤', level: 'guided', hint: 'Tap where the text should go.' },
   { id: 'rect', label: 'Box', icon: '⬛', level: 'basic', hint: 'Drag to draw a rectangle.' },
   { id: 'ellipse', label: 'Circle', icon: '⚫', level: 'basic', hint: 'Drag to draw a circle or oval.' },
   { id: 'eraser', label: 'Eraser', icon: '🧽', level: 'basic', hint: 'Erases on the selected drawing layer only. Shapes, text and images are removed by deleting their layer.' },

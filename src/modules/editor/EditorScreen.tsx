@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CLOTHING_TYPES } from '../core/clothing';
-import { pruneUnusedAssets } from '../core/projects';
+import { applyPalette, usedRoles, type Palette } from '../core/palette';
+import { duplicateProject, pruneUnusedAssets } from '../core/projects';
 import type { Layer, PatternKind, ProjectDocument } from '../core/schema';
 import { SaveIndicator } from '../shared/ProjectCard';
-import { navigate } from '../shared/router';
+import { navigate, useRoute } from '../shared/router';
 import { BottomSheet, Button, ConfirmDialog, EmptyState, Spinner, useToast } from '../shared/ui';
 import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
 import { placementTargets, regionAt, regionLabel, usesClassicTemplate } from '../templates/geometry';
@@ -29,26 +30,20 @@ import {
 } from './layers';
 import { faceLimit, floodFillInto, importImageFile, sampleColor, saveThumbnail } from './operations';
 import { AddSheet, ColorSheet, LayerSheet, LayersSheet, TextDialog, type AddKind } from './panels';
-import { toolInfo, TOOLS, type ToolId } from './tools';
+import { EDITOR_MODES, isEditorMode, modeFeatures, readEditorMode, toolsForMode, writeEditorMode, type EditorMode } from './modes';
+import { PaletteSheet } from './PaletteSheet';
+import { currentTip, dismissTip, readDismissedTips } from './tips';
+import { toolInfo, type ToolId } from './tools';
 import './editor.css';
 
 type FillMode = 'part' | 'area' | 'all';
-type Sheet = 'add' | 'layers' | 'color' | 'menu' | null;
+type Sheet = 'add' | 'layers' | 'color' | 'menu' | 'palette' | null;
 type TextTask = { mode: 'add'; at: Point } | { mode: 'edit'; id: string } | null;
 
-const ADVANCED_KEY = 'af-editor-advanced';
 const SIZE_TOOLS: ToolId[] = ['brush', 'pencil', 'eraser', 'line'];
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
-function readAdvanced(): boolean {
-  try {
-    return localStorage.getItem(ADVANCED_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function Editor({ session }: { session: ProjectSessionApi }) {
+function Editor({ session, initialMode, startStep }: { session: ProjectSessionApi; initialMode: EditorMode | null; startStep: string | null }) {
   const { doc, update } = session;
   const toast = useToast();
   const classic = usesClassicTemplate(doc.clothingType);
@@ -68,9 +63,14 @@ function Editor({ session }: { session: ProjectSessionApi }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(true);
   const [preview, setPreview] = useState(false);
-  const [advanced, setAdvanced] = useState(readAdvanced);
+  const [mode, setModeState] = useState<EditorMode>(() => initialMode ?? readEditorMode());
+  const advanced = mode === 'advanced';
+  const features = modeFeatures(mode);
+  const [dismissedTips, setDismissedTips] = useState(readDismissedTips);
+  /** The colours sheet records one undo step per opening, on its first change. */
+  const paletteEditBegunRef = useRef(false);
   const [fitSignal, setFitSignal] = useState(0);
-  const [sheet, setSheet] = useState<Sheet>(null);
+  const [sheet, setSheet] = useState<Sheet>(startStep === 'colors' ? 'palette' : null);
   const [layerSheetId, setLayerSheetId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [textTask, setTextTask] = useState<TextTask>(null);
@@ -338,18 +338,43 @@ function Editor({ session }: { session: ProjectSessionApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on close
   }, []);
 
-  const setAdvancedPref = (v: boolean) => {
-    setAdvanced(v);
-    try {
-      localStorage.setItem(ADVANCED_KEY, v ? '1' : '0');
-    } catch {
-      /* preference only */
-    }
-    if (!v && toolInfo(tool).level === 'advanced') setTool('brush');
+  const setMode = (m: EditorMode) => {
+    setModeState(m);
+    writeEditorMode(m);
+    const tools = toolsForMode(m);
+    if (!tools.some((t) => t.id === tool)) setTool(tools[0]!.id);
   };
 
-  const visibleTools = TOOLS.filter((t) => advanced || t.level === 'basic');
+  const openPalette = () => {
+    paletteEditBegunRef.current = false;
+    setSheet('palette');
+  };
+  const changePalette = (palette: Partial<Palette>) => {
+    if (!paletteEditBegunRef.current) {
+      paletteEditBegunRef.current = true;
+      beginGesture();
+    }
+    live((layers) => applyPalette(layers, palette));
+  };
+
+  const duplicateDesign = async () => {
+    setSheet(null);
+    try {
+      await session.flush();
+      const copy = await duplicateProject(doc.id);
+      toast.show('Copy made. You’re now editing the copy.');
+      navigate(`/edit/${copy.id}`);
+    } catch (e) {
+      toast.show(errMsg(e, 'Couldn’t copy this design.'), 'error');
+    }
+  };
+
+  const visibleTools = toolsForMode(mode);
   const info = toolInfo(tool);
+  const hasColorSets = usedRoles(doc.layers).length > 0;
+  const tip = features.tips
+    ? currentTip({ mode, tool, classic, hasColorSets, layerCount: doc.layers.length, hasSelection: selected !== null }, dismissedTips)
+    : null;
 
   return (
     <div className="af-editor">
@@ -361,6 +386,9 @@ function Editor({ session }: { session: ProjectSessionApi }) {
           <span className="af-editor-name">{doc.name}</span>
           <SaveIndicator state={session.saveState} error={session.saveError} />
         </div>
+        <button type="button" className="af-mode-chip" aria-label={`Editor mode: ${EDITOR_MODES.find((m) => m.id === mode)?.label}. Change mode`} onClick={() => setSheet('menu')}>
+          {EDITOR_MODES.find((m) => m.id === mode)?.label}
+        </button>
         <Button variant="ghost" icon aria-label="Undo" disabled={!history.canUndo} onClick={undo}>
           ↶
         </Button>
@@ -407,6 +435,15 @@ function Editor({ session }: { session: ProjectSessionApi }) {
       )}
 
       <div className="af-editor-bottom">
+        {tip && !preview && (
+          <div className="af-tip" role="note">
+            <span aria-hidden="true">💡</span>
+            <p>{tip.text}</p>
+            <Button variant="ghost" icon aria-label="Hide this tip" onClick={() => setDismissedTips((d) => dismissTip(tip.id, d))}>
+              ✕
+            </Button>
+          </div>
+        )}
         {selected && !preview ? (
           <div className="af-editor-bar" role="toolbar" aria-label="Selected layer">
             <span className="af-editor-sel">{selected.name}</span>
@@ -456,9 +493,16 @@ function Editor({ session }: { session: ProjectSessionApi }) {
               </div>
             )}
             <span className="af-spacer" />
-            <Button variant="secondary" onClick={() => setSheet('layers')}>
-              Layers
-            </Button>
+            {hasColorSets && (
+              <Button variant="secondary" onClick={openPalette}>
+                🎨 Colours
+              </Button>
+            )}
+            {features.layers && (
+              <Button variant="secondary" onClick={() => setSheet('layers')}>
+                Layers
+              </Button>
+            )}
             <Button onClick={() => setSheet('add')}>+ Add</Button>
           </div>
         )}
@@ -480,6 +524,13 @@ function Editor({ session }: { session: ProjectSessionApi }) {
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void onFile(e)} />
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e)} />
 
+      <PaletteSheet
+        open={sheet === 'palette'}
+        onClose={() => setSheet(null)}
+        layers={doc.layers}
+        onChange={changePalette}
+        intro={startStep === 'colors' ? 'Your colours are on. Try another set, or fine-tune each colour.' : undefined}
+      />
       <ColorSheet open={sheet === 'color'} onClose={() => setSheet(null)} color={color} color2={color2} recent={recent} onColor={setColor} onColor2={setColor2} />
       <AddSheet open={sheet === 'add'} onClose={() => setSheet(null)} targets={targets} targetId={targetId} onTarget={setTargetId} onAdd={onAdd} />
       <LayersSheet
@@ -536,8 +587,23 @@ function Editor({ session }: { session: ProjectSessionApi }) {
           <button type="button" className="af-sheet-item" aria-pressed={showGuide} onClick={() => setShowGuide((v) => !v)}>
             {showGuide ? '✅' : '⬜'} Show template guide{classic ? ' (parts and labels)' : ' (edge)'}
           </button>
-          <button type="button" className="af-sheet-item" aria-pressed={advanced} onClick={() => setAdvancedPref(!advanced)}>
-            {advanced ? '✅' : '⬜'} More tools (line, pencil, colour picker, exact sizes)
+          <div className="af-field" role="radiogroup" aria-label="Editor mode">
+            {EDITOR_MODES.map((m) => (
+              <button key={m.id} type="button" role="radio" className="af-sheet-item" aria-checked={mode === m.id} onClick={() => setMode(m.id)}>
+                {mode === m.id ? '🔘' : '⚪'} <strong>{m.label}</strong>
+                <span className="muted small" style={{ display: 'block' }}>
+                  {m.description}
+                </span>
+              </button>
+            ))}
+          </div>
+          {!features.layers && (
+            <button type="button" className="af-sheet-item" onClick={() => setSheet('layers')}>
+              📚 Layers
+            </button>
+          )}
+          <button type="button" className="af-sheet-item" onClick={() => void duplicateDesign()}>
+            📄 Duplicate design
           </button>
           <button
             type="button"
@@ -565,6 +631,11 @@ function Editor({ session }: { session: ProjectSessionApi }) {
 /** `#/edit/<id>`: the drawing editor for one project. */
 export function EditorScreen({ id }: { id: string }) {
   const session = useProjectSession(id);
+  const route = useRoute();
+  const [entry] = useState(() => {
+    const m = route.query.get('mode');
+    return { mode: isEditorMode(m) ? m : null, step: route.query.get('step') };
+  });
   if (session.status === 'loading') return <Spinner label="Opening editor" />;
   if (session.status === 'error') {
     return (
@@ -583,5 +654,5 @@ export function EditorScreen({ id }: { id: string }) {
       </main>
     );
   }
-  return <Editor session={session.data} />;
+  return <Editor session={session.data} initialMode={entry.mode} startStep={entry.step} />;
 }

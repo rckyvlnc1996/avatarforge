@@ -1,7 +1,7 @@
 import type { ClothingType } from './clothing';
 import { CLOTHING_TYPES } from './clothing';
 import { reconcileAfterEdit, resetPublishing } from './publishing';
-import { createProjectDocument, newId, type ProjectDocument } from './schema';
+import { createProjectDocument, newId, type ProjectDocument, type PublishStatus } from './schema';
 import {
   deleteAssets,
   deleteProjectRecords,
@@ -191,9 +191,10 @@ export async function pruneUnusedAssets(projectId: string, keep: Iterable<string
 
 export type ProjectFilter = 'all' | 'favorites' | 'archived' | ClothingType;
 
-export function filterProjects(projects: ProjectDocument[], query: string, filter: ProjectFilter): ProjectDocument[] {
+export function filterProjects(projects: ProjectDocument[], query: string, filter: ProjectFilter, status: PublishStatus | 'any' = 'any'): ProjectDocument[] {
   const q = query.trim().toLowerCase();
   return projects.filter((p) => {
+    if (status !== 'any' && p.metadata.publishStatus !== status) return false;
     if (filter === 'archived') {
       if (!p.metadata.archived) return false;
     } else {

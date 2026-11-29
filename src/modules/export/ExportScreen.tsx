@@ -264,13 +264,12 @@ function Exporter({ session }: { session: ProjectSessionApi }) {
                 </p>
                 <FileActions blob={result.blob} fileName={result.fileName} title={snapshot.name} />
                 <p className="muted small" style={{ margin: 0 }}>
-                  Next: upload it in Roblox Studio or the Creator Hub as a {info.label.replace('Classic ', '')}. Roblox currently charges an upload fee and
-                  reviews every item. See{' '}
-                  <a href="https://create.roblox.com/docs/art/classic-clothing" target="_blank" rel="noreferrer">
-                    Roblox’s classic clothing guide
-                  </a>
-                  .
+                  Next: upload it yourself in Roblox’s Creator Dashboard as a {info.label.replace('Classic ', '')}. Roblox currently charges an upload fee and
+                  reviews every item.
                 </p>
+                <Button variant="secondary" block onClick={() => void session.flush().then(() => navigate(`/publish/${snapshot.id}`))}>
+                  Publishing checklist →
+                </Button>
               </>
             )}
           </Card>

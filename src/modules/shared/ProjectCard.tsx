@@ -1,4 +1,5 @@
 import { useEffect, useState, type MouseEvent } from 'react';
+import { StatusBadge } from './StatusBadge';
 import { CLOTHING_TYPES } from '../core/clothing';
 import type { SaveState } from '../core/autosave';
 import type { ProjectDocument } from '../core/schema';
@@ -73,6 +74,11 @@ export function ProjectCard({ doc, onMore }: { doc: ProjectDocument; onMore?: (d
           {doc.name}
         </span>
         <span className="af-project-meta">Edited {relativeTime(doc.updatedAt)}</span>
+        {doc.metadata.publishStatus !== 'draft' && doc.metadata.publishStatus !== 'editing' && (
+          <span className="af-project-status">
+            <StatusBadge status={doc.metadata.publishStatus} />
+          </span>
+        )}
       </a>
       {onMore && (
         <button type="button" className="af-project-more" aria-label={`Options for ${doc.name}`} onClick={openMore}>

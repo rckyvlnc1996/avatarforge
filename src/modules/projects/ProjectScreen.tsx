@@ -4,6 +4,7 @@ import { restoreVersion } from '../core/projects';
 import { listVersions, type VersionRecord } from '../core/storage';
 import { ProjectThumb, relativeTime, SaveIndicator } from '../shared/ProjectCard';
 import { navigate } from '../shared/router';
+import { StatusBadge } from '../shared/StatusBadge';
 import { BottomSheet, Button, Card, ConfirmDialog, EmptyState, Spinner, useToast } from '../shared/ui';
 import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
 import { ExportHistory } from '../export/ExportHistory';
@@ -123,6 +124,9 @@ function ProjectDetails({ session }: { session: ProjectSessionApi }) {
               </Button>
               <Button variant="secondary" block onClick={() => void session.flush().then(() => navigate(`/export/${doc.id}`))}>
                 Export & download
+              </Button>
+              <Button variant="secondary" block onClick={() => void session.flush().then(() => navigate(`/publish/${doc.id}`))}>
+                Publish on Roblox · <StatusBadge status={doc.metadata.publishStatus} />
               </Button>
             </>
           ) : (

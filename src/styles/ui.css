@@ -233,6 +233,7 @@ button.af-card:active { transform: scale(0.99); }
   margin-top: var(--space-1);
 }
 .af-project-meta { font-size: 12px; color: var(--text-muted); padding: 0 var(--space-1); }
+.af-project-status { padding: 0 var(--space-1); }
 .af-project-more {
   position: absolute;
   top: var(--space-2);
@@ -351,3 +352,13 @@ button.af-card:active { transform: scale(0.99); }
 .af-guided-choice { min-height: 52px; justify-content: center; gap: var(--space-2); flex-wrap: wrap; text-align: center; border-radius: var(--radius-md); }
 .af-guided-dots { display: inline-flex; gap: 3px; }
 .af-guided-dots span { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgb(0 0 0 / 0.25); }
+
+/* Status badges: early stages neutral, Roblox-side stages tinted. */
+.af-status--exported,
+.af-status--ready-for-submission { background: var(--primary); color: var(--primary-text); }
+/* Tinted outline badges keep text readable in both themes. */
+.af-status--submitted,
+.af-status--moderation-pending { color: var(--warning); box-shadow: inset 0 0 0 1px var(--warning); }
+.af-status--approved,
+.af-status--published { color: var(--success); box-shadow: inset 0 0 0 1px var(--success); }
+.af-status--rejected { color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }

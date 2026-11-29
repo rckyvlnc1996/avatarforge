@@ -15,6 +15,7 @@ const GuidedScreen = lazy(() => import('./modules/create/GuidedScreen').then((m)
 const TemplatesScreen = lazy(() => import('./modules/templates/TemplatesScreen').then((m) => ({ default: m.TemplatesScreen })));
 const PreviewScreen = lazy(() => import('./modules/avatar-preview/PreviewScreen').then((m) => ({ default: m.PreviewScreen })));
 const ExportScreen = lazy(() => import('./modules/export/ExportScreen').then((m) => ({ default: m.ExportScreen })));
+const PublishingScreen = lazy(() => import('./modules/publishing/PublishingScreen').then((m) => ({ default: m.PublishingScreen })));
 const ExportHub = lazy(() => import('./modules/export/ExportHub').then((m) => ({ default: m.ExportHub })));
 const ProfileScreen = lazy(() => import('./modules/profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
 
@@ -46,6 +47,9 @@ export function resolveRoute(route: Route): Resolved {
       return notFound();
     case 'export':
       if (route.segments[1]) return { tab: null, screen: <ExportScreen key={route.segments[1]} id={route.segments[1]} /> };
+      return { tab: 'home', screen: <ExportHub /> };
+    case 'publish':
+      if (route.segments[1]) return { tab: null, screen: <PublishingScreen key={route.segments[1]} id={route.segments[1]} /> };
       return { tab: 'home', screen: <ExportHub /> };
     case 'profile':
       return { tab: 'profile', screen: <ProfileScreen /> };

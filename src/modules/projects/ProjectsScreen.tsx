@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { filterProjects, type ProjectFilter } from '../core/projects';
-import type { ProjectDocument } from '../core/schema';
+import { STATUS_INFO } from '../core/publishing';
+import { PUBLISH_STATUSES, type ProjectDocument, type PublishStatus } from '../core/schema';
 import { ProjectCard } from '../shared/ProjectCard';
 import { useRoute } from '../shared/router';
 import { buttonClass, EmptyState, Spinner } from '../shared/ui';
@@ -21,11 +22,13 @@ function ProjectList() {
   const list = useProjectList();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ProjectFilter>('all');
+  const [status, setStatus] = useState<PublishStatus | 'any'>('any');
+  const statusId = useId();
   const [selected, setSelected] = useState<ProjectDocument | null>(null);
   const searchId = useId();
 
   const all = list.status === 'ready' ? list.data : null;
-  const visible = useMemo(() => (all ? filterProjects(all, query, filter) : []), [all, query, filter]);
+  const visible = useMemo(() => (all ? filterProjects(all, query, filter, status) : []), [all, query, filter, status]);
 
   return (
     <main className="af-screen">
@@ -75,6 +78,17 @@ function ProjectList() {
                   {f.label}
                 </button>
               ))}
+            </div>
+            <div className="af-field" style={{ marginTop: 'var(--space-2)' }}>
+              <label htmlFor={statusId}>Publishing status</label>
+              <select id={statusId} className="af-input" value={status} onChange={(e) => setStatus(e.target.value as PublishStatus | 'any')}>
+                <option value="any">Any status</option>
+                {PUBLISH_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {STATUS_INFO[s].label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
           {visible.length === 0 ? (

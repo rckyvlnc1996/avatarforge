@@ -1,4 +1,4 @@
-import { emptyPublishing, type ProjectDocument, type PublishEvent, type PublishStatus, type PublishingInfo } from './schema';
+import { emptyPublishing, migrateProject, type ProjectDocument, type PublishEvent, type PublishStatus, type PublishingInfo } from './schema';
 
 /**
  * Publishing workflow logic (spec Module 10). Pure functions, no storage.
@@ -51,13 +51,33 @@ export function fnv1a(text: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
+/** JSON with sorted keys; undefined and null object fields are left out, so "absent" and "null" match. */
+export function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((v) => (v === undefined ? 'null' : stableStringify(v))).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const entries = Object.keys(value as Record<string, unknown>)
+      .sort()
+      .filter((k) => (value as Record<string, unknown>)[k] !== undefined && (value as Record<string, unknown>)[k] !== null)
+      .map((k) => `${JSON.stringify(k)}:${stableStringify((value as Record<string, unknown>)[k])}`);
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
 /**
  * Fingerprint of everything that ends up in the exported image: clothing type, canvas and layers.
  * Name, description, favourites and publishing data are excluded. Drawing assets are immutable (a changed drawing
- * gets a new asset id), so layer JSON is enough to notice pixel changes.
+ * gets a new asset id), so layer JSON is enough to notice pixel changes. The design is normalised first (same
+ * defaults as loading from storage) and keys are sorted, so saving and reopening never looks like a change.
  */
-export function designHash(doc: Pick<ProjectDocument, 'clothingType' | 'canvas' | 'layers'>): string {
-  return fnv1a(JSON.stringify([doc.clothingType, doc.canvas, doc.layers]));
+export function designHash(doc: ProjectDocument): string {
+  let design: Pick<ProjectDocument, 'clothingType' | 'canvas' | 'layers'> = doc;
+  try {
+    design = migrateProject(doc);
+  } catch {
+    // Unloadable document: fall back to hashing it as it is.
+  }
+  return fnv1a(stableStringify([design.clothingType, design.canvas, design.layers]));
 }
 
 export function changedSinceExport(doc: ProjectDocument): boolean {

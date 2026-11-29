@@ -1,0 +1,57 @@
+.af-pub-title {
+  font-size: var(--text-xl);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.af-pub-h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.af-pub-h3 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-md, 1rem);
+}
+
+.af-pub-facts {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.af-pub-statusline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.af-pub-fieldbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.af-pub-over {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.af-pub-warn {
+  color: var(--warning);
+  margin: 0;
+}
+
+.af-pub-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.af-pub-checklist li + li {
+  border-top: 1px solid var(--border);
+}

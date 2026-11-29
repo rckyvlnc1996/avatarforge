@@ -60,6 +60,7 @@ describe('ExportScreen', () => {
     expect(screen.getByRole('button', { name: /Save to phone/ })).toBeTruthy();
     expect(await screen.findByText('Clothing image')).toBeTruthy();
     await waitFor(async () => expect((await getProject(p.id))?.metadata.publishStatus).toBe('exported'));
+    expect((await getProject(p.id))?.publishing.exportedDesignHash).toMatch(/^[0-9a-f]{8}$/);
   });
 
   it('blocks exporting an empty design', async () => {

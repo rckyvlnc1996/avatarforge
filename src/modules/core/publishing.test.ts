@@ -43,6 +43,15 @@ function shirt(): ProjectDocument {
 }
 
 describe('designHash', () => {
+  it('is stable across key order, null/absent fields and a storage round-trip', () => {
+    const doc = shirt();
+    const reordered = { ...doc, layers: doc.layers.map((l) => Object.fromEntries(Object.entries(l).reverse()) as typeof l) };
+    expect(designHash(reordered)).toBe(designHash(doc));
+    expect(designHash(migrateProject(JSON.parse(JSON.stringify(doc))))).toBe(designHash(doc));
+    const withNull = { ...doc, layers: doc.layers.map((l) => ({ ...l, clipRegionId: null })) };
+    expect(designHash(withNull)).toBe(designHash(doc));
+  });
+
   it('ignores name, metadata and publishing data but notices design changes', () => {
     const doc = shirt();
     const h = designHash(doc);

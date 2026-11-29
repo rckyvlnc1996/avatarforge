@@ -1,7 +1,9 @@
 import { lazy, Suspense } from 'react';
 import { ForgeAiCard } from '../ai/ComingSoon';
+import { needsPublishingAttention } from '../core/publishing';
 import { ProjectCard, ProjectThumb, relativeTime } from '../shared/ProjectCard';
 import { href } from '../shared/router';
+import { StatusBadge } from '../shared/StatusBadge';
 import { buttonClass, Card } from '../shared/ui';
 import { useProjectList } from '../shared/useProjects';
 
@@ -12,6 +14,7 @@ export function HomeScreen() {
   const list = useProjectList();
   const active = list.status === 'ready' ? list.data.filter((p) => !p.metadata.archived) : [];
   const [latest, ...others] = active;
+  const publishing = active.filter(needsPublishingAttention).slice(0, 3);
 
   return (
     <main className="af-screen">
@@ -38,6 +41,29 @@ export function HomeScreen() {
               </span>
             </span>
           </a>
+        </section>
+      )}
+
+      {publishing.length > 0 && (
+        <section className="af-section" aria-labelledby="home-publishing">
+          <h2 id="home-publishing" style={{ fontSize: 'var(--text-lg)' }}>
+            Publishing
+          </h2>
+          <div className="stack">
+            {publishing.map((p) => (
+              <a key={p.id} className="af-card row" href={href(`/publish/${p.id}`)} style={{ textDecoration: 'none', flexWrap: 'nowrap' }}>
+                <span style={{ width: 56, flex: 'none' }}>
+                  <ProjectThumb doc={p} />
+                </span>
+                <span>
+                  <strong>{p.name}</strong>
+                  <span style={{ display: 'block' }}>
+                    <StatusBadge status={p.metadata.publishStatus} />
+                  </span>
+                </span>
+              </a>
+            ))}
+          </div>
         </section>
       )}
 

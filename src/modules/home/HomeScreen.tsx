@@ -1,9 +1,13 @@
-import { useAuth } from '../auth';
-import { buttonClass, Card } from '../shared/ui';
+import { ProjectCard, ProjectThumb, relativeTime } from '../shared/ProjectCard';
 import { href } from '../shared/router';
+import { buttonClass, Card } from '../shared/ui';
+import { useProjectList } from '../shared/useProjects';
 
 export function HomeScreen() {
-  const auth = useAuth();
+  const list = useProjectList();
+  const active = list.status === 'ready' ? list.data.filter((p) => !p.metadata.archived) : [];
+  const [latest, ...others] = active;
+
   return (
     <main className="af-screen">
       <header className="af-screen-header">
@@ -15,29 +19,53 @@ export function HomeScreen() {
         + Create New Design
       </a>
 
-      <section className="af-section" aria-labelledby="home-start">
-        <h2 id="home-start">Start here</h2>
-        <Card>
-          <h3>How it works</h3>
-          <ol className="muted" style={{ margin: 0, paddingLeft: 'var(--space-5)' }}>
-            <li>Pick what to make: a T-shirt, Shirt or Pants.</li>
-            <li>Design it with touch tools.</li>
-            <li>Save — your work is kept on this phone, even offline.</li>
-          </ol>
-        </Card>
-      </section>
+      {latest && (
+        <section className="af-section" aria-labelledby="home-continue">
+          <h2 id="home-continue">Continue editing</h2>
+          <a className="af-card row" href={href(`/projects/${latest.id}`)} style={{ textDecoration: 'none', flexWrap: 'nowrap' }}>
+            <span style={{ width: 72, flex: 'none' }}>
+              <ProjectThumb doc={latest} />
+            </span>
+            <span>
+              <strong>{latest.name}</strong>
+              <span className="muted small" style={{ display: 'block' }}>
+                Edited {relativeTime(latest.updatedAt)}
+              </span>
+            </span>
+          </a>
+        </section>
+      )}
 
-      {auth.status === 'signed-out' && (
-        <section className="af-section">
+      {others.length > 0 && (
+        <section className="af-section" aria-labelledby="home-recent">
+          <div className="row-between">
+            <h2 id="home-recent" style={{ fontSize: 'var(--text-lg)', margin: 0 }}>
+              Recent projects
+            </h2>
+            <a href={href('/projects')}>See all</a>
+          </div>
+          <div className="af-project-grid" style={{ marginTop: 'var(--space-3)' }}>
+            {others.slice(0, 4).map((p) => (
+              <ProjectCard key={p.id} doc={p} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {list.status === 'ready' && active.length === 0 && (
+        <section className="af-section" aria-labelledby="home-start">
+          <h2 id="home-start">Start here</h2>
           <Card>
-            <h3>Back up your work</h3>
-            <p className="muted small">Create a free account in Profile to keep your projects safe in the cloud.</p>
-            <a className={buttonClass({ variant: 'secondary' })} href={href('/profile')}>
-              Go to Profile
-            </a>
+            <h3>How it works</h3>
+            <ol className="muted" style={{ margin: 0, paddingLeft: 'var(--space-5)' }}>
+              <li>Pick what to make: a T-shirt, Shirt or Pants.</li>
+              <li>Design it with touch tools.</li>
+              <li>It saves automatically on this phone, even offline.</li>
+            </ol>
           </Card>
         </section>
       )}
+
     </main>
   );
 }

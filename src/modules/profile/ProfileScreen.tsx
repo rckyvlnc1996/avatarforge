@@ -115,7 +115,7 @@ function AccountCard() {
   return (
     <Card>
       <h3>Account</h3>
-      <p className="muted small">Sign in to back up your projects. You can keep designing without an account.</p>
+      <p className="muted small">You can design without an account. Your projects are saved on this device; cloud backup isn’t available yet.</p>
       <AuthForms />
     </Card>
   );

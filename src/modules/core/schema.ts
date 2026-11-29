@@ -1,0 +1,282 @@
+import { CLOTHING_TYPES, isClothingType, type ClothingType } from './clothing';
+
+/**
+ * AvatarForge project document — the local-first, versioned JSON format (spec §11–12).
+ * A project is always structured data (canvas + layers + metadata), never a flattened image.
+ *
+ * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
+ */
+export const CURRENT_SCHEMA_VERSION = 1;
+
+export type ProjectType = 'classic-clothing';
+
+/** Roblox publishing workflow statuses (spec Module 10). */
+export const PUBLISH_STATUSES = [
+  'draft',
+  'editing',
+  'ready-for-export',
+  'exported',
+  'ready-for-submission',
+  'submitted',
+  'moderation-pending',
+  'approved',
+  'rejected',
+  'published',
+] as const;
+export type PublishStatus = (typeof PUBLISH_STATUSES)[number];
+
+export type LocalSyncStatus = 'saved' | 'unsaved';
+export type CloudSyncStatus = 'local-only' | 'pending' | 'synced' | 'conflict';
+
+interface LayerBase {
+  id: string;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+  /** 0..1 */
+  opacity: number;
+  /** Position and size in canvas pixels; rotation in degrees around the centre. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+}
+
+export interface FillLayer extends LayerBase {
+  type: 'fill';
+  color: string;
+}
+export interface ImageLayer extends LayerBase {
+  type: 'image';
+  /** Key into the `assets` store. */
+  assetId: string;
+}
+/** Freehand painting stored as a raster asset so strokes stay editable as a layer. */
+export interface PaintLayer extends LayerBase {
+  type: 'paint';
+  assetId: string;
+}
+export interface TextLayer extends LayerBase {
+  type: 'text';
+  text: string;
+  fontFamily: string;
+  fontSize: number;
+  fontWeight: number;
+  color: string;
+  align: 'left' | 'center' | 'right';
+}
+export interface ShapeLayer extends LayerBase {
+  type: 'shape';
+  shape: 'rect' | 'ellipse' | 'line';
+  fill: string | null;
+  stroke: string | null;
+  strokeWidth: number;
+}
+
+export type Layer = FillLayer | ImageLayer | PaintLayer | TextLayer | ShapeLayer;
+export type LayerType = Layer['type'];
+
+export interface ProjectDocument {
+  schemaVersion: number;
+  id: string;
+  /** Supabase user id once synced; null for local-only projects. */
+  ownerId: string | null;
+  name: string;
+  description: string;
+  projectType: ProjectType;
+  clothingType: ClothingType;
+  /** Identifier of the Roblox template geometry used (null until a verified template applies). */
+  templateVersion: string | null;
+  canvas: {
+    width: number;
+    height: number;
+    /** Solid background colour, or null for transparent. */
+    background: string | null;
+  };
+  /** Bottom-to-top drawing order. */
+  layers: Layer[];
+  exportSettings: {
+    format: 'png';
+  };
+  metadata: {
+    favorite: boolean;
+    archived: boolean;
+    tags: string[];
+    publishStatus: PublishStatus;
+  };
+  /** Asset id of a small preview image, if one has been generated. */
+  thumbnailAssetId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Increments on every save; used for conflict detection when syncing. */
+  version: number;
+  sync: {
+    local: LocalSyncStatus;
+    cloud: CloudSyncStatus;
+  };
+}
+
+export class ProjectFormatError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProjectFormatError';
+  }
+}
+
+type Json = Record<string, unknown>;
+export type Migration = (doc: Json) => Json;
+
+/**
+ * MIGRATIONS[n] upgrades a document from schema n to n+1.
+ * Version 1 is the first released format, so there are no steps yet.
+ */
+export const MIGRATIONS: Record<number, Migration> = {};
+
+export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {
+  let current = doc;
+  let version = typeof current.schemaVersion === 'number' ? current.schemaVersion : NaN;
+  if (!Number.isInteger(version) || version < 1) throw new ProjectFormatError('This file is not an AvatarForge project.');
+  if (version > target) {
+    throw new ProjectFormatError('This project was made with a newer version of AvatarForge. Update the app to open it.');
+  }
+  while (version < target) {
+    const step = migrations[version];
+    if (!step) throw new ProjectFormatError(`Missing upgrade step for project format ${version}.`);
+    current = { ...step(current), schemaVersion: version + 1 };
+    version += 1;
+  }
+  return current;
+}
+
+const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown, fallback: string) => (typeof v === 'string' ? v : fallback);
+const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+
+function normalizeLayer(raw: unknown, canvasW: number, canvasH: number): Layer | null {
+  if (!isObj(raw) || typeof raw.id !== 'string' || typeof raw.type !== 'string') return null;
+  const base: LayerBase = {
+    id: raw.id,
+    name: str(raw.name, 'Layer'),
+    visible: bool(raw.visible, true),
+    locked: bool(raw.locked, false),
+    opacity: clamp01(num(raw.opacity, 1)),
+    x: num(raw.x, 0),
+    y: num(raw.y, 0),
+    width: num(raw.width, canvasW),
+    height: num(raw.height, canvasH),
+    rotation: num(raw.rotation, 0),
+  };
+  switch (raw.type) {
+    case 'fill':
+      return { ...base, type: 'fill', color: str(raw.color, '#ffffff') };
+    case 'image':
+    case 'paint':
+      if (typeof raw.assetId !== 'string') return null;
+      return { ...base, type: raw.type, assetId: raw.assetId };
+    case 'text': {
+      const align = raw.align === 'left' || raw.align === 'right' ? raw.align : 'center';
+      return {
+        ...base,
+        type: 'text',
+        text: str(raw.text, ''),
+        fontFamily: str(raw.fontFamily, 'system-ui'),
+        fontSize: num(raw.fontSize, 48),
+        fontWeight: num(raw.fontWeight, 700),
+        color: str(raw.color, '#000000'),
+        align,
+      };
+    }
+    case 'shape': {
+      const shape = raw.shape === 'ellipse' || raw.shape === 'line' ? raw.shape : 'rect';
+      return {
+        ...base,
+        type: 'shape',
+        shape,
+        fill: typeof raw.fill === 'string' ? raw.fill : null,
+        stroke: typeof raw.stroke === 'string' ? raw.stroke : null,
+        strokeWidth: num(raw.strokeWidth, 4),
+      };
+    }
+    default:
+      // Unknown layer types are dropped rather than crashing the editor.
+      return null;
+  }
+}
+
+/** Validates a current-version document and fills in safe defaults for missing optional fields. */
+function normalize(doc: Json): ProjectDocument {
+  if (typeof doc.id !== 'string' || !doc.id) throw new ProjectFormatError('Project is missing its ID.');
+  if (!isClothingType(doc.clothingType)) throw new ProjectFormatError('Project has an unknown clothing type.');
+  const info = CLOTHING_TYPES[doc.clothingType];
+  const canvas = isObj(doc.canvas) ? doc.canvas : {};
+  const width = num(canvas.width, info.width);
+  const height = num(canvas.height, info.height);
+  const meta = isObj(doc.metadata) ? doc.metadata : {};
+  const sync = isObj(doc.sync) ? doc.sync : {};
+  const now = new Date().toISOString();
+  const publishStatus = PUBLISH_STATUSES.includes(meta.publishStatus as PublishStatus) ? (meta.publishStatus as PublishStatus) : 'draft';
+  const cloud = ['local-only', 'pending', 'synced', 'conflict'].includes(sync.cloud as string) ? (sync.cloud as CloudSyncStatus) : 'local-only';
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    id: doc.id,
+    ownerId: typeof doc.ownerId === 'string' ? doc.ownerId : null,
+    name: str(doc.name, 'Untitled design').slice(0, 80) || 'Untitled design',
+    description: str(doc.description, '').slice(0, 1000),
+    projectType: 'classic-clothing',
+    clothingType: doc.clothingType,
+    templateVersion: typeof doc.templateVersion === 'string' ? doc.templateVersion : null,
+    canvas: { width, height, background: typeof canvas.background === 'string' ? canvas.background : null },
+    layers: Array.isArray(doc.layers)
+      ? doc.layers.map((l) => normalizeLayer(l, width, height)).filter((l): l is Layer => l !== null)
+      : [],
+    exportSettings: { format: 'png' },
+    metadata: {
+      favorite: bool(meta.favorite, false),
+      archived: bool(meta.archived, false),
+      tags: Array.isArray(meta.tags) ? meta.tags.filter((t): t is string => typeof t === 'string') : [],
+      publishStatus,
+    },
+    thumbnailAssetId: typeof doc.thumbnailAssetId === 'string' ? doc.thumbnailAssetId : null,
+    createdAt: str(doc.createdAt, now),
+    updatedAt: str(doc.updatedAt, now),
+    version: Math.max(1, Math.floor(num(doc.version, 1))),
+    sync: { local: sync.local === 'unsaved' ? 'unsaved' : 'saved', cloud },
+  };
+}
+
+/** Loads any stored or imported project JSON, upgrading older formats. Throws ProjectFormatError. */
+export function migrateProject(raw: unknown): ProjectDocument {
+  if (!isObj(raw)) throw new ProjectFormatError('This file is not an AvatarForge project.');
+  return normalize(runMigrations(raw, MIGRATIONS, CURRENT_SCHEMA_VERSION));
+}
+
+export function newId(): string {
+  return crypto.randomUUID();
+}
+
+export function createProjectDocument(clothingType: ClothingType, name: string, now = new Date()): ProjectDocument {
+  const info = CLOTHING_TYPES[clothingType];
+  const iso = now.toISOString();
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    id: newId(),
+    ownerId: null,
+    name: name.trim().slice(0, 80) || 'Untitled design',
+    description: '',
+    projectType: 'classic-clothing',
+    clothingType,
+    templateVersion: clothingType === 'tshirt' ? 'tshirt-square-v1' : null,
+    canvas: { width: info.width, height: info.height, background: clothingType === 'tshirt' ? null : '#ffffff' },
+    layers: [],
+    exportSettings: { format: 'png' },
+    metadata: { favorite: false, archived: false, tags: [], publishStatus: 'draft' },
+    thumbnailAssetId: null,
+    createdAt: iso,
+    updatedAt: iso,
+    version: 1,
+    sync: { local: 'saved', cloud: 'local-only' },
+  };
+}

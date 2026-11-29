@@ -1,0 +1,177 @@
+import type { ClothingType } from './clothing';
+import { CLOTHING_TYPES } from './clothing';
+import { createProjectDocument, newId, type ProjectDocument } from './schema';
+import {
+  deleteProjectRecords,
+  getProject,
+  getVersion,
+  listAssets,
+  listProjects,
+  pruneVersions,
+  putAsset,
+  putProject,
+  putVersion,
+  type VersionReason,
+  type VersionRecord,
+} from './storage';
+
+/** How many history snapshots to keep per project. */
+export const MAX_VERSIONS = 30;
+
+// ---------- change notifications (so lists refresh after any mutation) ----------
+
+type Listener = () => void;
+const listeners = new Set<Listener>();
+export function onProjectsChanged(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+function notify() {
+  listeners.forEach((l) => l());
+}
+
+// ---------- operations ----------
+
+export function defaultProjectName(type: ClothingType, existing: ProjectDocument[]): string {
+  const base = `My ${CLOTHING_TYPES[type].label.replace('Classic ', '')}`;
+  const names = new Set(existing.map((p) => p.name));
+  if (!names.has(base)) return base;
+  for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
+}
+
+export async function snapshotVersion(doc: ProjectDocument, reason: VersionReason): Promise<VersionRecord> {
+  const record: VersionRecord = { id: newId(), projectId: doc.id, createdAt: new Date().toISOString(), reason, document: doc };
+  await putVersion(record);
+  await pruneVersions(doc.id, MAX_VERSIONS);
+  return record;
+}
+
+export async function createProject(type: ClothingType, name: string): Promise<ProjectDocument> {
+  const doc = createProjectDocument(type, name);
+  await putProject(doc);
+  await snapshotVersion(doc, 'created');
+  notify();
+  return doc;
+}
+
+/** Persists a document, bumping its version number and update time. Returns the saved document. */
+export async function saveProject(doc: ProjectDocument): Promise<ProjectDocument> {
+  const saved: ProjectDocument = {
+    ...doc,
+    version: doc.version + 1,
+    updatedAt: new Date().toISOString(),
+    sync: { local: 'saved', cloud: doc.sync.cloud === 'local-only' ? 'local-only' : 'pending' },
+  };
+  await putProject(saved);
+  notify();
+  return saved;
+}
+
+async function mustGet(id: string): Promise<ProjectDocument> {
+  const doc = await getProject(id);
+  if (!doc) throw new Error('That project no longer exists on this device.');
+  return doc;
+}
+
+export async function updateProject(id: string, change: (doc: ProjectDocument) => ProjectDocument): Promise<ProjectDocument> {
+  return saveProject(change(await mustGet(id)));
+}
+
+export function renameProject(id: string, name: string) {
+  const clean = name.trim().slice(0, 80);
+  if (!clean) return Promise.reject(new Error('Give your project a name.'));
+  return updateProject(id, (d) => ({ ...d, name: clean }));
+}
+
+export function setFavorite(id: string, favorite: boolean) {
+  return updateProject(id, (d) => ({ ...d, metadata: { ...d.metadata, favorite } }));
+}
+
+export function setArchived(id: string, archived: boolean) {
+  return updateProject(id, (d) => ({ ...d, metadata: { ...d.metadata, archived } }));
+}
+
+/** Full copy with new IDs, including its images, so the copy can be edited independently. */
+export async function duplicateProject(id: string): Promise<ProjectDocument> {
+  const source = await mustGet(id);
+  const copyId = newId();
+  const now = new Date().toISOString();
+  const assetIdMap = new Map<string, string>();
+  for (const asset of await listAssets(id)) {
+    const newAssetId = newId();
+    assetIdMap.set(asset.id, newAssetId);
+    await putAsset({ ...asset, id: newAssetId, projectId: copyId, createdAt: now });
+  }
+  const remap = (assetId: string) => assetIdMap.get(assetId) ?? assetId;
+  const copy: ProjectDocument = {
+    ...structuredClone(source),
+    id: copyId,
+    ownerId: source.ownerId,
+    name: `${source.name} (copy)`.slice(0, 80),
+    layers: source.layers.map((l) =>
+      l.type === 'image' || l.type === 'paint' ? { ...l, id: newId(), assetId: remap(l.assetId) } : { ...l, id: newId() },
+    ),
+    thumbnailAssetId: source.thumbnailAssetId ? remap(source.thumbnailAssetId) : null,
+    metadata: { ...source.metadata, favorite: false, archived: false, publishStatus: 'draft' },
+    createdAt: now,
+    updatedAt: now,
+    version: 1,
+    sync: { local: 'saved', cloud: 'local-only' },
+  };
+  await putProject(copy);
+  await snapshotVersion(copy, 'created');
+  notify();
+  return copy;
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  await deleteProjectRecords(id);
+  notify();
+}
+
+/**
+ * Restores an earlier version. The current state is snapshotted first, so restoring is itself undoable.
+ * The project keeps its id and its version counter keeps increasing (important for sync conflict detection).
+ */
+export async function restoreVersion(versionId: string): Promise<ProjectDocument> {
+  const version = await getVersion(versionId);
+  if (!version) throw new Error('That version is no longer available.');
+  const current = await mustGet(version.projectId);
+  await snapshotVersion(current, 'before-restore');
+  const restored: ProjectDocument = {
+    ...version.document,
+    id: current.id,
+    ownerId: current.ownerId,
+    createdAt: current.createdAt,
+    version: current.version,
+    metadata: { ...version.document.metadata, favorite: current.metadata.favorite, archived: current.metadata.archived },
+    sync: current.sync,
+  };
+  return saveProject(restored);
+}
+
+export { listProjects, getProject };
+
+// ---------- search & filter (pure) ----------
+
+export type ProjectFilter = 'all' | 'favorites' | 'archived' | ClothingType;
+
+export function filterProjects(projects: ProjectDocument[], query: string, filter: ProjectFilter): ProjectDocument[] {
+  const q = query.trim().toLowerCase();
+  return projects.filter((p) => {
+    if (filter === 'archived') {
+      if (!p.metadata.archived) return false;
+    } else {
+      if (p.metadata.archived) return false;
+      if (filter === 'favorites' && !p.metadata.favorite) return false;
+      if ((filter === 'tshirt' || filter === 'shirt' || filter === 'pants') && p.clothingType !== filter) return false;
+    }
+    if (!q) return true;
+    return (
+      p.name.toLowerCase().includes(q) ||
+      p.description.toLowerCase().includes(q) ||
+      p.metadata.tags.some((t) => t.toLowerCase().includes(q)) ||
+      CLOTHING_TYPES[p.clothingType].label.toLowerCase().includes(q)
+    );
+  });
+}

@@ -4,6 +4,8 @@ import {
   createAccessoryDocument,
   CURRENT_SCHEMA_VERSION,
   DEFAULT_ACCESSORY_PALETTE,
+  DEFAULT_AURA_SHAPE,
+  DEFAULT_GLOW_COLOR,
   DEFAULT_HAIR_COLOR,
   emptyAccessory,
   MAX_ACCESSORY_PARTS,
@@ -157,8 +159,8 @@ describe('3D accessory projects (schema v6)', () => {
     const v5 = { ...JSON.parse(JSON.stringify(createProjectDocument('shirt', 'Old'))), schemaVersion: 5 } as Record<string, unknown>;
     delete v5.accessory;
     const doc = migrateProject(v5);
-    expect(CURRENT_SCHEMA_VERSION).toBe(7);
-    expect(doc.schemaVersion).toBe(7);
+    expect(CURRENT_SCHEMA_VERSION).toBe(8);
+    expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(doc.projectType).toBe('classic-clothing');
     expect(doc.accessory).toBeNull();
     expect(doc.clothingType).toBe('shirt');
@@ -232,12 +234,38 @@ describe('3D accessory projects (schema v6)', () => {
       hairColor: { root: '#ABCDEF', tip: 'nope', highlight: '#ffffff' },
     };
     const doc = migrateProject(raw);
-    expect(doc.schemaVersion).toBe(7);
+    expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     const [hair, cap] = doc.accessory!.parts;
     expect(hair).toMatchObject({ count: 0, hair: { length: 1, volume: 0, fringe: 0.5, part: 0, curl: 0, tilt: 0 } });
     expect(cap).not.toHaveProperty('hair');
     expect(doc.accessory!.hairColor).toEqual({ root: '#abcdef', tip: null, highlight: '#ffffff' });
     delete (raw.accessory as Record<string, unknown>).hairColor;
     expect(migrateProject(raw).accessory!.hairColor).toEqual(DEFAULT_HAIR_COLOR);
+  });
+
+  it('v7 accessories open in v8 with the default glow; aura parts keep a clamped aura shape and round-trip', () => {
+    const raw = JSON.parse(JSON.stringify(createAccessoryDocument('A', 'BodyBackAttachment'))) as Record<string, unknown>;
+    raw.schemaVersion = 7;
+    raw.accessory = {
+      attachment: 'BodyBackAttachment',
+      parts: [
+        { id: 'a', kind: 'aura-crescent', count: 0, material: 'emissive', aura: { spread: 3, height: -1, twist: 0.25 } },
+        { id: 'c', kind: 'cap', aura: { spread: 1 } },
+      ],
+    };
+    const doc = migrateProject(raw);
+    expect(doc.schemaVersion).toBe(8);
+    const [aura, cap] = doc.accessory!.parts;
+    expect(aura).toMatchObject({ kind: 'aura-crescent', count: 0, material: 'emissive', aura: { spread: 1, height: 0, twist: 0.25, taper: DEFAULT_AURA_SHAPE.taper } });
+    expect(cap).not.toHaveProperty('aura');
+    expect(doc.accessory!.glowColor).toEqual(DEFAULT_GLOW_COLOR);
+    const again = migrateProject(JSON.parse(JSON.stringify(doc)));
+    expect(again).toEqual(doc);
+    expect(minPartCount('aura-crescent')).toBe(0);
+
+    (raw.accessory as Record<string, unknown>).glowColor = { core: '#ABCDEF', edge: null };
+    expect(migrateProject(raw).accessory!.glowColor).toEqual({ core: '#abcdef', edge: null });
+    (raw.accessory as Record<string, unknown>).glowColor = { core: 'x', edge: 'nope' };
+    expect(migrateProject(raw).accessory!.glowColor).toEqual({ core: DEFAULT_GLOW_COLOR.core, edge: null });
   });
 });

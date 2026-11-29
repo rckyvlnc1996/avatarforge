@@ -1,6 +1,7 @@
 import { Box3, Vector3 } from 'three';
-import type { AccessoryDesign } from '../core/schema';
+import { isAuraKind, type AccessoryDesign } from '../core/schema';
 import { ATTACHMENTS, HEAD_BOX } from './attachments';
+import { coverShare } from './coverage';
 import { measureParts, type PartMeasure } from './parts';
 
 /**
@@ -13,13 +14,19 @@ export const LIMITS_CHECKED = '2026-11-30';
 export const MAX_TRIANGLES = 4000;
 /** "Rigid accessory textures for Marketplace assets cannot exceed 2048x2048 resolution." */
 export const MAX_TEXTURE_SIDE = 2048;
+/**
+ * AvatarForge's coverage thresholds (an estimate, not a Roblox number): the policy forbids "Obscuring the majority of
+ * the user's avatar", so the front view warns above half; back items (wings, capes) may hide more of the back.
+ */
+export const MAX_FRONT_COVER = 0.5;
+export const MAX_BACK_COVER = 0.8;
 /** Warn when a value uses more than this share of its limit. */
 const NEAR = 0.9;
 
 export type CheckStatus = 'pass' | 'warn' | 'fail';
 
 export interface CheckResult {
-  id: 'parts' | 'triangles' | 'size' | 'head' | 'single-mesh' | 'texture' | 'emissive';
+  id: 'parts' | 'triangles' | 'size' | 'head' | 'coverage' | 'single-mesh' | 'texture' | 'emissive';
   status: CheckStatus;
   title: string;
   detail: string;
@@ -35,7 +42,7 @@ export function combinedBounds(measures: PartMeasure[]): Box3 {
   return box;
 }
 
-export function runChecks(design: AccessoryDesign, measures: PartMeasure[] = measureParts(design.parts)): CheckResult[] {
+export function runChecks(design: AccessoryDesign, measures: PartMeasure[] = measureParts(design.parts, design.attachment)): CheckResult[] {
   const att = ATTACHMENTS[design.attachment];
   const results: CheckResult[] = [];
   if (measures.length === 0) {
@@ -99,6 +106,23 @@ export function runChecks(design: AccessoryDesign, measures: PartMeasure[] = mea
         ? 'Roblox’s Marketplace policy says head attachment points must be on the visible surface of the head; here the attachment point is on the head.'
         : 'The shape floats away from the head. Roblox’s Marketplace policy doesn’t allow attachment points that float away from the visible head: keep the attachment on the head when you set it up in Studio, or move the shape down.',
     });
+  }
+
+  const masks = measures.flatMap((m) => (m.cover ? [m.cover] : []));
+  if (masks.length) {
+    const share = coverShare(masks);
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    const tooMuch = share.front > MAX_FRONT_COVER || share.back > MAX_BACK_COVER;
+    const hasAura = design.parts.some((p) => p.visible && isAuraKind(p.kind));
+    if (tooMuch || hasAura) {
+      const estimate = `Hides about ${pct(share.front)} of the avatar from the front and ${pct(share.back)} from the back. This is an AvatarForge estimate on the blocky preview avatar, not a Roblox number: Roblox’s Marketplace policy doesn’t allow items that obscure the majority of the avatar, and moderation decides.`;
+      results.push({
+        id: 'coverage',
+        status: tooMuch ? 'warn' : 'pass',
+        title: tooMuch ? 'Covers too much of the avatar' : 'Avatar stays visible',
+        detail: tooMuch ? `${estimate} Make it smaller, use fewer or thinner pieces, or move it behind the body.` : estimate,
+      });
+    }
   }
 
   results.push({

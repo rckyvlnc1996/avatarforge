@@ -60,11 +60,22 @@ describe('preset library', () => {
     expect(checks.filter((c) => c.status === 'fail')).toEqual([]);
     // The only warning a preset may carry is the honest glow (500 Robux) note.
     expect(checks.filter((c) => c.status === 'warn').map((c) => c.id)).toEqual(presetUsesGlow(p) ? ['emissive'] : []);
+    // Auras show the coverage estimate, and it passes.
+    if (p.categories.includes('Aura')) expect(checks.find((c) => c.id === 'coverage')?.status).toBe('pass');
     if (ATTACHMENTS[p.design.attachment].onHead) expect(checks.find((c) => c.id === 'head')?.status).toBe('pass');
   });
 
-  it('uses glow sparingly and explains the 500 Robux fee', () => {
-    const glowing = ACCESSORY_PRESETS.filter(presetUsesGlow);
+  it('has twelve auras, all glowing, each with the 500 Robux note', () => {
+    const auras = presetsInCategory('Aura');
+    expect(auras).toHaveLength(12);
+    for (const p of auras) {
+      expect(presetUsesGlow(p)).toBe(true);
+      expect(glowNote(p)).toMatch(/500 Robux/);
+    }
+  });
+
+  it('uses glow sparingly outside auras and explains the 500 Robux fee', () => {
+    const glowing = ACCESSORY_PRESETS.filter((p) => presetUsesGlow(p) && !p.categories.includes('Aura'));
     expect(glowing.length).toBeGreaterThan(0);
     expect(glowing.length).toBeLessThanOrEqual(4);
     expect(glowNote(glowing[0]!)).toMatch(/500 Robux/);

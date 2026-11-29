@@ -84,6 +84,7 @@ describe('hair colours in the export', () => {
       palette: { primary: '#000000', secondary: '#000000', accent: '#000000' },
       parts: [createPart('hair-cap'), createPart('hair-long')],
       hairColor: { root: '#000000', tip: '#ff0000', highlight: '#00ff00' },
+      glowColor: { core: '#ffffff', edge: null },
     };
     const geo = buildAccessoryGeometry(d)!;
     expect(geo.getAttribute(HAIR_TONE)).toBeUndefined();

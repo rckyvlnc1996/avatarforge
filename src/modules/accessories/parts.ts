@@ -16,17 +16,24 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
+  DEFAULT_AURA_SHAPE,
   DEFAULT_HAIR_SHAPE,
+  isAuraKind,
   isHairKind,
   newId,
   type AccessoryAttachment,
   type AccessoryPart,
   type AccessoryPartKind,
+  type AuraPartKind,
+  type AuraShape,
   type ColorRole,
   type HairPartKind,
   type HairShape,
   type Vec3Tuple,
 } from '../core/schema';
+import { ATTACHMENTS } from './attachments';
+import { AURA_ATTACHMENT, AURA_TONE, buildAuraGeometry } from './aura';
+import { rasterizeCover, type CoverMask } from './coverage';
 import { HAIR_GENERATORS, HAIR_TONE, hairShapeOf } from './hair';
 
 /**
@@ -46,11 +53,14 @@ export interface PartKindInfo {
   /** Allowed count range for this kind (within PART_RANGES.count). */
   countRange?: [number, number];
   defaults: Pick<AccessoryPart, 'size' | 'curve' | 'count' | 'thickness' | 'position' | 'rotation' | 'colorRole' | 'material'>;
-  /** 'hair' kinds are listed under Hair and use the hair sliders below. */
-  group: 'accessory' | 'hair';
+  /** 'hair' kinds are listed under Hair and use the hair sliders below; 'aura' kinds under Aura with aura sliders. */
+  group: 'accessory' | 'hair' | 'aura';
   /** Labels of the hair style sliders this kind uses. */
   hairSliders?: Partial<Record<keyof HairShape, string>>;
   hairDefaults?: Partial<HairShape>;
+  /** Labels of the aura shape sliders this kind uses. */
+  auraSliders?: Partial<Record<keyof AuraShape, string>>;
+  auraDefaults?: Partial<AuraShape>;
 }
 
 const d = (
@@ -112,6 +122,43 @@ const HAIR_KINDS: Record<HairPartKind, PartKindInfo> = {
   'hair-twin-braids': hairKind('hair-twin-braids', 'Twin braids', '🪢', { length: L, volume: V, tilt: 'Height' }, { length: 0.5, volume: 0.4 }, { label: 'Crossings', range: [3, 12], value: 6 }),
   'hair-curly': hairKind('hair-curly', 'Curly volume', '☁️', { length: L, volume: V, curl: 'Curl depth' }, { length: 0.3, volume: 0.6, curl: 0.6 }, { label: 'Coil size', range: [2, 12], value: 7 }, 'matte'),
   'hair-locs': hairKind('hair-locs', 'Locs', '🌿', { length: L, volume: V, curl: 'Wave' }, { length: 0.5, volume: 0.4, curl: 0.2 }, { label: 'Locs', range: [10, 24], value: 16 }, 'matte'),
+};
+
+const auraKind = (
+  kind: AuraPartKind,
+  label: string,
+  icon: string,
+  sliders: PartKindInfo['sliders'],
+  countRange: [number, number],
+  auraSliders: PartKindInfo['auraSliders'],
+  base: { size: number; count: number; thickness: number; aura: Partial<AuraShape> },
+): PartKindInfo => ({
+  kind,
+  label,
+  icon,
+  group: 'aura',
+  sliders,
+  countRange,
+  auraSliders,
+  auraDefaults: base.aura,
+  defaults: d(base.size, 0.5, base.count, base.thickness, [0, 0, 0], 'accent', 'emissive'),
+});
+
+const SP = 'Spread';
+const HT = 'Height';
+const TP = 'Taper';
+/** Aura kinds: glowing static shapes around the body (src/modules/accessories/aura.ts). */
+const AURA_KINDS: Record<AuraPartKind, PartKindInfo> = {
+  'aura-flame-ring': auraKind('aura-flame-ring', 'Flame ring', '🔥', { size: 'Radius', count: 'Flames', thickness: 'Thickness' }, [6, 24], { spread: 'Flare out', height: HT, twist: 'Twist', taper: TP }, { size: 1.6, count: 14, thickness: 0.2, aura: { spread: 0.3, height: 0.45, twist: 0.4, taper: 0.85 } }),
+  'aura-spikes': auraKind('aura-spikes', 'Energy spikes', '✴️', { size: 'Length', count: 'Spikes', thickness: 'Thickness' }, [4, 24], { spread: 'Fan', height: 'Sweep back', twist: 'Swirl', taper: TP }, { size: 1.4, count: 12, thickness: 0.12, aura: { spread: 0.5, height: 0.3, twist: 0.2, taper: 0.9 } }),
+  'aura-back-flame': auraKind('aura-back-flame', 'Back flame', '☄️', { size: 'Size', count: 'Flames', thickness: 'Thickness' }, [3, 16], { spread: 'Fan', height: HT, twist: 'Flicker', taper: TP }, { size: 1.2, count: 7, thickness: 0.25, aura: { spread: 0.5, height: 0.55, twist: 0.5, taper: 0.9 } }),
+  'aura-rings': auraKind('aura-rings', 'Orbit rings', '🪐', { size: 'Radius', count: 'Rings', thickness: 'Thickness' }, [1, 5], { spread: 'Turn apart', height: 'Spacing', twist: 'Tilt', taper: 'Narrow ends' }, { size: 2, count: 2, thickness: 0.15, aura: { spread: 0.5, height: 0.4, twist: 0.4, taper: 0.3 } }),
+  'aura-crystals': auraKind('aura-crystals', 'Floating crystals', '💎', { size: 'Size', count: 'Crystals', thickness: 'Thickness' }, [3, 16], { spread: 'Distance', height: HT, twist: 'Lean', taper: 'Point' }, { size: 1.5, count: 8, thickness: 0.25, aura: { spread: 0.4, height: 0.6, twist: 0.5, taper: 0.4 } }),
+  'aura-lightning': auraKind('aura-lightning', 'Lightning', '⚡', { size: 'Length', count: 'Bolts', thickness: 'Thickness' }, [2, 12], { spread: 'Fan', height: 'Reach', twist: 'Zig-zag', taper: TP }, { size: 1.5, count: 6, thickness: 0.15, aura: { spread: 0.5, height: 0.4, twist: 0.5, taper: 0.7 } }),
+  'aura-stars': auraKind('aura-stars', 'Sparkle stars', '✨', { size: 'Star size', count: 'Stars', thickness: 'Depth' }, [3, 24], { spread: 'Width', height: HT, twist: 'Turn', taper: 'Sharpness' }, { size: 1, count: 12, thickness: 0.15, aura: { spread: 0.4, height: 0.5, twist: 0.5, taper: 0.6 } }),
+  'aura-smoke': auraKind('aura-smoke', 'Smoke wisps', '💨', { size: 'Sway', count: 'Wisps', thickness: 'Width' }, [2, 10], { spread: SP, height: HT, twist: 'Twist', taper: TP }, { size: 1, count: 5, thickness: 0.3, aura: { spread: 0.5, height: 0.5, twist: 0.5, taper: 0.7 } }),
+  'aura-wings': auraKind('aura-wings', 'Wing aura', '🪽', { size: 'Span', count: 'Front-row feathers', thickness: 'Width' }, [3, 10], { spread: 'Fan', height: 'Lift', twist: 'Flicker', taper: TP }, { size: 2, count: 7, thickness: 0.3, aura: { spread: 0.5, height: 0.4, twist: 0.4, taper: 0.9 } }),
+  'aura-crescent': auraKind('aura-crescent', 'Crescent halo', '🌙', { size: 'Radius', count: 'Stars', thickness: 'Thickness' }, [0, 6], { spread: 'Arc', height: 'Stretch', twist: 'Turn', taper: 'Sharp tips' }, { size: 1.4, count: 3, thickness: 0.35, aura: { spread: 0.3, height: 0.3, twist: 0.5, taper: 0.5 } }),
 };
 
 export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
@@ -184,6 +231,7 @@ export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
     defaults: d(1.15, 0.5, 2, 0.1, [0, -0.1, 0], 'accent', 'metal'),
   },
   ...HAIR_KINDS,
+  ...AURA_KINDS,
 };
 
 /** Where each kind is usually worn; the first part of a new accessory moves the attachment there. */
@@ -201,10 +249,17 @@ export const SUGGESTED_ATTACHMENT: Record<AccessoryPartKind, AccessoryAttachment
   tail: 'WaistBackAttachment',
   'shoulder-pads': 'LeftShoulderAttachment',
   ...(Object.fromEntries(Object.keys(HAIR_KINDS).map((k) => [k, 'HairAttachment'])) as Record<HairPartKind, AccessoryAttachment>),
+  ...AURA_ATTACHMENT,
 };
 
 export const PART_KIND_LIST: PartKindInfo[] = Object.values(PART_KINDS).filter((k) => k.group === 'accessory');
 export const HAIR_KIND_LIST: PartKindInfo[] = Object.values(HAIR_KINDS);
+export const AURA_KIND_LIST: PartKindInfo[] = Object.values(AURA_KINDS);
+
+/** The full aura shape of a new part of this kind. */
+export function auraDefaultsFor(kind: AuraPartKind): AuraShape {
+  return { ...DEFAULT_AURA_SHAPE, ...PART_KINDS[kind].auraDefaults };
+}
 
 /** The full hair shape of a new part of this kind. */
 export function hairDefaultsFor(kind: HairPartKind): HairShape {
@@ -229,6 +284,7 @@ export function createPart(kind: AccessoryPartKind, existing: AccessoryPart[] = 
     scale: 1,
     visible: true,
     ...(isHairKind(kind) ? { hair: hairDefaultsFor(kind) } : {}),
+    ...(isAuraKind(kind) ? { aura: auraDefaultsFor(kind) } : {}),
   };
 }
 
@@ -239,7 +295,7 @@ const SEG = 20;
 /** Only position + normal (+ the hair tone), non-indexed, so every piece can be merged into one mesh. */
 function clean(geo: BufferGeometry): BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
-  for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== HAIR_TONE) g.deleteAttribute(name);
+  for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== HAIR_TONE && name !== AURA_TONE) g.deleteAttribute(name);
   g.clearGroups();
   if (g !== geo) geo.dispose();
   return g;
@@ -359,7 +415,7 @@ function extrude(shape: Shape, depth: number, curveSegments = 4): BufferGeometry
 
 type Gen = (p: AccessoryPart) => BufferGeometry[];
 
-const GENERATORS: Record<Exclude<AccessoryPartKind, HairPartKind>, Gen> = {
+const GENERATORS: Record<Exclude<AccessoryPartKind, HairPartKind | AuraPartKind>, Gen> = {
   cap: (p) => {
     const r = p.size / 2;
     const h = r * (0.45 + p.curve * 0.75);
@@ -472,6 +528,7 @@ const GENERATORS: Record<Exclude<AccessoryPartKind, HairPartKind>, Gen> = {
 /** The part's shape in its own space (before its position/rotation/scale). Caller disposes it. */
 export function buildPartGeometry(part: AccessoryPart): BufferGeometry {
   if (isHairKind(part.kind)) return combine(HAIR_GENERATORS[part.kind](hairShapeOf(part), clampCount(part.kind, part.count)));
+  if (isAuraKind(part.kind)) return combine([buildAuraGeometry(part.kind, part, clampCount(part.kind, part.count))]);
   return combine(GENERATORS[part.kind](part));
 }
 
@@ -491,10 +548,12 @@ export interface PartMeasure {
   triangles: number;
   /** Bounds relative to the attachment point (studs). */
   bounds: Box3;
+  /** Avatar silhouette cells this part hides (only when measured for an attachment). */
+  cover?: CoverMask;
 }
 
-/** Triangles and attachment-space bounds of each visible part. */
-export function measureParts(parts: AccessoryPart[]): PartMeasure[] {
+/** Triangles and attachment-space bounds of each visible part; with an attachment, also what it hides. */
+export function measureParts(parts: AccessoryPart[], attachment?: AccessoryAttachment): PartMeasure[] {
   return parts
     .filter((p) => p.visible)
     .map((p) => {
@@ -503,7 +562,8 @@ export function measureParts(parts: AccessoryPart[]): PartMeasure[] {
       geo.applyMatrix4(partMatrix(p));
       geo.computeBoundingBox();
       const bounds = geo.boundingBox?.clone() ?? new Box3();
+      const cover = attachment ? rasterizeCover(geo, ATTACHMENTS[attachment].position) : undefined;
       geo.dispose();
-      return { id: p.id, triangles, bounds };
+      return cover ? { id: p.id, triangles, bounds, cover } : { id: p.id, triangles, bounds };
     });
 }

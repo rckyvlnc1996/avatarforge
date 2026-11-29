@@ -1,6 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshStandardMaterial, Scene } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AccessoryDesign } from '../core/schema';
+import { AURA_TONE, auraVertexColors } from './aura';
 import { HAIR_TONE, hairVertexColors } from './hair';
 import { buildPartGeometry, partMatrix } from './parts';
 
@@ -14,7 +15,7 @@ export const EXPORT_NOTE =
 
 /**
  * One merged geometry of all visible parts with a COLOR_0 attribute: each part's colour role, or for hair the
- * design's hair colours per vertex (two-tone gradient and highlights).
+ * design's hair colours per vertex (two-tone gradient and highlights), or for auras the glow colours (core → edge).
  */
 export function buildAccessoryGeometry(design: AccessoryDesign): BufferGeometry | null {
   const pieces: BufferGeometry[] = [];
@@ -26,6 +27,9 @@ export function buildAccessoryGeometry(design: AccessoryDesign): BufferGeometry 
     if (geo.getAttribute(HAIR_TONE)) {
       colors = hairVertexColors(geo, design.hairColor);
       geo.deleteAttribute(HAIR_TONE);
+    } else if (geo.getAttribute(AURA_TONE)) {
+      colors = auraVertexColors(geo, design.glowColor);
+      geo.deleteAttribute(AURA_TONE);
     } else {
       const c = new Color(design.palette[part.colorRole]).convertSRGBToLinear();
       const n = geo.getAttribute('position').count;

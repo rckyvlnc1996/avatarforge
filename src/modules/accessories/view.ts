@@ -2,8 +2,9 @@ import { Box3, Box3Helper, BufferGeometry, Color, Float32BufferAttribute, Group,
 import { composeLegs, composeUpper, drawHead, TEX_H, TEX_W } from '../avatar-preview/compose';
 import { HEAD_TEXTURE_SIZE } from '../avatar-preview/rig';
 import { AvatarScene } from '../avatar-preview/scene';
-import { isHairKind, type AccessoryDesign, type AccessoryMaterial, type AccessoryPart } from '../core/schema';
+import { isAuraKind, isHairKind, type AccessoryDesign, type AccessoryMaterial, type AccessoryPart } from '../core/schema';
 import { ATTACHMENTS } from './attachments';
+import { AURA_TONE, auraVertexColors, glowMid } from './aura';
 import { HAIR_TONE, hairVertexColors } from './hair';
 import { buildPartGeometry, partMatrix } from './parts';
 
@@ -21,6 +22,8 @@ const MATERIAL: Record<AccessoryMaterial, { roughness: number; metalness: number
 
 /** Camera framing for hair: the head and shoulders, close up. */
 const HAIR_FOCUS = { y: 4.35, distance: 5.2 };
+/** Camera framing for auras: the whole avatar and the space around it. */
+export const AURA_FOCUS = { y: 2.9, distance: 13 };
 
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
@@ -32,11 +35,11 @@ function canvas(w: number, h: number) {
 interface PartMesh {
   mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
   shapeKey: string;
-  /** Hair parts: the colours their vertex colours were made from. */
+  /** Hair and aura parts: the colours their vertex colours were made from. */
   colorKey: string;
 }
 
-const shapeKey = (p: AccessoryPart) => `${p.kind}|${p.size}|${p.curve}|${p.count}|${p.thickness}|${p.hair ? JSON.stringify(p.hair) : ''}`;
+const shapeKey = (p: AccessoryPart) => `${p.kind}|${p.size}|${p.curve}|${p.count}|${p.thickness}|${p.hair ? JSON.stringify(p.hair) : ''}|${p.aura ? JSON.stringify(p.aura) : ''}`;
 
 /**
  * The studio's 3D view: the avatar-preview scene (plain avatar) plus the accessory, attached at the chosen point.
@@ -55,6 +58,8 @@ export class AccessoryView {
   private attachment: AccessoryDesign['attachment'] | null = null;
   /** Hair part being edited (or the number of hair parts), to frame the head once when hair editing starts. */
   private hairFocus = '';
+  /** Number of aura parts last framed (adding the first aura frames the whole avatar). */
+  private auraCount = 0;
 
   constructor(target: HTMLCanvasElement) {
     const upper = canvas(TEX_W, TEX_H);
@@ -98,7 +103,11 @@ export class AccessoryView {
       if (focus && (selectedHair || focus.split('|')[1] !== this.hairFocus.split('|')[1])) this.scene.focusHeight(HAIR_FOCUS.y, HAIR_FOCUS.distance);
       this.hairFocus = focus;
     }
-    const colorKey = JSON.stringify(design.hairColor);
+    const auraCount = design.parts.filter((p) => isAuraKind(p.kind)).length;
+    if (auraCount > this.auraCount) this.scene.focusHeight(AURA_FOCUS.y, AURA_FOCUS.distance);
+    this.auraCount = auraCount;
+    const hairKey = JSON.stringify(design.hairColor);
+    const glowKey = JSON.stringify(design.glowColor);
     const keep = new Set<string>();
     for (const part of design.parts) {
       keep.add(part.id);
@@ -117,24 +126,32 @@ export class AccessoryView {
         entry.colorKey = '';
       }
       const hair = entry.mesh.geometry.getAttribute(HAIR_TONE) !== undefined;
-      if (hair && entry.colorKey !== colorKey) {
+      const aura = entry.mesh.geometry.getAttribute(AURA_TONE) !== undefined;
+      if (hair && entry.colorKey !== hairKey) {
         entry.mesh.geometry.setAttribute('color', new Float32BufferAttribute(hairVertexColors(entry.mesh.geometry, design.hairColor), 3));
-        entry.colorKey = colorKey;
+        entry.colorKey = hairKey;
       }
-      if (entry.mesh.material.vertexColors !== hair) {
-        entry.mesh.material.vertexColors = hair;
+      if (aura && entry.colorKey !== glowKey) {
+        entry.mesh.geometry.setAttribute('color', new Float32BufferAttribute(auraVertexColors(entry.mesh.geometry, design.glowColor), 3));
+        entry.colorKey = glowKey;
+      }
+      const tinted = hair || aura;
+      if (entry.mesh.material.vertexColors !== tinted) {
+        entry.mesh.material.vertexColors = tinted;
         entry.mesh.material.needsUpdate = true;
       }
       const { mesh } = entry;
       mesh.visible = part.visible;
       mesh.matrix.copy(partMatrix(part));
       mesh.matrixWorldNeedsUpdate = true;
-      const color = hair ? new Color(0xffffff) : new Color(design.palette[part.colorRole]);
+      const color = tinted ? new Color(0xffffff) : new Color(design.palette[part.colorRole]);
       const m = MATERIAL[part.material];
       mesh.material.color.copy(color);
       mesh.material.roughness = m.roughness;
       mesh.material.metalness = m.metalness;
-      mesh.material.emissive.copy(hair ? new Color(design.hairColor.root) : color).multiplyScalar(m.emissive);
+      // Emissive can't follow vertex colours, so a glowing aura gets a soft, static tint between core and edge.
+      const glow = hair ? new Color(design.hairColor.root) : aura ? new Color(glowMid(design.glowColor)).multiplyScalar(0.6) : color;
+      mesh.material.emissive.copy(glow).multiplyScalar(m.emissive);
     }
     for (const [id, entry] of this.parts) {
       if (keep.has(id)) continue;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Box3, Vector3 } from 'three';
-import { ACCESSORY_PART_KINDS, emptyAccessory, isHairKind, minPartCount, type AccessoryDesign, type AccessoryPart } from '../core/schema';
+import { ACCESSORY_PART_KINDS, emptyAccessory, isAuraKind, isHairKind, minPartCount, type AccessoryDesign, type AccessoryPart } from '../core/schema';
 import { ATTACHMENT_LIST } from './attachments';
 import { buildAccessoryGeometry, exportAccessoryGlb, glbFileName, readGlbHeader } from './exportGlb';
 import { MAX_TRIANGLES, overallStatus, runChecks } from './limits';
@@ -12,7 +12,7 @@ function design(parts: AccessoryPart[], attachment: AccessoryDesign['attachment'
 }
 
 describe('part generators', () => {
-  it.each(ACCESSORY_PART_KINDS.filter((k) => !isHairKind(k)))('%s builds a closed, finite, budget-friendly shape at default settings', (kind) => {
+  it.each(ACCESSORY_PART_KINDS.filter((k) => !isHairKind(k) && !isAuraKind(k)))('%s builds a closed, finite, budget-friendly shape at default settings', (kind) => {
     const part = createPart(kind);
     const geo = buildPartGeometry(part);
     const tris = triangleCount(geo);

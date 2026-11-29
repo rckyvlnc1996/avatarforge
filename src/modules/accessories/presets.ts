@@ -1,5 +1,7 @@
 import {
   DEFAULT_ACCESSORY_PALETTE,
+  DEFAULT_GLOW_COLOR,
+  isAuraKind,
   isHairKind,
   MAX_ACCESSORY_PARTS,
   PART_RANGES,
@@ -9,14 +11,18 @@ import {
   type AccessoryMaterial,
   type AccessoryPart,
   type AccessoryPartKind,
+  type AuraPartKind,
+  type AuraShape,
   type ColorRole,
+  type GlowColor,
   type HairColor,
   type HairPartKind,
   type HairShape,
   type Vec3Tuple,
 } from '../core/schema';
 import { ATTACHMENTS } from './attachments';
-import { hairDefaultsFor, PART_KINDS } from './parts';
+import { AURA_ATTACHMENT } from './aura';
+import { auraDefaultsFor, hairDefaultsFor, PART_KINDS } from './parts';
 
 /**
  * Ready-made accessories: plain accessory documents built only from the studio's own part kinds and sliders, so a
@@ -26,7 +32,7 @@ import { hairDefaultsFor, PART_KINDS } from './parts';
  * Bump a preset's `version` when its design changes: thumbnails are cached by id + version.
  */
 
-export const PRESET_CATEGORIES = ['Hair', 'Headwear', 'Face', 'Back', 'Shoulders', 'Fantasy', 'Cute', 'Tech'] as const;
+export const PRESET_CATEGORIES = ['Hair', 'Aura', 'Headwear', 'Face', 'Back', 'Shoulders', 'Fantasy', 'Cute', 'Tech'] as const;
 export type PresetCategory = (typeof PRESET_CATEGORIES)[number];
 
 /** Neutral style groups inside Hair. Any hairstyle can be worn by anyone; nothing is gated. */
@@ -61,6 +67,7 @@ interface PartSpec {
   colorRole?: ColorRole;
   material?: AccessoryMaterial;
   hair?: Partial<HairShape>;
+  aura?: Partial<AuraShape>;
 }
 
 /** A part from the kind's defaults plus overrides. Ids inside a preset are stable; instantiating gives new ones. */
@@ -81,6 +88,7 @@ function part(presetId: string, index: number, kind: AccessoryPartKind, spec: Pa
     material: spec.material ?? d.material,
     visible: true,
     ...(isHairKind(kind) ? { hair: { ...hairDefaultsFor(kind), ...spec.hair } } : {}),
+    ...(isAuraKind(kind) ? { aura: { ...auraDefaultsFor(kind), ...spec.aura } } : {}),
   };
 }
 
@@ -95,7 +103,7 @@ function preset(
     id,
     ...meta,
     version: meta.version ?? 1,
-    design: { attachment, palette, parts: parts.map(([kind, spec], i) => part(id, i, kind, spec)), hairColor: { root: '#3b2416', tip: null, highlight: null } },
+    design: { attachment, palette, parts: parts.map(([kind, spec], i) => part(id, i, kind, spec)), hairColor: { root: '#3b2416', tip: null, highlight: null }, glowColor: { ...DEFAULT_GLOW_COLOR } },
   };
 }
 
@@ -112,9 +120,79 @@ function hairPreset(
     categories: ['Hair'],
     version: meta.version ?? 1,
     hair: pick ? { styles, pick } : { styles },
-    design: { attachment: 'HairAttachment', palette: { ...DEFAULT_ACCESSORY_PALETTE }, parts: parts.map(([kind, spec], i) => part(id, i, kind, spec)), hairColor },
+    design: { attachment: 'HairAttachment', palette: { ...DEFAULT_ACCESSORY_PALETTE }, parts: parts.map(([kind, spec], i) => part(id, i, kind, spec)), hairColor, glowColor: { ...DEFAULT_GLOW_COLOR } },
   };
 }
+
+/** An aura preset: glowing parts on the first kind's attachment, coloured core → edge. */
+function auraPreset(
+  id: string,
+  meta: { name: string; description: string; icon: string; version?: number },
+  glowColor: GlowColor,
+  parts: [AuraPartKind, PartSpec][],
+): AccessoryPreset {
+  const attachment = AURA_ATTACHMENT[parts[0]![0]];
+  return {
+    id,
+    ...meta,
+    categories: ['Aura'],
+    version: meta.version ?? 1,
+    design: {
+      attachment,
+      palette: { primary: glowColor.edge ?? glowColor.core, secondary: '#f8fafc', accent: glowColor.core },
+      parts: parts.map(([kind, spec], i) => part(id, i, kind, spec)),
+      hairColor: { root: '#3b2416', tip: null, highlight: null },
+      glowColor,
+    },
+  };
+}
+
+const glow = (core: string, edge: string | null = null): GlowColor => ({ core, edge });
+
+/** Twelve original auras. Each is one static glowing mesh: the shape version of an in-game particle aura. */
+export const AURA_PRESETS: AccessoryPreset[] = [
+  auraPreset('aura-inferno', { name: 'Inferno', description: 'A ring of tall flames rising around the body.', icon: '🔥' }, glow('#fff3b0', '#ef4410'), [
+    ['aura-flame-ring', { size: 1.7, count: 14, thickness: 0.2, aura: { spread: 0.35, height: 0.6, twist: 0.45, taper: 0.9 } }],
+  ]),
+  auraPreset('aura-frost', { name: 'Frost', description: 'Ice crystals floating in a cold ring.', icon: '❄️' }, glow('#f0fbff', '#38bdf8'), [
+    ['aura-crystals', { size: 1.6, count: 10, thickness: 0.22, aura: { spread: 0.45, height: 0.5, twist: 0.4, taper: 0.3 } }],
+    ['aura-rings', { size: 2, count: 1, thickness: 0.08, aura: { spread: 0, height: 0, twist: 0.2, taper: 0 } }],
+  ]),
+  auraPreset('aura-void', { name: 'Void', description: 'Dark spikes bursting in a full circle behind the body.', icon: '🕳️' }, glow('#1e0b3a', '#a855f7'), [
+    ['aura-spikes', { size: 1.5, count: 16, thickness: 0.1, aura: { spread: 1, height: 0.4, twist: 0.35, taper: 0.95 } }],
+  ]),
+  auraPreset('aura-thunder', { name: 'Thunder', description: 'Zig-zag bolts crackling out from the back.', icon: '⚡' }, glow('#ffffff', '#facc15'), [
+    ['aura-lightning', { size: 1.6, count: 8, thickness: 0.12, aura: { spread: 0.6, height: 0.5, twist: 0.6, taper: 0.7 } }],
+  ]),
+  auraPreset('aura-celestial', { name: 'Celestial', description: 'A golden crescent behind the head in a field of stars.', icon: '🌟' }, glow('#fff7d6', '#fbbf24'), [
+    ['aura-crescent', { size: 1.4, count: 3, thickness: 0.3, aura: { spread: 0.35, height: 0.3, twist: 0.5, taper: 0.5 } }],
+    ['aura-stars', { size: 0.8, count: 12, thickness: 0.1, aura: { spread: 0.4, height: 0.5, twist: 0.6, taper: 0.7 } }],
+  ]),
+  auraPreset('aura-sakura', { name: 'Sakura Petals', description: 'Soft pink petal shapes drifting behind the shoulders.', icon: '🌸' }, glow('#fff1f7', '#f472b6'), [
+    ['aura-stars', { name: 'Petals', size: 1.2, count: 18, thickness: 0.08, aura: { spread: 0.55, height: 0.6, twist: 1, taper: 0.1 } }],
+  ]),
+  auraPreset('aura-toxic', { name: 'Toxic', description: 'Twisting green flames around the feet.', icon: '☣️' }, glow('#ecfccb', '#16a34a'), [
+    ['aura-flame-ring', { size: 1.6, count: 12, thickness: 0.16, aura: { spread: 0.5, height: 0.4, twist: 0.9, taper: 0.8 } }],
+  ]),
+  auraPreset('aura-shadow-wisps', { name: 'Shadow Wisps', description: 'Dark twisted ribbons of smoke rising behind.', icon: '💨' }, glow('#6b7280', '#111827'), [
+    ['aura-smoke', { size: 1, count: 6, thickness: 0.3, aura: { spread: 0.6, height: 0.6, twist: 0.6, taper: 0.7 } }],
+  ]),
+  auraPreset('aura-solar-ring', { name: 'Solar Ring', description: 'Short golden rays all the way around, like a sun.', icon: '☀️' }, glow('#fff7cc', '#f59e0b'), [
+    ['aura-spikes', { size: 0.8, count: 20, thickness: 0.12, aura: { spread: 1, height: 0.1, twist: 0, taper: 0.8 } }],
+  ]),
+  auraPreset('aura-crystal-orbit', { name: 'Crystal Orbit', description: 'Two tilted rings with crystals circling the body.', icon: '🪐' }, glow('#ede9fe', '#8b5cf6'), [
+    ['aura-rings', { size: 2, count: 2, thickness: 0.12, aura: { spread: 0.5, height: 0.4, twist: 0.45, taper: 0.2 } }],
+    ['aura-crystals', { size: 1.2, count: 6, thickness: 0.18, aura: { spread: 0.3, height: 0.5, twist: 0.6, taper: 0.3 } }],
+  ]),
+  auraPreset('aura-storm-wings', { name: 'Storm Wings', description: 'Flame-feather wings with lightning between them.', icon: '🌩️' }, glow('#e0f2fe', '#2563eb'), [
+    ['aura-wings', { size: 1.8, count: 7, thickness: 0.25, aura: { spread: 0.5, height: 0.4, twist: 0.4, taper: 0.9 } }],
+    ['aura-lightning', { size: 1, count: 3, thickness: 0.1, aura: { spread: 0.2, height: 0.3, twist: 0.6, taper: 0.7 } }],
+  ]),
+  auraPreset('aura-moonlit', { name: 'Moonlit', description: 'A silver crescent with soft mist rising behind.', icon: '🌙' }, glow('#f8fafc', '#93c5fd'), [
+    ['aura-crescent', { size: 1.2, count: 2, thickness: 0.28, aura: { spread: 0.2, height: 0.2, twist: 0.35, taper: 0.6 } }],
+    ['aura-smoke', { name: 'Mist', size: 0.6, count: 4, thickness: 0.2, aura: { spread: 0.4, height: 0.35, twist: 0.3, taper: 0.8 } }],
+  ]),
+];
 
 /** Hair colour presets: a natural range plus fantasy shades. `tip` makes it two-tone (roots → tips). */
 export const HAIR_COLORS: { id: string; name: string; color: HairColor; fantasy?: boolean }[] = [
@@ -497,8 +575,8 @@ const ITEM_PRESETS: AccessoryPreset[] = [
   ),
 ];
 
-/** Hair first, then the other accessories. */
-export const ACCESSORY_PRESETS: AccessoryPreset[] = [...HAIR_PRESETS, ...ITEM_PRESETS];
+/** Hair first, then auras, then the other accessories. */
+export const ACCESSORY_PRESETS: AccessoryPreset[] = [...HAIR_PRESETS, ...AURA_PRESETS, ...ITEM_PRESETS];
 
 export const PRESETS_BY_ID: ReadonlyMap<string, AccessoryPreset> = new Map(ACCESSORY_PRESETS.map((p) => [p.id, p]));
 
@@ -510,6 +588,7 @@ export function hairPresetsFor(filter: HairFilter): AccessoryPreset[] {
 }
 
 export const isHairPreset = (p: AccessoryPreset) => p.design.parts.some((x) => isHairKind(x.kind));
+export const isAuraPreset = (p: AccessoryPreset) => p.design.parts.some((x) => isAuraKind(x.kind));
 
 export function presetsInCategory(category: PresetCategory | 'all'): AccessoryPreset[] {
   return category === 'all' ? ACCESSORY_PRESETS : ACCESSORY_PRESETS.filter((p) => p.categories.includes(category));
@@ -526,12 +605,13 @@ const copyPart = (p: AccessoryPart, offset: Vec3Tuple = [0, 0, 0]): AccessoryPar
     position: [clamp(p.position[0] + offset[0]), clamp(p.position[1] + offset[1]), clamp(p.position[2] + offset[2])],
     rotation: [...p.rotation],
     ...(p.hair ? { hair: { ...p.hair } } : {}),
+    ...(p.aura ? { aura: { ...p.aura } } : {}),
   };
 };
 
 /** An independent copy of a preset's design: new part ids, no shared arrays or objects. */
 export function instantiatePreset(p: AccessoryPreset): AccessoryDesign {
-  return { attachment: p.design.attachment, palette: { ...p.design.palette }, parts: p.design.parts.map((x) => copyPart(x)), hairColor: { ...p.design.hairColor } };
+  return { attachment: p.design.attachment, palette: { ...p.design.palette }, parts: p.design.parts.map((x) => copyPart(x)), hairColor: { ...p.design.hairColor }, glowColor: { ...p.design.glowColor } };
 }
 
 export type PresetMode = 'replace' | 'merge';
@@ -558,5 +638,8 @@ export function applyPreset(current: AccessoryDesign, p: AccessoryPreset, mode: 
   // Adding hair to an accessory without hair brings the preset's hair colours along.
   const hadHair = current.parts.some((x) => isHairKind(x.kind));
   const hairColor = !hadHair && added.some((x) => isHairKind(x.kind)) ? { ...p.design.hairColor } : current.hairColor;
-  return { design: { ...current, parts: [...current.parts, ...added], hairColor }, dropped: p.design.parts.length - added.length };
+  // Likewise for the glow colours of auras.
+  const hadAura = current.parts.some((x) => isAuraKind(x.kind));
+  const glowColor = !hadAura && added.some((x) => isAuraKind(x.kind)) ? { ...p.design.glowColor } : current.glowColor;
+  return { design: { ...current, parts: [...current.parts, ...added], hairColor, glowColor }, dropped: p.design.parts.length - added.length };
 }

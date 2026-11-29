@@ -19,7 +19,7 @@ export interface AttachmentInfo {
   position: Vec3Tuple;
   /** Allowed box in studs relative to the attachment: [min, max] per axis. */
   box: { x: [number, number]; y: [number, number]; z: [number, number] };
-  /** Box isn't centred on this axis in Roblox's table, and the page's offset wasn't copied: checked as centred. */
+  /** A note about how AvatarForge reads this row (shown with the size check). */
   approximate?: string;
   /** Height the camera orbits around while editing. */
   focusY: number;
@@ -38,9 +38,8 @@ export const ATTACHMENTS: Record<AccessoryAttachment, AttachmentInfo> = {
     label: 'Hair',
     assetType: 'Hair',
     position: [0, HEAD_TOP, 0],
-    // Classic hair: 2 studs up, 3 down (from the page). Depth is offset too; that offset is checked as centred.
-    box: { x: [-1.5, 1.5], y: [-3, 2], z: [-1.75, 1.75] },
-    approximate: 'Roblox offsets the hair box front/back; AvatarForge checks it as centred.',
+    // Classic hair: 2 studs up / 3 down, 1.5 front / 2 behind (from the page, re-checked 2026-11-30).
+    box: { x: [-1.5, 1.5], y: [-3, 2], z: [-2, 1.5] },
     focusY: 4.8,
     onHead: true,
   },
@@ -54,8 +53,8 @@ export const ATTACHMENTS: Record<AccessoryAttachment, AttachmentInfo> = {
     label: 'Back',
     assetType: 'Back',
     position: [0, 3, -0.5],
-    box: centred(10, 7, 4.5),
-    approximate: 'Roblox offsets the back box’s depth; AvatarForge checks it as centred.',
+    // Classic back: 10 × 7 × 4.5 with the depth 1.5 front / 3 behind (from the page, re-checked 2026-11-30).
+    box: { x: [-5, 5], y: [-3.5, 3.5], z: [-3, 1.5] },
     focusY: 3,
   },
   WaistFrontAttachment: { id: 'WaistFrontAttachment', label: 'Waist front', assetType: 'Waist', position: [0, 2, 0.5], box: { x: [-2, 2], y: [-2, 1.5], z: [-3.5, 3.5] }, focusY: 2.2 },

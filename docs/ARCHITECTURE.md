@@ -57,6 +57,11 @@ Boundary rules:
 | Auth | Supabase, dynamically imported | Keeps the initial bundle small; app works without credentials |
 | PWA | vite-plugin-pwa (Workbox), `registerType: 'prompt'` | Offline shell + user-controlled updates so edits are never interrupted |
 | Styling | Plain CSS + custom-property tokens | No CSS framework weight; one design system |
+| Editor rendering | Plain Canvas 2D; layers drawn from JSON each frame into a design canvas, then shown with the view transform | No library; same pixels the export will use |
+| Editor history | Immutable layer arrays, snapshot undo/redo (bounded) | Simple, cheap because unchanged layers are shared |
+| Raster data | Drawings and imported images stored as PNG blobs in the `assets` store, referenced by id | Project JSON stays small and editable |
+| Image edits | Crop and colour adjustment stored on the layer, applied at draw time | Original pixels never change; fully undoable |
+| Template geometry | Constants measured from Roblox's official template PNGs, re-checkable with `npm run verify:template` | Spec forbids invented layouts |
 | 3D | Three.js, lazy-loaded (Milestone 5) | Spec |
 | Hosting | GitHub Pages via Actions | Free, no extra account; Supabase hosts backend |
 

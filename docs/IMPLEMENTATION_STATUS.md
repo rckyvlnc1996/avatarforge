@@ -7,8 +7,8 @@ _Last updated: 2026-11-29_
 | 0 | Repository and architecture | ✅ Done |
 | 1 | Application foundation | ✅ Done (accounts need Supabase setup) |
 | 2 | Projects and local storage | ✅ Done |
-| 3 | Classic clothing editor | ⏳ Next (Shirt/Pants need verified official template geometry) |
-| 4 | Guided and Quick Edit modes | — |
+| 3 | Classic clothing editor | ✅ Done |
+| 4 | Guided and Quick Edit modes | ⏳ Next |
 | 5 | 3D avatar preview | — |
 | 6 | AI Design Assistant | — |
 | 7 | Export Center | — |
@@ -56,11 +56,39 @@ _Last updated: 2026-11-29_
 - Tests: 40 total (schema + migrations, storage/project operations against fake-indexeddb, autosave race and error
   cases, create→edit→restart→reopen journey, list search and confirmed delete, Home).
 
-## Next: Milestone 3 — Classic clothing editor
-- T-shirt editor (512×512 canvas) can start immediately: layers, touch drawing, text, shapes, images, undo/redo.
-- Shirt and Pants (585×559): the region layout (torso/arm/leg faces) must be taken from Roblox's official template
-  image before those editors are enabled. Not guessed; until then they stay "Coming soon".
+## Milestone 3 — Classic clothing editor
+- **Template geometry** (`src/modules/templates/geometry.ts`): Shirt/Pants 585×559 regions (torso, arms/legs: front,
+  back, left, right, up, down) measured from Roblox's official `Template-Shirts-R15.png` / `Template-Pants-R15.png`
+  (verified 2026-11-29). `npm run verify:template` re-downloads the official files and checks every region edge
+  (needs network; not part of CI). T-shirt is 512×512. AvatarForge draws its own guide overlay; Roblox's branded
+  template image is not shipped.
+- **Schema v2** (migration from v1): pattern and gradient layers, `regionId` on part colours, image `crop` and
+  `adjust`; Shirt/Pants get the template version.
+- **Editor** (`#/edit/<id>`, lazy-loaded, full screen): canvas at native template resolution, rendered on
+  requestAnimationFrame; pinch zoom + two-finger pan, one finger pans empty space; tap select, drag move, corner
+  handle resize, top handle rotate, long-press opens layer options. `touch-action: none` so the page never scrolls.
+- **Tools**: Move/select, Brush, Fill (whole template part · connected area · background), Text, Box, Circle, Eraser
+  (on drawing layers); "More tools" adds Line, Pencil (pixel-sharp), Pick colour. Tools carry a basic/advanced level
+  so Milestone 4 can hide some without a separate format.
+- **Add sheet**: photo from gallery / camera (PNG, JPEG, WEBP; validated, large images downscaled, always fitted
+  keeping aspect ratio, never stretched), text, colour block, gradient, and original procedural patterns (stripes,
+  checks, dots, stars), placed on a chosen template part.
+- **Layer options**: name, opacity, colours, pattern size/angle, gradient type/direction, font/alignment/bold, shape
+  fill/outline, image crop and colour adjustment (brightness, contrast, colour strength; non-destructive), exact
+  X/Y/size/rotation (More tools), hide, lock, bring forward/send back, duplicate, delete (confirmed, undoable).
+- **Layers sheet**: list, select, hide/lock, reorder, canvas background (colour or transparent).
+- **Undo/redo**: snapshot history of the artwork (memory-bounded); drags record one step.
+- **Saving**: autosave as before; drawings saved as PNG assets in IndexedDB; unused assets pruned on close;
+  project thumbnails generated for the project list and Home. Template guide and flattened Preview toggles.
+- **Known limits**: canvas colour adjustments need `ctx.filter` (Chrome on Android has it; other browsers show the
+  image unadjusted). Eraser works on drawing layers only (other layers are edited or deleted). No free-form
+  selection/lasso yet. Browser tests (Playwright) are still planned.
+- Tests: 86 total (adds geometry, flood fill, history, layer ops, view math, image fit, crop/adjust, editor screen
+  add→autosave→undo/redo→restart).
+
+## Next: Milestone 4 — Guided and Quick Edit modes
+- Guided creation (type → style → colours → graphics → customise), style/colour presets, Quick Edit, beginner tool set.
 
 ## Owner actions pending
-- Create an empty GitHub repository `avatarforge`, push, and set Pages source to GitHub Actions (see `DEPLOYMENT.md`).
+- Test the editor on the phone (checklist in `TESTING.md`).
 - Optional: Supabase project for accounts (the app works in local mode without it).

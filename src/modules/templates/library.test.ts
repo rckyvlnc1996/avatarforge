@@ -207,3 +207,46 @@ describe('bigger starter library', () => {
     expect(previewCacheKey(tpl, { primary: '#000000' })).not.toBe(key);
   });
 });
+
+describe('anime-inspired collection', () => {
+  const anime = STARTER_TEMPLATES.filter((t) => t.style === 'anime' && t.isNew);
+  const of = (type: string) => anime.filter((t) => t.clothingType === type);
+
+  it('adds new anime shirts, bottoms and T-shirt graphics', () => {
+    expect(of('shirt').length).toBeGreaterThanOrEqual(16);
+    expect(of('pants').length).toBeGreaterThanOrEqual(10);
+    expect(of('tshirt').length).toBeGreaterThanOrEqual(6);
+    expect(STARTER_TEMPLATES.length).toBeGreaterThanOrEqual(95);
+  });
+
+  it('pairs most new anime bottoms with a shirt from the same set, both ways', () => {
+    const paired = of('pants').filter((t) => t.matches);
+    expect(paired.length).toBeGreaterThanOrEqual(10);
+    for (const p of paired) {
+      const shirt = getTemplate(p.matches!);
+      expect(shirt?.clothingType, p.id).toBe('shirt');
+      expect(shirt?.matches, `${shirt?.id} points back`).toBe(p.id);
+      expect(matchingTemplateFor(shirt!)).toBe(p);
+      expect(shirt!.palette).toEqual(p.palette);
+    }
+  });
+
+  it('gives every new template tags and all three recolourable roles', () => {
+    for (const t of filterTemplates(STARTER_TEMPLATES, 'all', 'new')) {
+      expect(t.tags?.length, t.id).toBeGreaterThan(0);
+      const roles = new Set(templateLayers(t).flatMap((l) => Object.values(l.colorRoles ?? {})));
+      if (anime.includes(t)) expect([...roles].sort(), t.id).toEqual(['accent', 'primary', 'secondary']);
+    }
+  });
+
+  it('adds anime-flavoured palettes', () => {
+    for (const id of ['sakura', 'neon-tokyo', 'twilight-shrine', 'mecha-steel']) expect(PALETTE_PRESETS.some((p) => p.id === id), id).toBe(true);
+  });
+
+  it('keeps new layer names unique within each template', () => {
+    for (const t of anime) {
+      const names = templateLayers(t).map((l) => l.name);
+      expect(new Set(names).size, `${t.id}: ${names.filter((n, i) => names.indexOf(n) !== i).join(', ')}`).toBe(names.length);
+    }
+  });
+});

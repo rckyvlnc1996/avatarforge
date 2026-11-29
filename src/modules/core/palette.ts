@@ -37,6 +37,11 @@ export const PALETTE_PRESETS: PalettePreset[] = [
   { id: 'royal-gold', name: 'Royal Gold', colors: { primary: '#1e1b4b', secondary: '#fef3c7', accent: '#f59e0b' } },
   { id: 'candy-pop', name: 'Candy Pop', colors: { primary: '#fdf2f8', secondary: '#be185d', accent: '#7c3aed' } },
   { id: 'earth-tones', name: 'Earth Tones', colors: { primary: '#78350f', secondary: '#fef3c7', accent: '#fbbf24' } },
+  // Anime-flavoured sets (same AA rules as the curated sets above).
+  { id: 'sakura', name: 'Sakura', colors: { primary: '#ffe4e6', secondary: '#4c0519', accent: '#e11d48' } },
+  { id: 'neon-tokyo', name: 'Neon Tokyo', colors: { primary: '#0f0a1f', secondary: '#f9a8d4', accent: '#38bdf8' } },
+  { id: 'twilight-shrine', name: 'Twilight Shrine', colors: { primary: '#2e1065', secondary: '#fde68a', accent: '#f87171' } },
+  { id: 'mecha-steel', name: 'Mecha Steel', colors: { primary: '#334155', secondary: '#f1f5f9', accent: '#fb923c' } },
 ];
 
 /** WCAG relative-luminance contrast ratio between two #rrggbb colours (1–21). */

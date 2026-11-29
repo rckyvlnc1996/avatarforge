@@ -3,7 +3,7 @@ import { applyPalette, type Palette } from '../core/palette';
 import { createProjectDocument, type Layer, type ProjectDocument } from '../core/schema';
 import { builder, classicBase, limbBand, limbSides, outerFace, region, torsoBand, torsoSides } from './builders';
 import { B, cuffs, cuffY, cx, F, hemY, LF, neckY, RF, sideFaces, t, TEMPLATE_STYLES, U, type StarterTemplate, type TemplateStyle } from './kit';
-import { MORE_ILLUSION, MORE_PANTS, MORE_SHIRTS, MORE_TSHIRTS } from './starters';
+import { ANIME_PANTS, ANIME_SHIRTS, ANIME_TSHIRTS, MORE_ILLUSION, MORE_PANTS, MORE_SHIRTS, MORE_TSHIRTS, VARIETY_TEMPLATES } from './starters';
 
 export { TEMPLATE_CREATOR, TEMPLATE_LIBRARY_VERSION, TEMPLATE_LICENSE, TEMPLATE_STYLES, type StarterTemplate, type TemplateStyle } from './kit';
 
@@ -432,10 +432,14 @@ const ILLUSION: StarterTemplate[] = [
 export const STARTER_TEMPLATES: StarterTemplate[] = [
   ...SHIRTS,
   ...MORE_SHIRTS,
+  ...ANIME_SHIRTS,
   ...PANTS,
   ...MORE_PANTS,
+  ...ANIME_PANTS,
   ...TSHIRTS,
   ...MORE_TSHIRTS,
+  ...ANIME_TSHIRTS,
+  ...VARIETY_TEMPLATES,
   ...ILLUSION,
   ...MORE_ILLUSION,
 ];

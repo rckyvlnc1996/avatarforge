@@ -348,3 +348,12 @@ _Last updated: 2026-11-30_
   undo stack, studio journey (create → parts → undo/redo → checks → export note).
 - Known limits: attachment positions on our blocky avatar are approximations; materials are preview-only; the 3D view and
   gestures need a phone check (jsdom has no WebGL). Old `#/edit/<id>` links to an accessory redirect to `#/accessory/<id>` (and the reverse).
+
+## Anime-inspired template collection ✅
+- 43 more original starters (library now 100): 17 anime-inspired Shirts (gakuran, haori, shrine-maiden-inspired wrap top,
+  magical-girl, mecha pilot, idol, ninja/samurai-inspired with original marks, cyberpunk, cafe uniform, yukata, club track,
+  training gi, villain coat, PE shirt, kawaii hoodie), 12 anime Pants/skirts/hakama (all exact outfit-set partners via
+  `matches`), 6 anime T-shirt graphics, plus 8 variety looks (gothic, cottagecore, skater, preppy, beach, winter, racing,
+  original rock band). Files: `templates/animeKit.ts`, `startersAnime.ts`, `startersAnimeBottoms.ts`, `startersVariety.ts`.
+  Genre tropes only, no franchise outfits/crests/symbols. Palettes: Sakura, Neon Tokyo, Twilight Shrine, Mecha Steel.
+  Preview cache version bumped to 3.

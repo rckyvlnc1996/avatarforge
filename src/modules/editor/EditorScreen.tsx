@@ -2,7 +2,8 @@ import { emitAppEvent } from '../core/events';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CLOTHING_TYPES } from '../core/clothing';
 import { applyPalette, usedRoles, type Palette } from '../core/palette';
-import { duplicateProject, pruneUnusedAssets } from '../core/projects';
+import { SAVE_FAILED_MESSAGE } from '../core/autosave';
+import { duplicateProject } from '../core/projects';
 import { NO_CROP, type FitMode, type ImageLayer, type Layer, type PatternKind, type ProjectDocument } from '../core/schema';
 import { SaveIndicator } from '../shared/ProjectCard';
 import { navigate, useRoute } from '../shared/router';
@@ -12,6 +13,7 @@ import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects
 import { CANVAS_REGION_ID, clipTargets, placementTargets, regionAt, regionLabel, usesClassicTemplate } from '../templates/geometry';
 import { AssetCache, saveCanvasAsset } from './assets';
 import { EditorCanvas, type PaintTarget } from './EditorCanvas';
+import { commitPaint } from './paintCommit';
 
 // The 3D preview pulls in Three.js, so it only loads when opened.
 const AvatarPreview = lazy(() => import('../avatar-preview/AvatarPreview').then((m) => ({ default: m.AvatarPreview })));
@@ -52,6 +54,7 @@ type TextTask = { mode: 'add'; at: Point } | { mode: 'edit'; id: string } | null
 
 const SIZE_TOOLS: ToolId[] = ['brush', 'pencil', 'eraser', 'line'];
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+const saveErrMsg = (e: unknown) => errMsg(e, SAVE_FAILED_MESSAGE);
 
 function Editor({ session, initialMode, startStep }: { session: ProjectSessionApi; initialMode: EditorMode | null; startStep: string | null }) {
   const { doc, update } = session;
@@ -173,21 +176,20 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
 
   // ---------- canvas callbacks ----------
 
-  const onPaintCommit = async (target: PaintTarget, pixels: HTMLCanvasElement) => {
-    try {
-      const rec = await saveCanvasAsset(docRef.current.id, pixels, 'paint');
-      assets.set(rec.id, pixels);
-      if (target.layerId) {
-        const id = target.layerId;
-        commitLayers((layers) => updateLayer(layers, id, { assetId: rec.id }));
-      } else {
-        const layer = makePaint(rec.id, docRef.current.canvas, nextName('Drawing'));
-        commitLayers((layers) => insertLayer(layers, layer, target.aboveId));
-        setSelectedId(layer.id);
-      }
-    } catch (e) {
-      toast.show(errMsg(e, 'Couldn’t save the drawing on this device.'), 'error');
-    }
+  /** The drawing goes into the design immediately; its pixels are stored in the background (see commitPaint). */
+  const onPaintCommit = (target: PaintTarget, pixels: HTMLCanvasElement): Promise<void> => {
+    const projectId = docRef.current.id;
+    const { layer } = commitPaint(target, pixels, {
+      assets,
+      commitLayers,
+      live,
+      hold: session.hold,
+      store: (assetId, px) => saveCanvasAsset(projectId, px, 'paint', 'png', assetId),
+      makeLayer: (assetId) => makePaint(assetId, docRef.current.canvas, nextName('Drawing')),
+      onError: (e) => toast.show(`${errMsg(e, 'Couldn’t save the drawing on this device.')} The last stroke was removed; your phone may be out of space.`, 'error'),
+    });
+    if (layer) setSelectedId(layer.id);
+    return Promise.resolve();
   };
 
   const onFillTap = (p: Point) => {
@@ -413,18 +415,9 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
     return () => clearTimeout(timer);
   }, [doc.layers, doc.canvas.background, assetsVersion, assets, update]);
 
-  useEffect(() => {
-    const projectId = doc.id;
-    const flush = session.flush;
-    return () => {
-      assets.dispose();
-      // Drawings replaced during editing and old thumbnails are removed once the latest state is saved.
-      void flush()
-        .then(() => pruneUnusedAssets(projectId))
-        .catch(() => undefined);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on close
-  }, []);
+  // Drawings replaced during editing and old thumbnails are pruned by the session after its final save on close
+  // (useProjectSession pruneOnClose), never before: pruning earlier could delete the newest drawing.
+  useEffect(() => () => assets.dispose(), [assets]);
 
   const setMode = (m: EditorMode) => {
     setModeState(m);
@@ -448,7 +441,9 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
   const duplicateDesign = async () => {
     setSheet(null);
     try {
-      await session.flush();
+      await session.flush().catch((e: unknown) => {
+        throw new Error(`${saveErrMsg(e)} The copy wasn’t made.`);
+      });
       const copy = await duplicateProject(doc.id);
       toast.show('Copy made. You’re now editing the copy.');
       navigate(`/edit/${copy.id}`);
@@ -490,7 +485,7 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
             void session
               .flush()
               .then(() => toast.show('Saved on this phone'))
-              .catch(() => toast.show('Couldn’t save. We’ll keep trying.', 'error'))
+              .catch((e: unknown) => toast.show(`${saveErrMsg(e)} We’ll keep trying.`, 'error'))
           }
         >
           Save
@@ -746,7 +741,16 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
               📚 Layers
             </button>
           )}
-          <button type="button" className="af-sheet-item" data-tour="editor-export" onClick={() => void session.flush().then(() => navigate(`/export/${doc.id}`))}>
+          <button type="button" className="af-sheet-item" data-tour="editor-export" onClick={() =>
+              void session.flush().then(
+                () => navigate(`/export/${doc.id}`),
+                (e: unknown) => {
+                  setSheet(null);
+                  toast.show(`${saveErrMsg(e)} Export needs your latest changes saved first.`, 'error');
+                },
+              )
+            }
+          >
             📤 Export PNG
           </button>
           <button type="button" className="af-sheet-item" onClick={() => setSheet('ai')}>
@@ -780,7 +784,8 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
 
 /** `#/edit/<id>`: the drawing editor for one project. */
 export function EditorScreen({ id }: { id: string }) {
-  const session = useProjectSession(id);
+  // The editor replaces drawing pixels with new assets; the old ones are pruned after the final save on close.
+  const session = useProjectSession(id, { pruneOnClose: true });
   const route = useRoute();
   const [entry] = useState(() => {
     const m = route.query.get('mode');

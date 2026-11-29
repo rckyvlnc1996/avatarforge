@@ -80,8 +80,11 @@ export function EditorCanvas(props: EditorCanvasProps) {
   const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const frameRef = useRef(0);
   const composeDirtyRef = useRef(true);
-  /** Drawing being committed: keeps showing its pixels until the saved layer replaces it (no flicker). */
-  const committingRef = useRef<{ target: PaintTarget; pixels: HTMLCanvasElement } | null>(null);
+  /**
+   * Drawing being committed: keeps showing its pixels until the document passed in already contains it (no
+   * flicker). `doc` is the document at commit time; once the commit settled and a newer one arrives, it's dropped.
+   */
+  const committingRef = useRef<{ target: PaintTarget; pixels: HTMLCanvasElement; doc: ProjectDocument; settled: boolean } | null>(null);
 
   useEffect(() => {
     propsRef.current = props;
@@ -110,6 +113,8 @@ export function EditorCanvas(props: EditorCanvasProps) {
     if (!ctx) return;
     const lookup: SourceLookup = (l) => p.assets.get(l.assetId);
     const action = actionRef.current;
+    const c = committingRef.current;
+    if (c && c.settled && c.doc !== p.doc) committingRef.current = null;
     const live = action.kind === 'paint' ? { target: action.target, pixels: action.pixels } : committingRef.current;
     const overrides = new Map<string, CanvasImageSource>();
     let pending: { aboveId: string | null; source: CanvasImageSource } | null = null;
@@ -301,6 +306,11 @@ export function EditorCanvas(props: EditorCanvasProps) {
     cancelLongPress();
     const a = actionRef.current;
     if (a.kind === 'paint' || a.kind === 'shape') scheduleDraw(true); // discard the unfinished stroke/shape
+    if ((a.kind === 'move' || a.kind === 'resize' || a.kind === 'rotate') && a.begun) {
+      // The drag already changed the layer live: put it back where it was before the pinch takes over.
+      const { orig } = a;
+      propsRef.current.onLive((layers) => layers.map((l) => (l.id === orig.id ? orig : l)));
+    }
   };
 
   const startPinch = () => {
@@ -454,11 +464,11 @@ export function EditorCanvas(props: EditorCanvasProps) {
     actionRef.current = { kind: 'none' };
     switch (a.kind) {
       case 'paint': {
-        const committing = { target: a.target, pixels: a.pixels };
+        const committing = { target: a.target, pixels: a.pixels, doc: p.doc, settled: false };
         committingRef.current = committing;
         scheduleDraw(true);
         void p.onPaintCommit(a.target, a.pixels).finally(() => {
-          if (committingRef.current === committing) committingRef.current = null;
+          committing.settled = true;
           scheduleDraw(true);
         });
         break;

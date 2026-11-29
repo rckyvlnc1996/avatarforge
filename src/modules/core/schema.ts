@@ -6,7 +6,7 @@ import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type Clothing
  *
  * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
  */
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 export type ProjectType = 'classic-clothing';
 
@@ -48,6 +48,36 @@ export interface PublishingInfo {
 
 export function emptyPublishing(): PublishingInfo {
   return { history: [], checklist: {}, listing: { name: '', description: '', priceNote: '' }, exportedDesignHash: null, exportedAt: null };
+}
+
+/**
+ * Product preparation (schema v5, Milestone 9). Name and description are NOT stored here: they live in
+ * `publishing.listing` so there is one source of truth for the text sent to Roblox.
+ */
+export interface ProductInfo {
+  /** Listing category id (see core/product.ts), or null when not chosen yet. */
+  category: string | null;
+  /** Project this one is a colour variation of (null = an original design). */
+  variantOf: string | null;
+  /** Short label of the variation, e.g. the colour set's name. */
+  variantName: string | null;
+  /** Shared id of a matching outfit set (shirt + pants etc.); every member carries the same id. */
+  outfitId: string | null;
+  /** 3D product pictures saved with the project (assets of type 'product'), front first. */
+  pictureAssetIds: string[];
+}
+
+export function emptyProduct(): ProductInfo {
+  return { category: null, variantOf: null, variantName: null, outfitId: null, pictureAssetIds: [] };
+}
+
+/** Product info for a copy (duplicate, restored backup): keeps the category and pictures, drops links to other projects. */
+export function productForCopy(product: ProductInfo, remapAsset: (id: string) => string | null): ProductInfo {
+  return {
+    ...emptyProduct(),
+    category: product.category,
+    pictureAssetIds: product.pictureAssetIds.map(remapAsset).filter((id): id is string => id !== null),
+  };
 }
 
 export type LocalSyncStatus = 'saved' | 'unsaved';
@@ -195,6 +225,7 @@ export interface ProjectDocument {
     publishStatus: PublishStatus;
   };
   publishing: PublishingInfo;
+  product: ProductInfo;
   /** Asset id of a small preview image, if one has been generated. */
   thumbnailAssetId: string | null;
   createdAt: string;
@@ -234,6 +265,9 @@ export const MIGRATIONS: Record<number, Migration> = {
   // 3 → 4 (Milestone 8): `publishing` (status log, checklist, listing text, last export fingerprint). Older projects
   // start with an empty log; normalize() fills the defaults.
   3: (doc) => doc,
+  // 4 → 5 (Milestone 9): `product` (category, variant/outfit links, saved product pictures). Older projects get an
+  // empty one from normalize(). Bumped so older app versions refuse v5 files instead of dropping product links.
+  4: (doc) => doc,
 };
 
 export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {
@@ -401,6 +435,7 @@ function normalize(doc: Json): ProjectDocument {
       publishStatus,
     },
     publishing: normalizePublishing(doc.publishing),
+    product: normalizeProduct(doc.product),
     thumbnailAssetId: typeof doc.thumbnailAssetId === 'string' ? doc.thumbnailAssetId : null,
     createdAt: str(doc.createdAt, now),
     updatedAt: str(doc.updatedAt, now),
@@ -439,6 +474,18 @@ function normalizePublishing(raw: unknown): PublishingInfo {
   };
 }
 
+function normalizeProduct(raw: unknown): ProductInfo {
+  const p = isObj(raw) ? raw : {};
+  const id = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 100) : null);
+  return {
+    category: id(p.category),
+    variantOf: id(p.variantOf),
+    variantName: typeof p.variantName === 'string' && p.variantName ? p.variantName.slice(0, 60) : null,
+    outfitId: id(p.outfitId),
+    pictureAssetIds: Array.isArray(p.pictureAssetIds) ? p.pictureAssetIds.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 4) : [],
+  };
+}
+
 /** Loads any stored or imported project JSON, upgrading older formats. Throws ProjectFormatError. */
 export function migrateProject(raw: unknown): ProjectDocument {
   if (!isObj(raw)) throw new ProjectFormatError('This file is not an AvatarForge project.');
@@ -466,6 +513,7 @@ export function createProjectDocument(clothingType: ClothingType, name: string, 
     exportSettings: { format: 'png' },
     metadata: { favorite: false, archived: false, tags: [], publishStatus: 'draft' },
     publishing: emptyPublishing(),
+    product: emptyProduct(),
     thumbnailAssetId: null,
     createdAt: iso,
     updatedAt: iso,

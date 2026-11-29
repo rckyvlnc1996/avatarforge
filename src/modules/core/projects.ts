@@ -1,7 +1,8 @@
 import type { ClothingType } from './clothing';
 import { CLOTHING_TYPES } from './clothing';
 import { reconcileAfterEdit, resetPublishing } from './publishing';
-import { createProjectDocument, newId, type ProjectDocument, type PublishStatus } from './schema';
+import { emitAppEvent } from './events';
+import { createProjectDocument, newId, productForCopy, type ProjectDocument, type PublishStatus } from './schema';
 import {
   deleteAssets,
   deleteProjectRecords,
@@ -54,6 +55,7 @@ export async function createProject(type: ClothingType, name: string): Promise<P
   await putProject(doc);
   await snapshotVersion(doc, 'created');
   notify();
+  emitAppEvent({ type: 'project-created', clothingType: doc.clothingType });
   return doc;
 }
 
@@ -63,6 +65,7 @@ export async function addNewProject(doc: ProjectDocument): Promise<ProjectDocume
   await putProject(doc);
   await snapshotVersion(doc, 'created');
   notify();
+  emitAppEvent({ type: 'project-created', clothingType: doc.clothingType });
   return doc;
 }
 
@@ -124,6 +127,7 @@ export async function duplicateProject(id: string): Promise<ProjectDocument> {
       l.type === 'image' || l.type === 'paint' ? { ...l, id: newId(), assetId: remap(l.assetId) } : { ...l, id: newId() },
     ),
     thumbnailAssetId: source.thumbnailAssetId ? remap(source.thumbnailAssetId) : null,
+    product: productForCopy(source.product, (assetId) => (assetIdMap.has(assetId) ? remap(assetId) : null)),
     metadata: { ...source.metadata, favorite: false, archived: false, publishStatus: 'draft' },
     createdAt: now,
     updatedAt: now,
@@ -164,11 +168,12 @@ export async function restoreVersion(versionId: string): Promise<ProjectDocument
 
 export { listProjects, getProject };
 
-/** Asset ids a document needs (image and drawing layers, plus its thumbnail). */
+/** Asset ids a document needs (image and drawing layers, its thumbnail and saved product pictures). */
 export function documentAssetIds(doc: ProjectDocument): Set<string> {
   const ids = new Set<string>();
   for (const l of doc.layers) if (l.type === 'image' || l.type === 'paint') ids.add(l.assetId);
   if (doc.thumbnailAssetId) ids.add(doc.thumbnailAssetId);
+  doc.product.pictureAssetIds.forEach((id) => ids.add(id));
   return ids;
 }
 

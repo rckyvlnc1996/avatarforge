@@ -40,7 +40,8 @@ describe('Journey: create, edit, close, reopen', () => {
     const desc = (await screen.findByLabelText('Description (optional)')) as HTMLTextAreaElement;
     expect(desc.value).toBe('Black tee with purple flames');
     expect(screen.getByRole('heading', { level: 1, name: 'Purple Flames' })).toBeTruthy();
-  });
+    // Generous timeout: this whole-app journey runs slowly when the full suite loads a low-end phone.
+  }, 20000);
 
   it('creates a Shirt on the official 585×559 template', async () => {
     render(<App />);

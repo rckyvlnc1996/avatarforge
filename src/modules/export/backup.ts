@@ -1,6 +1,6 @@
 import { addNewProject, documentAssetIds } from '../core/projects';
 import { resetPublishing } from '../core/publishing';
-import { migrateProject, newId, ProjectFormatError, type ProjectDocument } from '../core/schema';
+import { migrateProject, newId, productForCopy, ProjectFormatError, type ProjectDocument } from '../core/schema';
 import { getAsset, putAsset, type AssetRecord } from '../core/storage';
 
 /**
@@ -15,7 +15,7 @@ export const MAX_BACKUP_BYTES = 60 * 1024 * 1024;
 
 const FORMATS = ['png', 'jpeg', 'webp'] as const;
 type AssetFormat = (typeof FORMATS)[number];
-const ASSET_TYPES = ['image', 'paint', 'thumbnail'] as const;
+const ASSET_TYPES = ['image', 'paint', 'thumbnail', 'product'] as const;
 const MIME: Record<AssetFormat, string> = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp' };
 
 export interface BackupAsset {
@@ -160,6 +160,7 @@ export async function importBackup(text: string, now = new Date()): Promise<Proj
     name: `${project.name} (restored)`.slice(0, 80),
     layers: project.layers.map((l) => (l.type === 'image' || l.type === 'paint' ? { ...l, id: newId(), assetId: remap(l.assetId) } : { ...l, id: newId() })),
     thumbnailAssetId: project.thumbnailAssetId && idMap.has(project.thumbnailAssetId) ? remap(project.thumbnailAssetId) : null,
+    product: productForCopy(project.product, (id) => (idMap.has(id) ? remap(id) : null)),
     metadata: { ...project.metadata, favorite: false, archived: false, publishStatus: 'draft' },
     createdAt: iso,
     updatedAt: iso,

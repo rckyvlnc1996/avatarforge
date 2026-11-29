@@ -6,9 +6,10 @@ import { migrateProject, type ProjectDocument } from './schema';
  * - versions: snapshots for version history, indexed by projectId
  * - assets:   binary assets (images, paint layers, thumbnails), indexed by projectId
  * - exports:  export history records (no file contents), indexed by projectId (added in DB version 2)
+ * - collections: user-made groups of projects for organising products (added in DB version 3)
  */
 export const DB_NAME = 'avatarforge';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export type VersionReason = 'created' | 'autosave' | 'before-restore' | 'manual';
 
@@ -30,7 +31,8 @@ export interface AssetRecord {
   width: number;
   height: number;
   size: number;
-  assetType: 'image' | 'paint' | 'thumbnail';
+  /** 'product' = a 3D product picture saved for the Product page (Milestone 9). */
+  assetType: 'image' | 'paint' | 'thumbnail' | 'product';
   createdAt: string;
 }
 
@@ -48,6 +50,15 @@ export interface ExportRecord {
   /** Validation outcome at export time (clothing exports only). */
   validation: { passed: number; warnings: number; failures: number } | null;
   createdAt: string;
+}
+
+/** A named group of projects (e.g. "Summer drop"). Order of projectIds = display order. */
+export interface CollectionRecord {
+  id: string;
+  name: string;
+  projectIds: string[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export class StorageError extends Error {
@@ -94,6 +105,9 @@ export function openDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('exports')) {
         db.createObjectStore('exports', { keyPath: 'id' }).createIndex('projectId', 'projectId');
+      }
+      if (!db.objectStoreNames.contains('collections')) {
+        db.createObjectStore('collections', { keyPath: 'id' });
       }
     };
     open.onsuccess = () => {
@@ -178,16 +192,20 @@ export async function listProjects(): Promise<ProjectDocument[]> {
   return docs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-/** Deletes a project together with its versions, assets and export history in one transaction. */
+/** Deletes a project together with its versions, assets and export history in one transaction, and takes it out of collections. */
 export async function deleteProjectRecords(id: string): Promise<void> {
   try {
     const db = await openDatabase();
-    const tx = db.transaction(['projects', 'versions', 'assets', 'exports'], 'readwrite');
+    const tx = db.transaction(['projects', 'versions', 'assets', 'exports', 'collections'], 'readwrite');
     tx.objectStore('projects').delete(id);
     for (const store of ['versions', 'assets', 'exports'] as const) {
       const index = tx.objectStore(store).index('projectId');
       const keys = await req(index.getAllKeys(IDBKeyRange.only(id)));
       for (const key of keys) tx.objectStore(store).delete(key);
+    }
+    const collections = tx.objectStore('collections');
+    for (const c of (await req(collections.getAll())) as CollectionRecord[]) {
+      if (c.projectIds.includes(id)) collections.put({ ...c, projectIds: c.projectIds.filter((p) => p !== id) });
     }
     await done(tx);
   } catch (err) {
@@ -289,4 +307,40 @@ export async function listExports(projectId: string): Promise<ExportRecord[]> {
   const index = db.transaction('exports').objectStore('exports').index('projectId');
   const all = await req(index.getAll(IDBKeyRange.only(projectId)) as IDBRequest<ExportRecord[]>);
   return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+// ---------- collections ----------
+
+export async function putCollection(record: CollectionRecord): Promise<void> {
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction('collections', 'readwrite');
+    tx.objectStore('collections').put(record);
+    await done(tx);
+  } catch (err) {
+    wrap(err, 'save the collection');
+  }
+}
+
+export async function getCollection(id: string): Promise<CollectionRecord | null> {
+  const db = await openDatabase();
+  return ((await req(db.transaction('collections').objectStore('collections').get(id))) as CollectionRecord | undefined) ?? null;
+}
+
+/** Alphabetical by name. */
+export async function listCollections(): Promise<CollectionRecord[]> {
+  const db = await openDatabase();
+  const all = (await req(db.transaction('collections').objectStore('collections').getAll())) as CollectionRecord[];
+  return all.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function deleteCollectionRecord(id: string): Promise<void> {
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction('collections', 'readwrite');
+    tx.objectStore('collections').delete(id);
+    await done(tx);
+  } catch (err) {
+    wrap(err, 'delete the collection');
+  }
 }

@@ -473,7 +473,7 @@ export function styleLabel(style: TemplateStyle): string {
 export function templateLayers(tpl: StarterTemplate): Layer[] {
   const b = builder(tpl.palette);
   const design = tpl.build(b);
-  return [...design, ...detailLayers(b, tpl.clothingType, { ...inferDetail(tpl), ...tpl.detail }, design.length)];
+  return [...design, ...detailLayers(b, tpl.clothingType, { ...inferDetail(tpl), ...tpl.detail }, design)];
 }
 
 /**

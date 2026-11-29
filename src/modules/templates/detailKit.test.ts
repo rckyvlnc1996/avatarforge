@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { applyPalette } from '../core/palette';
 import type { GradientLayer, Layer, PatternLayer, ShapeLayer } from '../core/schema';
 import { builder, region, SHADE, SHINE } from './builders';
-import { bothLimbsBand, crease, detailLayers, inferDetail, innerFace, limbShade, MAX_TEMPLATE_LAYERS, seam, shadeGrad, toneFor } from './detailKit';
+import { bothLimbsBand, crease, overlapShadows, detailLayers, inferDetail, innerFace, limbShade, MAX_TEMPLATE_LAYERS, seam, shadeGrad, toneFor } from './detailKit';
 import { STARTER_TEMPLATES, templateLayers } from './library';
 
 const b = builder({ primary: '#3355aa', secondary: '#ffffff', accent: '#ff0066' });
 const DETAIL = /^(Shading|Highlight|Fold|Stitching|Fabric) · /;
+const filler = (n: number): Layer[] => Array.from({ length: n }, (_, i) => b.fill(region('torso-F'), 'primary', `Block ${i}`));
 const isDetail = (l: Layer) => DETAIL.test(l.name);
 const colours = (l: Layer) => ['color', 'background', 'from', 'to', 'fill', 'stroke'].map((k) => (l as unknown as Record<string, unknown>)[k]).filter((v): v is string => typeof v === 'string');
 
@@ -57,6 +58,16 @@ describe('detail kit geometry', () => {
     expect(toneFor('#111111').shine).toBeGreaterThan(toneFor('#ffffff').shine);
   });
 
+  it('adds soft shadows under overlapping pieces and inside cuffs', () => {
+    const pocket = b.shape('rect', { x: 250, y: 120, w: 30, h: 28 }, 'primary', 'Chest pocket');
+    const cuff = b.fill({ x: 19, y: 470, w: 262, h: 13 }, 'secondary', 'Right cuff');
+    const logo = b.shape('star', { x: 300, y: 100, w: 20, h: 20 }, 'accent', 'Logo');
+    const [under, inside, ...rest] = overlapShadows(b, [pocket, cuff, logo], 0.3).flatMap((g) => g.layers);
+    expect(rest).toEqual([]);
+    expect(under).toMatchObject({ name: 'Shading · under chest pocket', x: 250, y: 148, width: 30, angle: 90, locked: true });
+    expect(inside).toMatchObject({ name: 'Shading · inside right cuff', y: 470 });
+  });
+
   it('guesses fabric and cut from tags', () => {
     const base = { name: 'X', style: 'casual', clothingType: 'pants' as const };
     expect(inferDetail({ ...base, id: 'a', tags: ['jeans'] })).toMatchObject({ fabric: 'denim', cut: 'trousers' });
@@ -66,14 +77,14 @@ describe('detail kit geometry', () => {
   });
 
   it('gives T-shirts no shading (they are transparent decals)', () => {
-    expect(detailLayers(b, 'tshirt', inferDetail({ id: 't', name: 't', style: 'casual', clothingType: 'tshirt' }), 3)).toEqual([]);
+    expect(detailLayers(b, 'tshirt', inferDetail({ id: 't', name: 't', style: 'casual', clothingType: 'tshirt' }), [])).toEqual([]);
   });
 
   it('keeps the most important shading when the layer budget is tight', () => {
     const spec = inferDetail({ id: 's', name: 's', style: 'casual', clothingType: 'shirt' });
-    const tight = detailLayers(b, 'shirt', spec, MAX_TEMPLATE_LAYERS - 4).map((l) => l.name);
+    const tight = detailLayers(b, 'shirt', spec, filler(MAX_TEMPLATE_LAYERS - 4)).map((l) => l.name);
     expect(tight).toEqual(['Shading · right sleeve turn', 'Shading · left sleeve turn', 'Shading · body right side', 'Shading · body left side']);
-    expect(detailLayers(b, 'shirt', spec, MAX_TEMPLATE_LAYERS)).toEqual([]);
+    expect(detailLayers(b, 'shirt', spec, filler(MAX_TEMPLATE_LAYERS))).toEqual([]);
   });
 });
 

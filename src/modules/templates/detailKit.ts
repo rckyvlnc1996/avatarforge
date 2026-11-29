@@ -1,7 +1,7 @@
 import type { ClothingType } from '../core/clothing';
 import type { Layer } from '../core/schema';
 import { clearOf, locked, region, SHADE, SHINE, type Builder, type Limb } from './builders';
-import { CLASSIC_TEMPLATE, type Face, type Rect } from './geometry';
+import { CLASSIC_TEMPLATE, getRegion, regionAt, type Face, type Rect } from './geometry';
 
 /**
  * Detail kit: depth, folds, stitching and fabric feel for the starter templates, built only from the existing layer
@@ -250,7 +250,7 @@ export function fabricLayers(b: Builder, fabric: Fabric, clothing: ClothingType,
 
 // ---------- the shading pass ----------
 
-interface Group {
+export interface Group {
   /** Lower = more important (kept first when the layer budget is tight). */
   pri: number;
   /** Stacking: fabric 10, shading 20, folds 25, highlights 30, stitching 40. */
@@ -319,7 +319,7 @@ function pantsGroups(b: Builder, s: number, h: number, cut: Cut): Group[] {
   const groups: Group[] = [
     { pri: 1, order: 20, layers: LIMBS.map((l) => limbShade(b, l, s * 1.1, 'leg turn')) },
     ...torsoGroups(b, s, h, 'hips'),
-    { pri: 6, order: 20, layers: [shadeGrad(b, torsoSidesBand(TF.y, 12), 'under waistband', 90, s)] },
+    { pri: 6, order: 20, layers: [shadeGrad(b, torsoSidesBand(TF.y, 12), 'waist top', 90, s)] },
     { pri: 7, order: 20, layers: [shadeGrad(b, bothLimbsBand(limbTop, 18), 'leg tops', 90, s * 0.9)] },
     { pri: 8, order: 30, layers: [shineGrad(b, torsoSidesBand(TF.y + 12, 34), 'hips', 90, h * 0.9)] },
     { pri: 10, order: 20, layers: [shadeGrad(b, bothLimbsBand(limbBottom - 20, 20), 'hems', 270, s)] },
@@ -361,6 +361,51 @@ function pantsGroups(b: Builder, s: number, h: number, cut: Cut): Group[] {
     groups.push({ pri: 20, order: 40, layers: [seam(b, mx + 9, TF.y + 12, 44, 'v', 'fly', 2)] });
   }
   return groups;
+}
+
+/** Pieces that sit on top of the garment and cast a shadow below them. */
+const ON_TOP = /pocket|flap|belt|waistband|collar|patch|yoke|hood|strap|sash|obi|bib|apron|lapel|tabard|panel|armor|plate|cape/i;
+/** Separate bands the garment above overhangs (shadow just inside their top edge). */
+const UNDER = /cuff|hem band|rib|boot|sock|legging/i;
+const MAX_OVERLAP_SHADOWS = 8;
+
+/**
+ * Ambient occlusion where one piece overlaps another, derived from the design's own layers: a soft strip below
+ * pockets, flaps, belts, collars and the like, a dark offset under pocket lines, and a shade inside the top of cuffs
+ * and hem bands. Rotated shapes are skipped (their bottom edge isn't horizontal).
+ */
+export function overlapShadows(b: Builder, design: Layer[], s: number): Group[] {
+  const out: Group[] = [];
+  const seen = new Set<string>();
+  for (const l of design) {
+    if (out.length >= MAX_OVERLAP_SHADOWS) break;
+    if (!l.visible || l.locked || l.rotation || l.opacity < 0.3 || (l.type !== 'fill' && l.type !== 'shape' && l.type !== 'pattern')) continue;
+    const name = l.name.toLowerCase();
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const clip = l.clipRegionId ?? undefined;
+    if (l.type === 'shape' && l.shape === 'line') {
+      if (!/pocket/.test(name) || !l.stroke) continue;
+      out.push({ pri: 10 + out.length / 100, order: 20, layers: [locked(b.line(l.x, l.y + 1.5, l.x + l.width, l.y + l.height + 1.5, SHADE, l.strokeWidth, `Shading · under ${name}`, { opacity: Math.min(0.5, s * 1.3), clip }))] });
+      continue;
+    }
+    if (l.type === 'shape' && l.shape !== 'rect' && l.shape !== 'ellipse') continue;
+    if (l.width < 8 || l.height < 3) continue;
+    const under = UNDER.test(name);
+    if (!under && !ON_TOP.test(name)) continue;
+    const y = under ? l.y : l.y + l.height;
+    const h = Math.min(6, 559 - y);
+    const probe = regionAt(l.x + l.width / 2, y + 1) ?? regionAt(l.x + 2, y + 1);
+    if (h <= 0 || !probe || (clip && clip !== 'canvas' && !getRegion(clip))) continue;
+    const rect = { x: l.x, y, w: l.width, h };
+    if (l.type === 'shape' && l.shape === 'ellipse' && !under) {
+      const e = { x: l.x + l.width * 0.15, y: y - 1, w: l.width * 0.7, h: 6 };
+      out.push({ pri: 10 + out.length / 100, order: 20, layers: [locked(b.shape('ellipse', e, SHADE, `Shading · under ${name}`, { opacity: s * 0.9, clip }))] });
+      continue;
+    }
+    out.push({ pri: 10 + out.length / 100, order: 20, layers: [shadeGrad(b, rect, `${under ? 'inside' : 'under'} ${name}`, 90, s * (under ? 0.9 : 1.1), { clip })] });
+  }
+  return out;
 }
 
 function select(groups: Group[], budget: number): Layer[] {
@@ -408,7 +453,7 @@ export function inferDetail(t: { id: string; name: string; tags?: string[]; styl
  * never takes the template past MAX_TEMPLATE_LAYERS. T-shirts get none: they are transparent decals, and shading would
  * tint the shirt underneath instead of the graphic.
  */
-export function detailLayers(b: Builder, clothing: ClothingType, spec: DetailSpec, used: number): Layer[] {
+export function detailLayers(b: Builder, clothing: ClothingType, spec: DetailSpec, design: Layer[]): Layer[] {
   if (clothing === 'tshirt') return [];
   const base = toneFor(b.palette.primary);
   const s = base.shade * spec.strength;
@@ -416,5 +461,6 @@ export function detailLayers(b: Builder, clothing: ClothingType, spec: DetailSpe
   const groups = clothing === 'pants' ? pantsGroups(b, s, h, spec.cut) : shirtGroups(b, s, h);
   const fabric = fabricLayers(b, spec.fabric, clothing, { shade: s, shine: h });
   if (fabric.length) groups.push({ pri: 3, order: 10, layers: fabric });
-  return select(groups, Math.max(0, MAX_TEMPLATE_LAYERS - used));
+  groups.push(...overlapShadows(b, design, s));
+  return select(groups, Math.max(0, MAX_TEMPLATE_LAYERS - design.length));
 }

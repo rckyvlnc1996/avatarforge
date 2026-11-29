@@ -60,6 +60,8 @@ Used by the 3D Accessory Studio (`src/modules/accessories/limits.ts` carries the
   (*not centred: Classic hair 2 up / 3 down; Classic waist 1.5 up / 2 down; the hair and back depth offsets are only
   on the page, not copied here, so AvatarForge checks those as centred, which is the stricter reading for one side.)
   Normal (Rthro) and Slender tables are smaller and also on the page (e.g. Normal Hat 1.87 × 2.5 × 1.87).
+  The hair generator (src/modules/accessories/hair.ts) keeps every vertex inside the Classic hair box above,
+  measured from HairAttachment; hair checks use the Hair row and the same 4k-triangle limit.
 - **Marketplace textures:** "Rigid accessory textures for Marketplace assets cannot exceed **2048x2048** resolution."
 - **Attachment names** (must match the accessory type exactly): Hat `HatAttachment`; Hair `HairAttachment`;
   Back `BodyBackAttachment`; Waist `WaistFrontAttachment`, `WaistCenterAttachment`, `WaistBackAttachment`;

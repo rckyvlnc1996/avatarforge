@@ -348,6 +348,20 @@ _Last updated: 2026-11-30_
   undo stack, studio journey (create → parts → undo/redo → checks → export note).
 - Known limits: attachment positions on our blocky avatar are approximations; materials are preview-only; the 3D view and
   gestures need a phone check (jsdom has no WebGL). Old `#/edit/<id>` links to an accessory redirect to `#/accessory/<id>` (and the reverse).
+- **Hair (schema v7, migration 6 → 7)**: 24 original procedural hair kinds in src/modules/accessories/hair.ts — a scalp
+  base plus style modules (buzz, short crop, spikes, side fringe, curtain bangs, undercut, mohawk, side shave, wolf cut,
+  wavy medium, bob, hime cut, long straight, long wavy, high/low ponytail, twin tails, space buns, bun, braid, twin braids,
+  curly volume, locs) on HairAttachment. Parts carry a `hair` shape (length, volume, fringe side, part side, curl, tilt;
+  strand count = `count`); designs carry `hairColor` (root, optional two-tone tip, optional highlights), applied as
+  vertex colours in the preview and the GLB. Closed, smooth-shaded solids sized for our blocky head; segment counts
+  adapt to the strand count (each style ≤ 2,600 triangles at max sliders) and every vertex stays inside the verified
+  Classic hair box (3 × 5 × 3.5, 2 up / 3 down). New "Soft sheen" material (preview only). 26 hair presets (13 typically
+  worn by women, 13 by men) under a "Hair" category with neutral chips (Long, Medium, Short, Updos, Textured, Anime) plus
+  "Women’s picks"/"Men’s picks" (nothing is gated). Studio: "Add hair" grid, hair style sliders, a Hair colour row under
+  the 3D view (natural + fantasy swatches, custom, two-tone, highlights); the camera frames the head when hair is edited.
+- Fix: saving no longer turns part `count` 0 into 1 (beanie without pompom, backpack without pockets, bob without
+  ridges); per-kind minimum `minPartCount` in schema.ts.
+- Hair still needs a phone check: look of each style on the avatar, framing, colour row scrolling.
 
 ## Anime-inspired template collection ✅
 - 43 more original starters (library now 100): 17 anime-inspired Shirts (gakuran, haori, shrine-maiden-inspired wrap top,

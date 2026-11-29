@@ -159,6 +159,15 @@ export const torsoSides = (): Rect => torsoBand(region('torso-F').y, region('tor
 /** The side of each limb that faces away from the body (outer seam): right limb's R face, left limb's L face. */
 export const outerFace = (limb: 'right' | 'left') => region(limb === 'right' ? 'right-R' : 'left-L');
 
+/** Detail tints: a hue-shifted near-black for shadows and a warm white for highlights (never pure #000 / #fff). */
+export const SHADE = '#1e1b2e';
+export const SHINE = '#fffaf0';
+/** The same tint, fully transparent (gradients fade to it so the colour never shifts on the way). */
+export const clearOf = (hex: `#${string}`): `#${string}` => `#${hex.slice(1, 7)}00`;
+
+/** Marks a detail layer as locked: it still recolours and can be shown/hidden, but taps go to the design below. */
+export const locked = <L extends Layer>(l: L): L => ({ ...l, locked: true });
+
 export const inset = (r: Rect, d: number): Rect => ({ x: r.x + d, y: r.y + d, w: r.w - d * 2, h: r.h - d * 2 });
 
 /** Base colours for a classic Shirt/Pants: the whole torso and both limbs. */
@@ -193,19 +202,32 @@ export function plaid(b: Builder, rect: Rect, band: Paint, line: Paint, size: nu
 
 /** Knitted rib (vertical fine stripes) for cuffs, hems and collars. */
 export const ribbing = (b: Builder, rect: Rect, color: Paint, name: string, opacity = 0.3): Layer =>
-  b.pattern(rect, 'stripes', color, null, 6, name, { angle: 90, opacity });
+  b.pattern(rect, 'stripes', color, null, 5, name, { angle: 90, opacity });
 
-/** A column of round buttons / snaps. */
+/** A column of round buttons / snaps, each with a soft rim shadow and a small top-left shine (see detailKit.ts). */
 export function buttons(b: Builder, x: number, y: number, count: number, gap: number, color: Paint, name: string, size = 7, opts: LayerOpts = {}): Layer[] {
-  return Array.from({ length: count }, (_, i) =>
-    b.shape('ellipse', { x: x - size / 2, y: y + i * gap, w: size, h: size }, color, `${name} ${i + 1}`, opts),
-  );
+  return Array.from({ length: count }, (_, i) => shinyButton(b, x, y + i * gap + size / 2, size, color, `${name} ${i + 1}`, opts)).flat();
 }
 
-/** Zip line with a small pull tab. */
+/** One button centred on (x, y): the button with a darker rim, plus a shine dot (locked, named "Highlight · …"). */
+export function shinyButton(b: Builder, x: number, y: number, size: number, color: Paint, name: string, opts: LayerOpts = {}): Layer[] {
+  const s = Math.max(2, size * 0.34);
+  return [
+    b.shape('ellipse', { x: x - size / 2, y: y - size / 2, w: size, h: size }, color, name, { ...opts, stroke: `${SHADE}73`, strokeWidth: Math.max(1, size / 7) }),
+    locked(b.shape('ellipse', { x: x - size * 0.3, y: y - size * 0.32, w: s, h: s }, SHINE, `Highlight · ${name.toLowerCase()}`, { ...opts, opacity: 0.55 })),
+  ];
+}
+
+/**
+ * Zip: a soft shadow under the tape, metal-look teeth (fine stripes, so it stays one layer however long), the split
+ * down the middle and a pull tab with a shine. Teeth are 6px wide so they still read at avatar scale.
+ */
 export const zip = (b: Builder, x: number, y1: number, y2: number, color: Paint, name = 'Zip'): Layer[] => [
-  b.line(x, y1, x, y2, color, 3, name),
-  b.shape('rect', { x: x - 3, y: y1 + 4, w: 6, h: 12 }, color, `${name} pull`),
+  locked(b.line(x + 1, y1, x + 1, y2, SHADE, 7, `Shading · ${name.toLowerCase()} tape`, { opacity: 0.22 })),
+  b.pattern({ x: x - 3, y: y1, w: 6, h: y2 - y1 }, 'stripes', color, null, 4, name),
+  locked(b.line(x, y1, x, y2, SHADE, 1, `Shading · ${name.toLowerCase()} split`, { opacity: 0.45 })),
+  b.shape('rect', { x: x - 3.5, y: y1 + 4, w: 7, h: 13 }, color, `${name} pull`, { stroke: `${SHADE}80`, strokeWidth: 1 }),
+  locked(b.shape('rect', { x: x - 2, y: y1 + 5.5, w: 2, h: 8 }, SHINE, `Highlight · ${name.toLowerCase()} pull`, { opacity: 0.5 })),
 ];
 
 /** Puffer quilting: soft light-to-shadow fade on each row, so the band reads as padded. */

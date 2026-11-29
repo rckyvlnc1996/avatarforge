@@ -291,18 +291,13 @@ export const ANIME_SHIRTS: StarterTemplate[] = [
     palette: { primary: '#fff7ed', secondary: '#c2410c', accent: '#1e3a8a' },
     build: (b) => [
       ...classicBase(b, 'primary', 'primary', 'sleeve'),
+      // Scattered petals all over (one pattern layer), with three full blossoms on the body.
+      b.pattern({ x: 0, y: 0, w: 585, h: 559 }, 'dots', 'secondary', null, 22, 'Petal scatter', { opacity: 0.4, angle: 20 }),
       ...[
-        [F.x + 24, F.y + 30, 'torso-F'],
-        [F.x + 100, F.y + 92, 'torso-F'],
-        [B.x + 30, B.y + 40, 'torso-B'],
-        [B.x + 96, B.y + 20, 'torso-B'],
-        [B.x + 70, B.y + 92, 'torso-B'],
-        [TR.x + 32, TR.y + 40, 'torso-R'],
-        [TL.x + 32, TL.y + 50, 'torso-L'],
-      ].flatMap(([x, y, clip], i) => blossom(b, x as number, y as number, 30, 'secondary', 'primary', `Blossom ${i + 1}`, clip as string)),
-      ...bothLimbs((limb, n) =>
-        [0, 1].flatMap((i) => blossom(b, region(`${limb}-F`).x + 20 + i * 24, RF.y + 30 + i * 46, 24, 'secondary', 'primary', `${n} sleeve blossom ${i + 1}`)),
-      ),
+        [F.x + 30, F.y + 34, 'torso-F'],
+        [B.x + 34, B.y + 40, 'torso-B'],
+        [B.x + 92, B.y + 86, 'torso-B'],
+      ].flatMap(([x, y, clip], i) => blossom(b, x as number, y as number, 36, 'secondary', 'primary', `Blossom ${i + 1}`, clip as string)),
       ...wrapCollar(b, 'accent', null, 8),
       ...sash(b, hemY - 34, 28, 'accent', 'secondary', 'Obi'),
       b.shape('triangle', { x: mx + 26, y: hemY - 32, w: 10, h: 10 }, 'secondary', 'Charm ear left'),

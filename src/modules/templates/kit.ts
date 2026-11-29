@@ -2,6 +2,7 @@ import type { ClothingType } from '../core/clothing';
 import type { Palette } from '../core/palette';
 import type { Layer } from '../core/schema';
 import { limbBand, region, type Builder } from './builders';
+import type { DetailSpec } from './detailKit';
 
 /** Shared types and shortcuts for writing starter templates (see library.ts and the starters-*.ts files). */
 
@@ -27,7 +28,7 @@ export const TEMPLATE_CREATOR = 'AvatarForge';
  * Bump when existing templates change how they look, so cached previews are rebuilt. A template can also carry its
  * own `version` for a one-off change.
  */
-export const TEMPLATE_LIBRARY_VERSION = 3;
+export const TEMPLATE_LIBRARY_VERSION = 4;
 
 export interface StarterTemplate {
   id: string;
@@ -49,6 +50,8 @@ export interface StarterTemplate {
   isNew?: boolean;
   /** Id of the other half of an outfit set (same style and colours). */
   matches?: string;
+  /** Overrides the fabric / cut / shading strength guessed from the id and tags (see detailKit.ts). */
+  detail?: Partial<DetailSpec>;
   /** Per-template look version (part of the preview cache key). */
   version?: number;
 }

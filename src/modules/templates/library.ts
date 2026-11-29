@@ -3,6 +3,7 @@ import { applyPalette, type Palette } from '../core/palette';
 import { createProjectDocument, type Layer, type ProjectDocument } from '../core/schema';
 import { builder, classicBase, limbBand, limbSides, outerFace, region, torsoBand, torsoSides } from './builders';
 import { B, cuffs, cuffY, cx, F, hemY, LF, neckY, RF, sideFaces, t, TEMPLATE_STYLES, U, type StarterTemplate, type TemplateStyle } from './kit';
+import { detailLayers, inferDetail } from './detailKit';
 import { ANIME_PANTS, ANIME_SHIRTS, ANIME_TSHIRTS, MORE_ILLUSION, MORE_PANTS, MORE_SHIRTS, MORE_TSHIRTS, VARIETY_TEMPLATES } from './starters';
 
 export { TEMPLATE_CREATOR, TEMPLATE_LIBRARY_VERSION, TEMPLATE_LICENSE, TEMPLATE_STYLES, type StarterTemplate, type TemplateStyle } from './kit';
@@ -465,9 +466,14 @@ export function styleLabel(style: TemplateStyle): string {
   return TEMPLATE_STYLES.find((s) => s.id === style)?.label ?? style;
 }
 
-/** The template's layers built with its own default colours (fresh ids). */
+/**
+ * The template's layers built with its own default colours (fresh ids), with the detail pass (shading, folds,
+ * stitching, fabric) on top. Detail layers are locked and use transparent tints, so recolouring keeps the depth.
+ */
 export function templateLayers(tpl: StarterTemplate): Layer[] {
-  return tpl.build(builder(tpl.palette));
+  const b = builder(tpl.palette);
+  const design = tpl.build(b);
+  return [...design, ...detailLayers(b, tpl.clothingType, { ...inferDetail(tpl), ...tpl.detail }, design.length)];
 }
 
 /**

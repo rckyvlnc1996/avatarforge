@@ -1,4 +1,4 @@
-import { bothLimbs, buttons, classicBase, limbBand, limbSides, outerFace, petals, polyline, region, ribbing, torsoBand, torsoSides } from './builders';
+import { bothLimbs, buttons, classicBase, limbBand, limbSides, outerFace, polyline, region, ribbing, torsoBand, torsoSides } from './builders';
 import { blossom, bodyBand, bx, frill, mx, puffSleeves, ringCollar, sparkle, wristCuffs } from './animeKit';
 import { B, cuffY, F, hemY, neckY, RF, tNew, U, type StarterTemplate } from './kit';
 
@@ -147,16 +147,15 @@ export const VARIETY_TEMPLATES: StarterTemplate[] = [
     palette: { primary: '#9f1239', secondary: '#ffffff', accent: '#0f766e' },
     build: (b) => [
       ...classicBase(b, 'primary', 'primary', 'sleeve'),
-      b.pattern(torsoSides(), 'stripes', '#000000', null, 6, 'Knit texture', { angle: 90, opacity: 0.08 }),
       ...bodyBand(b, 0, 40, 'accent', 'Yoke'),
       ...bodyBand(b, 40, 4, 'secondary', 'Yoke line'),
       b.pattern(torsoBand(F.y + 8, 24), 'zigzag', 'secondary', null, 12, 'Yoke zigzag'),
       ...bothLimbs((limb, n) => [b.pattern(limbBand(limb, RF.y + 8, 24), 'zigzag', 'secondary', null, 12, `${n} yoke zigzag`)]),
       ...[F.x + 30, F.x + 98, B.x + 30, B.x + 98].flatMap((x, i) => [
-        ...petals(b, x, F.y + 72, 6, 9, 4, 14, 'secondary', `Snowflake ${i + 1} arm`),
-        b.shape('ellipse', { x: x - 3, y: F.y + 69, w: 6, h: 6 }, 'secondary', `Snowflake ${i + 1} centre`),
+        // Six arms from three crossing strokes keeps each snowflake to three layers.
+        ...[0, 60, 120].map((r, j) => b.shape('ellipse', { x: x - 2.5, y: F.y + 56, w: 5, h: 32 }, 'secondary', `Snowflake ${i + 1} arm ${j + 1}`, { rotation: r })),
       ]),
-      ...[0, 1, 2, 3, 4, 5, 6].map((i) => b.shape('diamond', { x: F.x + 4 + i * 18, y: F.y + 104, w: 14, h: 14 }, 'secondary', `Diamond ${i + 1}`)),
+      b.pattern(torsoBand(F.y + 104, 14), 'checks', 'secondary', null, 10, 'Diamond band', { angle: 45 }),
       b.fill(torsoBand(hemY - 14, 14), 'accent', 'Rib hem'),
       ribbing(b, torsoBand(hemY - 14, 14), 'secondary', 'Hem rib', 0.3),
       ...wristCuffs(b, 'accent', 14, 'Rib cuff'),

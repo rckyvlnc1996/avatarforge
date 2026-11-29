@@ -112,6 +112,12 @@ export class AvatarScene {
     if (!paused) this.dirty = true;
   }
 
+  /** Exact output scale (e.g. 1 for a fixed-size product thumbnail). Call before resize(). */
+  setPixelRatio(ratio: number) {
+    this.renderer.setPixelRatio(ratio);
+    this.dirty = true;
+  }
+
   resize(width: number, height: number) {
     if (width <= 0 || height <= 0) return;
     this.renderer.setSize(width, height, false);

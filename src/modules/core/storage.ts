@@ -5,9 +5,10 @@ import { migrateProject, type ProjectDocument } from './schema';
  * - projects: full ProjectDocument JSON, keyed by id
  * - versions: snapshots for version history, indexed by projectId
  * - assets:   binary assets (images, paint layers, thumbnails), indexed by projectId
+ * - exports:  export history records (no file contents), indexed by projectId (added in DB version 2)
  */
 export const DB_NAME = 'avatarforge';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export type VersionReason = 'created' | 'autosave' | 'before-restore' | 'manual';
 
@@ -30,6 +31,22 @@ export interface AssetRecord {
   height: number;
   size: number;
   assetType: 'image' | 'paint' | 'thumbnail';
+  createdAt: string;
+}
+
+/** One generated export file. The file itself is handed to the user (download/share) and not kept. */
+export interface ExportRecord {
+  id: string;
+  projectId: string;
+  /** What was exported. */
+  exportType: 'clothing' | 'thumbnail' | 'backup';
+  format: 'png' | 'json';
+  fileName: string;
+  width: number | null;
+  height: number | null;
+  size: number;
+  /** Validation outcome at export time (clothing exports only). */
+  validation: { passed: number; warnings: number; failures: number } | null;
   createdAt: string;
 }
 
@@ -74,6 +91,9 @@ export function openDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('assets')) {
         db.createObjectStore('assets', { keyPath: 'id' }).createIndex('projectId', 'projectId');
+      }
+      if (!db.objectStoreNames.contains('exports')) {
+        db.createObjectStore('exports', { keyPath: 'id' }).createIndex('projectId', 'projectId');
       }
     };
     open.onsuccess = () => {
@@ -158,13 +178,13 @@ export async function listProjects(): Promise<ProjectDocument[]> {
   return docs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-/** Deletes a project together with its versions and assets in one transaction. */
+/** Deletes a project together with its versions, assets and export history in one transaction. */
 export async function deleteProjectRecords(id: string): Promise<void> {
   try {
     const db = await openDatabase();
-    const tx = db.transaction(['projects', 'versions', 'assets'], 'readwrite');
+    const tx = db.transaction(['projects', 'versions', 'assets', 'exports'], 'readwrite');
     tx.objectStore('projects').delete(id);
-    for (const store of ['versions', 'assets'] as const) {
+    for (const store of ['versions', 'assets', 'exports'] as const) {
       const index = tx.objectStore(store).index('projectId');
       const keys = await req(index.getAllKeys(IDBKeyRange.only(id)));
       for (const key of keys) tx.objectStore(store).delete(key);
@@ -248,4 +268,25 @@ export async function deleteAssets(ids: Iterable<string>): Promise<void> {
   } catch (err) {
     wrap(err, 'clean up unused images');
   }
+}
+
+// ---------- export history ----------
+
+export async function putExport(record: ExportRecord): Promise<void> {
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction('exports', 'readwrite');
+    tx.objectStore('exports').put(record);
+    await done(tx);
+  } catch (err) {
+    wrap(err, 'save the export history');
+  }
+}
+
+/** Newest first. */
+export async function listExports(projectId: string): Promise<ExportRecord[]> {
+  const db = await openDatabase();
+  const index = db.transaction('exports').objectStore('exports').index('projectId');
+  const all = await req(index.getAll(IDBKeyRange.only(projectId)) as IDBRequest<ExportRecord[]>);
+  return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

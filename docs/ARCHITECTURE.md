@@ -95,6 +95,19 @@ Boundary rules:
 - Roblox facts shown in the UI live in `src/modules/publishing/robloxFacts.ts` with a verified date; sources and
   unknowns are in `docs/ROBLOX_REFERENCES.md`.
 
+## Products and Forge Academy (Milestone 9)
+- `core/product.ts`: categories, colour variations (a full duplicate recoloured through `applyPalette`, linked with
+  `product.variantOf`), outfit sets (a shared `product.outfitId`), saved product pictures and collections (own IndexedDB
+  store). `products/matching.ts` plans the matching piece: other clothing type, same style (from the `template:` tag, a
+  style tag or the category), the source palette by role; it's built from a starter template so it stays editable.
+- Copies (duplicate, restored backup) keep the category and pictures but drop variant/outfit links (`productForCopy`).
+- `core/events.ts` is a tiny in-memory event bus. Screens report real actions (project created, layer added, export
+  saved, …) and the app reports route changes. Nothing is sent anywhere.
+- Forge Academy (`academy/`): `engine.ts` is pure (steps advance only on a matching event or route; skip/back/resume),
+  `store.ts` keeps the running tutorial and progress (small UI state in localStorage), `TutorialOverlay` highlights the
+  real control via `data-tour` attributes and shows a card at the top or bottom so it never covers the target or blocks
+  taps. Adding a tutorial = adding a `data-tour` attribute and a step definition.
+
 ### Roblox authorization (future, not built)
 The Open Cloud Assets API doesn't list classic clothing for upload (checked 2026-11-29), so there is no API upload.
 If a supported asset type is added later (e.g. 3D accessories, or if Roblox adds clothing):

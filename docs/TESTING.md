@@ -18,6 +18,11 @@
   unit tests; jsdom has no WebGL, so the screen test covers the no-WebGL fallback, errors, pairing and routing.
 - Publishing: status transitions, "changed since export", fingerprint stability, checklist persistence, listing checks,
   schema v4 migration (unit) and the Publishing Assistant screen (component).
+- Products: schema v5 migration, collections CRUD and the IndexedDB v2→v3 upgrade, colour variations (only colour-role
+  layers change), matching-piece planning and creation (type, style, palette reuse, outfit link), outfit sets, product
+  pictures kept by copies; Product and Collections screens (component).
+- Forge Academy: the step engine (advance only on the real event, route matching, skip/back, resume, progress parsing),
+  tutorial definitions, and a full tutorial run with the coach-mark overlay and the Academy list (component).
 - `npm run verify:template` (network) re-checks the Shirt/Pants template regions against Roblox's official files.
 
 ### Templates, Guided and modes checklist (Milestone 4)
@@ -67,6 +72,18 @@
 7. Change the design in the editor, come back: "The design changed after your last export" and status **Editing**.
 8. Set **Rejected** with a note → it appears at the top of History as "You updated this".
 9. Projects → **Publishing status** filter; Home shows a **Publishing** section for exported/submitted items.
+
+### Products and Academy checklist (Milestone 9)
+1. Projects → ⋯ on a template-made Shirt → **Product page**. Type an item name; open the Publishing Assistant: the
+   same name is there.
+2. **Make 3D product pictures** → front and back pictures appear and stay after reopening.
+3. **+ Make a colour variation** → Ocean → a new “… – Ocean” design appears in the list; the original is unchanged.
+4. **+ Create matching pants** → new pants in the same colours; **Wear together** opens the 3D avatar wearing both.
+5. Add the design to a new collection; Projects → **Collections** shows it; remove it; delete the collection
+   (asks first; the designs stay).
+6. Home → **Forge Academy** → **Your first shirt**: the ring points at Create, then Classic Shirt, Fill, + Add and 3D;
+   each step moves on only after you do it. Try Back, Skip step and Exit, then Resume.
+7. The coach card never covers the highlighted button (it moves to the top when the target or a sheet is low).
 
 ## Planned
 - Browser tests (Playwright) for the acceptance journeys run in GitHub Actions, since a phone can't run a headless browser

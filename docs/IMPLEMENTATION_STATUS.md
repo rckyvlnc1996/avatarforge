@@ -13,8 +13,8 @@ _Last updated: 2026-11-29_
 | 6 | AI Design Assistant | ⏸️ Paused by owner (shown as “Coming soon”) |
 | 7 | Export Center | ✅ Done (needs a check on the phone) |
 | 8 | Roblox Publishing Assistant | ✅ Done (needs a check on the phone) |
-| 9 | Forge Academy and product preparation | ⏳ Next |
-| 10 | Cloud sync and production readiness | — |
+| 9 | Forge Academy and product preparation | ✅ Done (needs a check on the phone) |
+| 10 | Cloud sync and production readiness | ⏳ Next |
 
 ## Milestone 0 — Repository and architecture
 - Vite 8 + React 19 + TypeScript 6 (strict), ESLint flat config, Vitest + jsdom + Testing Library + fake-indexeddb.
@@ -215,3 +215,24 @@ _Last updated: 2026-11-29_
 - Test exporting on the phone: PNG download/share, product pictures, backup and restore (checklist in `TESTING.md`).
 - Test the Publishing Assistant on the phone (checklist in `TESTING.md`).
 - Optional: Supabase project for accounts (the app works in local mode without it).
+
+## Milestone 9 — Forge Academy and product preparation
+- **Schema v5** (migration from v4): `product` = category, `variantOf`/`variantName`, `outfitId`, `pictureAssetIds`. The item
+  name and description stay in `publishing.listing` (shared with the Publishing Assistant, not duplicated).
+- **IndexedDB v3**: `collections` store; deleting a project removes it from collections. New asset type `product`.
+- **Product page** (`#/product/<id>`, from the project screen and the ⋯ sheet): 3D product pictures (front + back,
+  saved with the design), item name/description, category, colour variations, outfit set, collections.
+- **Colour variations**: an independent copy recoloured through colour roles (only role layers change), linked to the
+  original. Designs without colour roles get a clear explanation instead.
+- **Matching pants/shirt**: picks a starter of the same style (or an everyday one; never illusion by accident), uses
+  the source's colours by role, copies the category and links both as an outfit set. **Wear together** opens the 3D
+  preview with both (`#/preview/<id>?with=<other>`).
+- **Collections** (`#/collections`, from Projects and Home): create, rename, delete (confirmed; designs stay), add and
+  remove designs, outfit sets grouped with Wear together.
+- **Forge Academy** (`#/academy`, from Home and Profile): Your first shirt, Your first pants, A matching outfit, Layers,
+  Export for Roblox, Your first upload, and Forge AI (locked, coming soon). Coach marks highlight the real control and
+  each step finishes only when the user really does it (app events/routes). Back, Skip step, Exit; progress and resume
+  saved on the device.
+- Tests: products (core, matching, screens) and Academy (engine, definitions, overlay run, list).
+- Known limits: product pictures need WebGL (a clear message otherwise); the coach ring needs the target on screen (a
+  hint is shown when it isn't); jsdom can't test real layout, so the ring placement needs a phone check.

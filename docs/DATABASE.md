@@ -10,7 +10,13 @@ Database `avatarforge`, see `src/modules/core/storage.ts`.
 | `assets` | `id` | `projectId` | Imported images as Blobs with format, dimensions, size |
 | `exports` | `id` | `projectId` | Export history `{ exportType, format, fileName, width, height, size, validation, createdAt }` (no file contents; added in DB version 2, Milestone 7) |
 
-Deleting a project removes its versions, assets and export history in one transaction.
+| `collections` | `id` | — | Collections `{ id, name, projectIds, createdAt, updatedAt }` (added in DB version 3, Milestone 9) |
+
+Deleting a project removes its versions, assets and export history in one transaction and takes it out of every
+collection. Assets have `assetType` `image`, `paint`, `thumbnail` or `product` (3D product pictures, Milestone 9).
+
+Project documents are schema v5 (Milestone 9 added `product`: category, `variantOf`/`variantName`, `outfitId`,
+`pictureAssetIds`). The item name and description live only in `publishing.listing`.
 
 ### Backup file (`.avatarforge.json`, Milestone 7)
 `{ kind: "avatarforge-project-backup", backupVersion: 1, app, exportedAt, project, assets: [{ id, format, width, height, assetType, data (base64) }] }`.

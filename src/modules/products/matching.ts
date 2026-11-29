@@ -4,7 +4,7 @@ import { currentPalette, type Palette } from '../core/palette';
 import { linkOutfit } from '../core/product';
 import { getProject, updateProject } from '../core/projects';
 import { COLOR_ROLES, type ProjectDocument } from '../core/schema';
-import { getTemplate, STARTER_TEMPLATES, TEMPLATE_STYLES, type StarterTemplate, type TemplateStyle } from '../templates/library';
+import { getTemplate, matchingTemplateFor, STARTER_TEMPLATES, TEMPLATE_STYLES, type StarterTemplate, type TemplateStyle } from '../templates/library';
 import { createProjectFromTemplate } from '../templates/useTemplate';
 
 /** What goes with what: a top gets pants, pants get a shirt. */
@@ -60,7 +60,11 @@ export function sourcePalette(doc: ProjectDocument): Partial<Palette> {
 /** Plan for the matching piece (pure, so it can be tested and previewed). */
 export function planMatching(source: ProjectDocument): { template: StarterTemplate; palette: Partial<Palette>; name: string; type: ClothingType } {
   const type = matchingType(source.clothingType);
-  const template = pickMatchingTemplate(detectStyle(source), type);
+  // A starter built as half of an outfit set has an exact partner; otherwise pick by style.
+  const tplTag = source.metadata.tags.find((t) => t.startsWith('template:'));
+  const sourceTpl = tplTag ? getTemplate(tplTag.slice('template:'.length)) : undefined;
+  const partner = sourceTpl ? matchingTemplateFor(sourceTpl) : undefined;
+  const template = partner && partner.clothingType === type ? partner : pickMatchingTemplate(detectStyle(source), type);
   const suffix = type === 'pants' ? 'pants' : 'shirt';
   return { template, palette: sourcePalette(source), name: `${source.name} – matching ${suffix}`.slice(0, 80), type };
 }

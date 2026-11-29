@@ -3,7 +3,7 @@ import { currentPalette } from '../core/palette';
 import { addNewProject, createProject, getProject, listProjects } from '../core/projects';
 import { setProductCategory, outfitMembers } from '../core/product';
 import { resetDatabaseForTests } from '../core/storage';
-import { getTemplate, instantiateTemplate } from '../templates/library';
+import { getTemplate, instantiateTemplate, matchingTemplateFor, STARTER_TEMPLATES } from '../templates/library';
 import { createMatchingProject, detectStyle, matchingType, pickMatchingTemplate, planMatching, sourcePalette } from './matching';
 
 beforeEach(async () => {
@@ -43,6 +43,16 @@ describe('matching outfit pieces', () => {
     expect(plan.type).toBe('pants');
     expect(plan.template.id).toBe('pants-cargo-street');
     expect(plan.name).toBe('Flame Fit – matching pants');
+  });
+
+  it('uses the exact partner of a starter that belongs to an outfit set, in both directions', () => {
+    const sets = STARTER_TEMPLATES.filter((t) => t.matches);
+    expect(sets.length).toBeGreaterThan(0);
+    for (const half of sets) {
+      const partner = matchingTemplateFor(half)!;
+      expect(planMatching(instantiateTemplate(half)).template.id).toBe(partner.id);
+      expect(planMatching(instantiateTemplate(partner)).template.id).toBe(half.id);
+    }
   });
 
   it('falls back to the product category and the background colour for a design made from scratch', async () => {

@@ -17,6 +17,7 @@ const ProjectsScreen = lazy(() => import('./modules/projects/ProjectsScreen').th
 const EditorScreen = lazy(() => import('./modules/editor/EditorScreen').then((m) => ({ default: m.EditorScreen })));
 const GuidedScreen = lazy(() => import('./modules/create/GuidedScreen').then((m) => ({ default: m.GuidedScreen })));
 const TemplatesScreen = lazy(() => import('./modules/templates/TemplatesScreen').then((m) => ({ default: m.TemplatesScreen })));
+const AccessoryStudio = lazy(() => import('./modules/accessories/AccessoryStudio').then((m) => ({ default: m.AccessoryStudio })));
 const PreviewScreen = lazy(() => import('./modules/avatar-preview/PreviewScreen').then((m) => ({ default: m.PreviewScreen })));
 const ExportScreen = lazy(() => import('./modules/export/ExportScreen').then((m) => ({ default: m.ExportScreen })));
 const PublishingScreen = lazy(() => import('./modules/publishing/PublishingScreen').then((m) => ({ default: m.PublishingScreen })));
@@ -49,6 +50,9 @@ export function resolveRoute(route: Route): Resolved {
       return { tab: 'create', screen: <TemplatesScreen /> };
     case 'edit':
       if (route.segments[1]) return { tab: null, screen: <EditorScreen key={route.segments[1]} id={route.segments[1]} />, fullScreen: true };
+      return notFound();
+    case 'accessory':
+      if (route.segments[1]) return { tab: null, screen: <AccessoryStudio key={route.segments[1]} id={route.segments[1]} />, fullScreen: true };
       return notFound();
     case 'preview':
       if (route.segments[1]) {

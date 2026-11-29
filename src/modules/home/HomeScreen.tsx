@@ -170,6 +170,13 @@ export function HomeScreen() {
               <span className="muted small">Check a design, save the PNG for Roblox, make product pictures.</span>
             </span>
           </a>
+          <a className="af-card af-list-card" href={href('/create?new=accessory')}>
+            <LinkIcon d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />
+            <span className="af-list-text">
+              <strong>3D Accessory</strong>
+              <span className="muted small">Build hats, horns, halos, wings and more on your avatar. Export a GLB starting point.</span>
+            </span>
+          </a>
           <a className="af-card af-list-card" href={href('/collections')}>
             <LinkIcon d="M4 6h16M4 12h16M4 18h10" />
             <span className="af-list-text">

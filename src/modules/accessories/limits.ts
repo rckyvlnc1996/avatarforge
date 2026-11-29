@@ -93,11 +93,11 @@ export function runChecks(design: AccessoryDesign, measures: PartMeasure[] = mea
     const touches = world.intersectsBox(head);
     results.push({
       id: 'head',
-      status: touches ? 'pass' : 'fail',
-      title: touches ? 'Sits on the head' : 'Floating above the head',
+      status: touches ? 'pass' : 'warn',
+      title: touches ? 'Touches the head' : 'Doesn’t touch the head',
       detail: touches
-        ? 'Head accessories must sit on the visible surface of the head (Marketplace policy).'
-        : 'Roblox’s Marketplace policy doesn’t allow head accessories that float away from the visible head. Move it down onto the head.',
+        ? 'Roblox’s Marketplace policy says head attachment points must be on the visible surface of the head; here the attachment point is on the head.'
+        : 'The shape floats away from the head. Roblox’s Marketplace policy doesn’t allow attachment points that float away from the visible head: keep the attachment on the head when you set it up in Studio, or move the shape down.',
     });
   }
 

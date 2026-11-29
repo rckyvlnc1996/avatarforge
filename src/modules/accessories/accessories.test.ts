@@ -77,9 +77,9 @@ describe('limit checks', () => {
     expect(c.size?.detail).toMatch(/studs wide \(a Hat may be 3\)/);
   });
 
-  it('fails a hat floating above the head', () => {
+  it('warns about a hat floating above the head', () => {
     const c = byId(design([{ ...createPart('halo'), position: [0, 1.5, 0] }]));
-    expect(c.head?.status).toBe('fail');
+    expect(c.head?.status).toBe('warn');
     expect(byId(design([createPart('cap')])).head?.status).toBe('pass');
   });
 

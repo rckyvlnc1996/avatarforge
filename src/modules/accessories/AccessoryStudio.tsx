@@ -1,0 +1,678 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PALETTE_PRESETS, ROLE_LABELS } from '../core/palette';
+import {
+  ACCESSORY_MATERIALS,
+  COLOR_ROLES,
+  MAX_ACCESSORY_PARTS,
+  PART_RANGES,
+  newId,
+  type AccessoryDesign,
+  type AccessoryMaterial,
+  type AccessoryPart,
+  type AccessoryPartKind,
+  type ProjectDocument,
+  type Vec3Tuple,
+} from '../core/schema';
+import { putAsset } from '../core/storage';
+import { downloadFile, shareFile } from '../export/share';
+import { ProjectActionsSheet } from '../projects/ProjectActions';
+import { SaveIndicator } from '../shared/ProjectCard';
+import { href, navigate, useRoute } from '../shared/router';
+import { Button, Card, ConfirmDialog, EmptyState, Spinner, useToast } from '../shared/ui';
+import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
+import { ATTACHMENT_LIST, ATTACHMENTS } from './attachments';
+import { EXPORT_NOTE, exportAccessoryGlb, glbFileName } from './exportGlb';
+import { UndoStack } from './history';
+import { overallStatus, runChecks, type CheckResult, type CheckStatus } from './limits';
+import { clampCount, createPart, PART_KIND_LIST, PART_KINDS, SUGGESTED_ATTACHMENT } from './parts';
+import type { AccessoryView } from './view';
+import { Viewport, type Gesture, type GestureMode } from './Viewport';
+import './accessories.css';
+
+type Tab = 'parts' | 'edit' | 'checks' | 'export';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'parts', label: 'Parts' },
+  { id: 'edit', label: 'Edit' },
+  { id: 'checks', label: 'Checks' },
+  { id: 'export', label: 'Export' },
+];
+const MODES: { id: GestureMode; label: string }[] = [
+  { id: 'view', label: 'Turn view' },
+  { id: 'move', label: 'Move' },
+  { id: 'turn', label: 'Rotate' },
+  { id: 'size', label: 'Resize' },
+];
+const MATERIAL_LABEL: Record<AccessoryMaterial, string> = { matte: 'Matte', gloss: 'Gloss', metal: 'Metal', emissive: 'Glow' };
+const STATUS_LABEL: Record<CheckStatus, string> = { pass: 'Pass', warn: 'Check', fail: 'Fix' };
+const POLICY_URL = 'https://create.roblox.com/docs/marketplace/marketplace-policy';
+const SPEC_URL = 'https://create.roblox.com/docs/art/accessories/specifications';
+const THUMB_DELAY_MS = 2500;
+const THUMB_MAX_SIDE = 320;
+
+/** `#/accessory/<id>` — the 3D Accessory Studio. */
+export function AccessoryStudio({ id }: { id: string }) {
+  const session = useProjectSession(id, { pruneOnClose: true });
+  if (session.status === 'loading') return <Spinner label="Opening accessory" />;
+  if (session.status === 'error') {
+    return (
+      <main className="af-screen">
+        <EmptyState icon="⚠️" title="Couldn’t open this accessory" action={<a className="af-btn af-btn--primary" href={href('/projects')}>Go to Library</a>}>
+          {session.message}
+        </EmptyState>
+      </main>
+    );
+  }
+  const { doc } = session.data;
+  if (doc.projectType !== 'accessory' || !doc.accessory) {
+    return (
+      <main className="af-screen">
+        <EmptyState icon="👕" title="This is a clothing design" action={<a className="af-btn af-btn--primary" href={href(`/edit/${doc.id}`)}>Open in the editor</a>}>
+          The 3D Accessory Studio only opens 3D accessories.
+        </EmptyState>
+      </main>
+    );
+  }
+  return <Studio session={session.data} />;
+}
+
+async function downscale(blob: Blob): Promise<{ blob: Blob; width: number; height: number }> {
+  if (typeof createImageBitmap !== 'function') return { blob, width: 0, height: 0 };
+  const img = await createImageBitmap(blob);
+  const s = Math.min(1, THUMB_MAX_SIDE / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * s));
+  c.height = Math.max(1, Math.round(img.height * s));
+  c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+  img.close();
+  const out = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
+  const size = { width: c.width, height: c.height };
+  c.width = 0;
+  c.height = 0;
+  return out ? { blob: out, ...size } : { blob, width: 0, height: 0 };
+}
+
+function Studio({ session }: { session: ProjectSessionApi }) {
+  const { doc, update } = session;
+  const design = doc.accessory!;
+  const toast = useToast();
+  const route = useRoute();
+  const [tab, setTab] = useState<Tab>(route.query.get('tab') === 'export' ? 'export' : 'parts');
+  const [selectedId, setSelectedId] = useState<string | null>(design.parts[0]?.id ?? null);
+  const [mode, setMode] = useState<GestureMode>('view');
+  const [showLimit, setShowLimit] = useState(true);
+  const [sheet, setSheet] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<AccessoryPart | null>(null);
+  const [history] = useState(() => new UndoStack<AccessoryDesign>());
+  const [hist, setHist] = useState({ canUndo: false, canRedo: false });
+  const syncHist = useCallback(() => setHist({ canUndo: history.canUndo, canRedo: history.canRedo }), [history]);
+
+  const selected = design.parts.find((p) => p.id === selectedId) ?? null;
+
+  /** Applies a change. `key` merges rapid repeats (one slider drag) into one undo step; `record: false` skips undo. */
+  const change = useCallback(
+    (fn: (d: AccessoryDesign) => AccessoryDesign, key: string | null = null, record = true) => {
+      update((doc: ProjectDocument) => {
+        if (!doc.accessory) return doc;
+        const next = fn(doc.accessory);
+        if (next === doc.accessory) return doc;
+        if (record) history.record(doc.accessory, key);
+        return { ...doc, accessory: next };
+      });
+      if (record) syncHist();
+    },
+    [update, history, syncHist],
+  );
+
+  const changePart = useCallback(
+    (id: string, patch: Partial<AccessoryPart>, key: string | null = null, record = true) =>
+      change((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id ? { ...p, ...patch } : p)) }), key, record),
+    [change],
+  );
+
+  const undo = () => {
+    update((d) => {
+      const prev = d.accessory ? history.undo(d.accessory) : null;
+      return prev ? { ...d, accessory: prev } : d;
+    });
+    syncHist();
+  };
+  const redo = () => {
+    update((d) => {
+      const next = d.accessory ? history.redo(d.accessory) : null;
+      return next ? { ...d, accessory: next } : d;
+    });
+    syncHist();
+  };
+
+  const addPart = (kind: AccessoryPartKind) => {
+    if (design.parts.length >= MAX_ACCESSORY_PARTS) {
+      toast.show(`An accessory can have up to ${MAX_ACCESSORY_PARTS} parts.`);
+      return;
+    }
+    const part = createPart(kind, design.parts);
+    const moveTo = design.parts.length === 0 ? SUGGESTED_ATTACHMENT[kind] : null;
+    change((d) => ({ ...d, attachment: moveTo ?? d.attachment, parts: [...d.parts, part] }));
+    setSelectedId(part.id);
+    if (moveTo && moveTo !== design.attachment) toast.show(`Attached to ${ATTACHMENTS[moveTo].label} (${moveTo}). You can change it below.`);
+  };
+
+  const duplicatePart = (p: AccessoryPart) => {
+    if (design.parts.length >= MAX_ACCESSORY_PARTS) {
+      toast.show(`An accessory can have up to ${MAX_ACCESSORY_PARTS} parts.`);
+      return;
+    }
+    const copy: AccessoryPart = { ...p, id: newId(), name: `${p.name} copy`.slice(0, 40), position: [p.position[0] + 0.2, p.position[1], p.position[2]] };
+    change((d) => {
+      const i = d.parts.findIndex((x) => x.id === p.id);
+      const parts = [...d.parts];
+      parts.splice(i + 1, 0, copy);
+      return { ...d, parts };
+    });
+    setSelectedId(copy.id);
+  };
+
+  const deletePart = (p: AccessoryPart) => {
+    change((d) => ({ ...d, parts: d.parts.filter((x) => x.id !== p.id) }));
+    if (selectedId === p.id) setSelectedId(null);
+    toast.show('Part deleted. Undo brings it back.');
+  };
+
+  // ---------- touch gestures on the 3D view ----------
+  const gestureBase = useRef<AccessoryPart | null>(null);
+  const onGestureStart = useCallback(() => {
+    gestureBase.current = selected;
+    if (selected) {
+      history.record(design, null);
+      syncHist();
+    }
+  }, [selected, design, history, syncHist]);
+  const onGesture = useCallback(
+    (g: Gesture) => {
+      const base = gestureBase.current;
+      if (!base) return;
+      const R = PART_RANGES;
+      const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+      const round = (v: number, step: number) => Math.round(v / step) * step;
+      let patch: Partial<AccessoryPart>;
+      if (g.mode === 'move') {
+        patch = { position: base.position.map((v, i) => round(clamp(v + g.world[i]!, R.position), 0.01)) as Vec3Tuple };
+      } else if (g.mode === 'turn') {
+        const wrap = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180;
+        patch = { rotation: [wrap(Math.round(base.rotation[0] + g.dy * 0.6)), wrap(Math.round(base.rotation[1] + g.dx * 0.6)), base.rotation[2]] };
+      } else {
+        patch = { scale: round(clamp(base.scale * Math.exp(-g.dy / 200), R.scale), 0.01) };
+      }
+      changePart(base.id, patch, null, false);
+    },
+    [changePart],
+  );
+
+  // ---------- saved picture for cards (the avatar wearing the accessory) ----------
+  const viewRef = useRef<AccessoryView | null>(null);
+  const designKey = useMemo(() => JSON.stringify(design), [design]);
+  const pictured = useRef<string | null>(doc.thumbnailAssetId ? designKey : null);
+  useEffect(() => {
+    if (pictured.current === designKey) return;
+    const timer = setTimeout(() => {
+      const view = viewRef.current;
+      if (!view || document.visibilityState === 'hidden') return;
+      pictured.current = designKey;
+      view
+        .picture()
+        .then(downscale)
+        .then(async ({ blob, width, height }) => {
+          const id = newId();
+          await putAsset({ id, projectId: doc.id, ownerId: null, blob, format: 'png', width, height, size: blob.size, assetType: 'thumbnail', createdAt: new Date().toISOString() });
+          update((d) => ({ ...d, thumbnailAssetId: id }));
+        })
+        .catch(() => {
+          // Only the card picture is affected; try again after the next change.
+          pictured.current = null;
+        });
+    }, THUMB_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [designKey, doc.id, update]);
+
+  const checks = useMemo(() => runChecks(design), [design]);
+  const overall = overallStatus(checks);
+
+  return (
+    <main className="acc-studio">
+      <header className="acc-header">
+        <Button variant="ghost" icon aria-label="Back to Library" onClick={() => void session.flush().catch(() => undefined).then(() => navigate('/projects'))}>
+          ←
+        </Button>
+        <div className="acc-title">
+          <h1>{doc.name}</h1>
+          <span className="muted small">3D Accessory · {ATTACHMENTS[design.attachment].label}</span>
+        </div>
+        <SaveIndicator state={session.saveState} error={session.saveError} />
+        <Button variant="ghost" icon aria-label="Undo" disabled={!hist.canUndo} onClick={undo}>
+          ↶
+        </Button>
+        <Button variant="ghost" icon aria-label="Redo" disabled={!hist.canRedo} onClick={redo}>
+          ↷
+        </Button>
+        <Button variant="ghost" icon aria-label="Project options" onClick={() => setSheet(true)}>
+          ⋯
+        </Button>
+      </header>
+
+      <div className="acc-stage">
+        <Viewport
+          design={design}
+          selectedId={selectedId}
+          showLimit={showLimit}
+          mode={mode}
+          onGestureStart={onGestureStart}
+          onGesture={onGesture}
+          onReady={(v) => (viewRef.current = v)}
+        />
+        <div className="acc-modes af-segmented" role="group" aria-label="What dragging on the 3D view does">
+          {MODES.map((m) => (
+            <button key={m.id} type="button" aria-pressed={mode === m.id} disabled={m.id !== 'view' && !selected} onClick={() => setMode(m.id)}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className={`acc-overall acc-status--${overall}`} onClick={() => setTab('checks')}>
+          {overall === 'pass' ? 'Checks pass' : overall === 'warn' ? 'Check warnings' : 'Checks fail'}
+        </button>
+      </div>
+      {mode !== 'view' && selected && <p className="acc-hint small">Drag on the 3D view to {mode === 'move' ? 'move' : mode === 'turn' ? 'rotate' : 'resize'} “{selected.name}”.</p>}
+
+      <div className="acc-tabs af-segmented" role="tablist" aria-label="Studio panels">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <section className="acc-panel" role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
+        {tab === 'parts' && (
+          <PartsPanel
+            design={design}
+            selectedId={selectedId}
+            showLimit={showLimit}
+            onShowLimit={setShowLimit}
+            onSelect={(id) => {
+              setSelectedId(id);
+              setTab('edit');
+            }}
+            onAdd={addPart}
+            onToggle={(p) => changePart(p.id, { visible: !p.visible })}
+            onDuplicate={duplicatePart}
+            onDelete={setConfirmDelete}
+            onAttachment={(a) => change((d) => ({ ...d, attachment: a }))}
+            onPalette={(role, color, key) => change((d) => ({ ...d, palette: { ...d.palette, [role]: color } }), key)}
+            onPreset={(colors) => change((d) => ({ ...d, palette: { ...colors } }))}
+          />
+        )}
+        {tab === 'edit' &&
+          (selected ? (
+            <EditPanel part={selected} design={design} onChange={(patch, key) => changePart(selected.id, patch, key)} />
+          ) : (
+            <EmptyState icon="👆" title="No part selected" action={<Button onClick={() => setTab('parts')}>Choose or add a part</Button>}>
+              Pick a part in Parts to change its shape, place and colour.
+            </EmptyState>
+          ))}
+        {tab === 'checks' && <ChecksPanel checks={checks} />}
+        {tab === 'export' && <ExportPanel design={design} name={doc.name} overall={overall} onChecks={() => setTab('checks')} />}
+      </section>
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title={`Delete “${confirmDelete?.name ?? ''}”?`}
+        message="This removes the part from the accessory. You can undo it while the studio is open."
+        confirmLabel="Delete"
+        danger
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => {
+          if (confirmDelete) deletePart(confirmDelete);
+          setConfirmDelete(null);
+        }}
+      />
+      {sheet && (
+        <ProjectActionsSheet
+          doc={doc}
+          onClose={() => setSheet(false)}
+          afterDelete={() => navigate('/projects')}
+          onRenamed={(name) => update((d) => ({ ...d, name: name.slice(0, 80) || d.name }))}
+          onToggle={(key, value) => update((d) => ({ ...d, metadata: { ...d.metadata, [key]: value } }))}
+          flush={session.flush}
+        />
+      )}
+    </main>
+  );
+}
+
+// ---------- panels ----------
+
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  unit = '',
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  unit?: string;
+  onChange: (v: number) => void;
+}) {
+  const id = useId();
+  const digits = step >= 1 ? 0 : 2;
+  return (
+    <div className="acc-slider">
+      <label htmlFor={id}>
+        <span>{label}</span>
+        <output htmlFor={id}>
+          {value.toFixed(digits)}
+          {unit}
+        </output>
+      </label>
+      <input id={id} className="acc-range" type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+    </div>
+  );
+}
+
+function PartsPanel({
+  design,
+  selectedId,
+  showLimit,
+  onShowLimit,
+  onSelect,
+  onAdd,
+  onToggle,
+  onDuplicate,
+  onDelete,
+  onAttachment,
+  onPalette,
+  onPreset,
+}: {
+  design: AccessoryDesign;
+  selectedId: string | null;
+  showLimit: boolean;
+  onShowLimit: (v: boolean) => void;
+  onSelect: (id: string) => void;
+  onAdd: (kind: AccessoryPartKind) => void;
+  onToggle: (p: AccessoryPart) => void;
+  onDuplicate: (p: AccessoryPart) => void;
+  onDelete: (p: AccessoryPart) => void;
+  onAttachment: (a: AccessoryDesign['attachment']) => void;
+  onPalette: (role: (typeof COLOR_ROLES)[number], color: string, key: string) => void;
+  onPreset: (colors: AccessoryDesign['palette']) => void;
+}) {
+  const attId = useId();
+  const full = design.parts.length >= MAX_ACCESSORY_PARTS;
+  return (
+    <div className="stack">
+      <div className="af-field">
+        <label htmlFor={attId}>Attachment point</label>
+        <select id={attId} className="af-input" value={design.attachment} onChange={(e) => onAttachment(e.target.value as AccessoryDesign['attachment'])}>
+          {ATTACHMENT_LIST.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.label} ({a.id})
+            </option>
+          ))}
+        </select>
+        <span className="muted small">Roblox’s name for where it attaches. The yellow dot shows it on the avatar.</span>
+      </div>
+      <label className="acc-check">
+        <input type="checkbox" checked={showLimit} onChange={(e) => onShowLimit(e.target.checked)} />
+        Show Roblox’s size limit (violet box)
+      </label>
+
+      <h2 className="acc-h2">Parts ({design.parts.length}/{MAX_ACCESSORY_PARTS})</h2>
+      {design.parts.length === 0 && <p className="muted">No parts yet. Add one below — combine several to make your accessory.</p>}
+      <ul className="acc-part-list">
+        {design.parts.map((p) => (
+          <li key={p.id} className={`acc-part${p.id === selectedId ? ' acc-part--selected' : ''}`}>
+            <button type="button" className="acc-part-main" aria-pressed={p.id === selectedId} onClick={() => onSelect(p.id)}>
+              <span className="acc-part-icon" aria-hidden="true">
+                {PART_KINDS[p.kind].icon}
+              </span>
+              <span className="acc-part-text">
+                <strong>{p.name}</strong>
+                <span className="muted small">
+                  {PART_KINDS[p.kind].label} · {MATERIAL_LABEL[p.material]}
+                  {p.visible ? '' : ' · hidden'}
+                </span>
+              </span>
+              <span className="acc-swatch" style={{ background: design.palette[p.colorRole] }} aria-hidden="true" />
+            </button>
+            <button type="button" className="acc-icon-btn" aria-label={p.visible ? `Hide ${p.name}` : `Show ${p.name}`} aria-pressed={!p.visible} onClick={() => onToggle(p)}>
+              {p.visible ? '👁' : '🚫'}
+            </button>
+            <button type="button" className="acc-icon-btn" aria-label={`Duplicate ${p.name}`} disabled={full} onClick={() => onDuplicate(p)}>
+              ⧉
+            </button>
+            <button type="button" className="acc-icon-btn acc-icon-btn--danger" aria-label={`Delete ${p.name}`} onClick={() => onDelete(p)}>
+              🗑
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <h2 className="acc-h2">Add a part</h2>
+      <div className="acc-kind-grid">
+        {PART_KIND_LIST.map((k) => (
+          <button key={k.kind} type="button" className="acc-kind" disabled={full} onClick={() => onAdd(k.kind)}>
+            <span aria-hidden="true">{k.icon}</span>
+            {k.label}
+          </button>
+        ))}
+      </div>
+
+      <h2 className="acc-h2">Colours</h2>
+      <div className="acc-palette">
+        {COLOR_ROLES.map((role) => (
+          <label key={role} className="acc-color">
+            <input type="color" value={design.palette[role]} onChange={(e) => onPalette(role, e.target.value, `palette:${role}`)} />
+            <span>{ROLE_LABELS[role]}</span>
+          </label>
+        ))}
+      </div>
+      <div className="af-chips" role="group" aria-label="Colour sets">
+        {PALETTE_PRESETS.map((p) => (
+          <button key={p.id} type="button" className="af-chip acc-preset" onClick={() => onPreset(p.colors)}>
+            {COLOR_ROLES.map((r) => (
+              <span key={r} className="acc-dot" style={{ background: p.colors[r] }} aria-hidden="true" />
+            ))}
+            {p.name}
+          </button>
+        ))}
+      </div>
+
+      <BodyShapeCard />
+    </div>
+  );
+}
+
+function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: AccessoryDesign; onChange: (patch: Partial<AccessoryPart>, key: string) => void }) {
+  const info = PART_KINDS[part.kind];
+  const nameId = useId();
+  const R = PART_RANGES;
+  const key = (field: string) => `${part.id}:${field}`;
+  const axisLabel = ['Left / right', 'Up / down', 'Front / back'];
+  const rotLabel = ['Tilt (X)', 'Turn (Y)', 'Roll (Z)'];
+  const setVec = (field: 'position' | 'rotation', i: number, v: number) => {
+    const next = [...part[field]] as Vec3Tuple;
+    next[i] = v;
+    onChange({ [field]: next }, key(`${field}${i}`));
+  };
+  return (
+    <div className="stack">
+      <div className="af-field">
+        <label htmlFor={nameId}>Part name</label>
+        <input id={nameId} className="af-input" value={part.name} maxLength={40} onChange={(e) => onChange({ name: e.target.value }, key('name'))} />
+      </div>
+      <Group title={`${info.icon} ${info.label} shape`}>
+        {info.sliders.size && <Slider label={info.sliders.size} value={part.size} min={R.size[0]} max={R.size[1]} step={0.05} unit=" studs" onChange={(v) => onChange({ size: v }, key('size'))} />}
+        {info.sliders.curve && <Slider label={info.sliders.curve} value={part.curve} min={0} max={1} step={0.01} onChange={(v) => onChange({ curve: v }, key('curve'))} />}
+        {info.sliders.count && info.countRange && (
+          <Slider label={info.sliders.count} value={clampCount(part.kind, part.count)} min={info.countRange[0]} max={info.countRange[1]} step={1} onChange={(v) => onChange({ count: v }, key('count'))} />
+        )}
+        {info.sliders.thickness && (
+          <Slider label={info.sliders.thickness} value={part.thickness} min={R.thickness[0]} max={R.thickness[1]} step={0.01} unit=" studs" onChange={(v) => onChange({ thickness: v }, key('thickness'))} />
+        )}
+      </Group>
+      <Group title="Position (from the attachment point)">
+        {[0, 1, 2].map((i) => (
+          <Slider key={i} label={axisLabel[i]!} value={part.position[i]!} min={-3} max={3} step={0.01} unit=" studs" onChange={(v) => setVec('position', i, v)} />
+        ))}
+      </Group>
+      <Group title="Rotation and scale">
+        {[0, 1, 2].map((i) => (
+          <Slider key={i} label={rotLabel[i]!} value={part.rotation[i]!} min={R.rotation[0]} max={R.rotation[1]} step={1} unit="°" onChange={(v) => setVec('rotation', i, v)} />
+        ))}
+        <Slider label="Scale" value={part.scale} min={R.scale[0]} max={R.scale[1]} step={0.01} unit="×" onChange={(v) => onChange({ scale: v }, key('scale'))} />
+        <Button variant="secondary" onClick={() => onChange({ position: [...info.defaults.position], rotation: [...info.defaults.rotation], scale: 1 }, key('reset'))}>
+          Reset place
+        </Button>
+      </Group>
+      <Group title="Colour">
+        <div className="af-chips" role="group" aria-label="Colour role">
+          {COLOR_ROLES.map((role) => (
+            <button key={role} type="button" className="af-chip" aria-pressed={part.colorRole === role} onClick={() => onChange({ colorRole: role }, key('role'))}>
+              <span className="acc-dot" style={{ background: design.palette[role] }} aria-hidden="true" />
+              {ROLE_LABELS[role]}
+            </button>
+          ))}
+        </div>
+      </Group>
+      <Group title="Material">
+        <div className="af-chips" role="group" aria-label="Material">
+          {ACCESSORY_MATERIALS.map((m) => (
+            <button key={m} type="button" className="af-chip" aria-pressed={part.material === m} onClick={() => onChange({ material: m }, key('material'))}>
+              {MATERIAL_LABEL[m]}
+            </button>
+          ))}
+        </div>
+        <span className="muted small">Materials are a preview look. The exported file keeps the colours only.</span>
+      </Group>
+    </div>
+  );
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card className="stack acc-group">
+      <h2 className="acc-h2">{title}</h2>
+      {children}
+    </Card>
+  );
+}
+
+function ChecksPanel({ checks }: { checks: CheckResult[] }) {
+  return (
+    <div className="stack">
+      <p className="muted small">
+        Checked live against Roblox’s rigid accessory rules (as of 30 Nov 2026,{' '}
+        <a href={SPEC_URL} target="_blank" rel="noreferrer">
+          official specifications
+        </a>
+        ). Roblox Studio and moderation make the final decision.
+      </p>
+      <ul className="acc-checks">
+        {checks.map((c) => (
+          <li key={c.id} className="acc-checkrow">
+            <span className={`acc-status acc-status--${c.status}`}>{STATUS_LABEL[c.status]}</span>
+            <span>
+              <strong>{c.title}</strong>
+              <span className="muted small" style={{ display: 'block' }}>
+                {c.detail}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">The avatar here is AvatarForge’s blocky preview; attachment positions on it are approximate.</p>
+    </div>
+  );
+}
+
+function ExportPanel({ design, name, overall, onChecks }: { design: AccessoryDesign; name: string; overall: CheckStatus; onChecks: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<'download' | 'share' | null>(null);
+  const fileName = glbFileName(name);
+  const empty = !design.parts.some((p) => p.visible);
+
+  const run = async (how: 'download' | 'share') => {
+    setBusy(how);
+    try {
+      const blob = await exportAccessoryGlb(design, name);
+      if (how === 'download') {
+        downloadFile(blob, fileName);
+        toast.show(`${fileName} downloaded`);
+      } else {
+        const outcome = await shareFile(blob, fileName, name);
+        if (outcome === 'unsupported') toast.show('Sharing files isn’t supported in this browser. Use Download instead.');
+        else if (outcome === 'shared') toast.show('Shared');
+      }
+    } catch (err) {
+      toast.show(err instanceof Error ? err.message : 'Couldn’t make the file.', 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="stack">
+      <Card className="stack acc-note" role="note">
+        <strong>Before you export</strong>
+        <p style={{ margin: 0 }}>{EXPORT_NOTE}</p>
+      </Card>
+      {overall !== 'pass' && (
+        <p className={`acc-status-line acc-status--${overall}`}>
+          {overall === 'fail' ? 'Some checks fail. Roblox would reject this as it is. ' : 'Some checks have warnings. '}
+          <button type="button" className="acc-link" onClick={onChecks}>
+            See checks
+          </button>
+        </p>
+      )}
+      <ul className="acc-facts small">
+        <li>
+          File: <strong>{fileName}</strong> (GLB, one mesh, colours as vertex colours)
+        </li>
+        <li>Origin = the {ATTACHMENTS[design.attachment].label} attachment point ({design.attachment}); 1 unit = 1 stud. Check the scale when importing.</li>
+        <li>Roblox’s 3D Importer lists .fbx, .obj and .gltf; the docs mention .glb files but don’t list them as supported. If Studio won’t open it, convert it in Blender.</li>
+        <li>In Studio you still set up the Accessory, its attachment and its texture, then upload it for moderation (upload fee from 80 Robux, ID verification required).</li>
+      </ul>
+      <Button size="lg" block disabled={empty || busy !== null} onClick={() => void run('download')}>
+        {busy === 'download' ? 'Making file…' : 'Download GLB'}
+      </Button>
+      <Button variant="secondary" block disabled={empty || busy !== null} onClick={() => void run('share')}>
+        {busy === 'share' ? 'Making file…' : 'Share GLB'}
+      </Button>
+      {empty && <p className="muted small">Add a visible part first.</p>}
+    </div>
+  );
+}
+
+function BodyShapeCard() {
+  return (
+    <Card className="stack acc-note" role="note" aria-labelledby="body-shape-title">
+      <strong id="body-shape-title">Body-shape items: planned for a later phase</strong>
+      <p className="small" style={{ margin: 0 }}>
+        Trending “body-changing” items reshape how an avatar looks. AvatarForge doesn’t make them yet, and won’t fake them. What Roblox’s Marketplace
+        policy says (checked 30 Nov 2026):
+      </p>
+      <ul className="small acc-facts">
+        <li>A body may only have 2 arms, 2 legs, a torso and a head, with no extra appendages. Tails, wings and extra limbs are sold separately as accessories, which you can build here.</li>
+        <li>Items may not hide most of the avatar, make it partly or fully disappear, or block other players or the screen.</li>
+        <li>Bodies can’t have invisible parts, or sizes exaggerated so the chest, hips or bottom becomes the focus.</li>
+        <li>The policy doesn’t spell out rules for accessories that only change how the body’s shape looks, so AvatarForge doesn’t guess.</li>
+      </ul>
+      <a className="small" href={POLICY_URL} target="_blank" rel="noreferrer">
+        Read Roblox’s Marketplace policy
+      </a>
+    </Card>
+  );
+}

@@ -15,7 +15,7 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { newId, type AccessoryPart, type AccessoryPartKind, type ColorRole, type Vec3Tuple } from '../core/schema';
+import { newId, type AccessoryAttachment, type AccessoryPart, type AccessoryPartKind, type ColorRole, type Vec3Tuple } from '../core/schema';
 
 /**
  * Parametric accessory parts. Every shape is our own original geometry built from closed solids (lathes with both
@@ -99,7 +99,7 @@ export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
     icon: '🦊',
     sliders: { size: 'Length', curve: 'Curl', count: 'Smoothness', thickness: 'Thickness' },
     countRange: [3, 12],
-    defaults: d(1.8, 0.5, 8, 0.22, [0, -0.3, -0.1], 'primary', 'matte', [135, 0, 0]),
+    defaults: d(1.8, 0.5, 8, 0.22, [0, -0.3, -0.1], 'primary', 'matte', [-110, 0, 0]),
   },
   'shoulder-pads': {
     kind: 'shoulder-pads',
@@ -109,6 +109,22 @@ export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
     countRange: [1, 4],
     defaults: d(1.15, 0.5, 2, 0.1, [0, -0.1, 0], 'accent', 'metal'),
   },
+};
+
+/** Where each kind is usually worn; the first part of a new accessory moves the attachment there. */
+export const SUGGESTED_ATTACHMENT: Record<AccessoryPartKind, AccessoryAttachment> = {
+  cap: 'HatAttachment',
+  beanie: 'HatAttachment',
+  crown: 'HatAttachment',
+  horns: 'HatAttachment',
+  halo: 'HatAttachment',
+  'cat-ears': 'HatAttachment',
+  visor: 'FaceFrontAttachment',
+  mask: 'FaceFrontAttachment',
+  wings: 'BodyBackAttachment',
+  backpack: 'BodyBackAttachment',
+  tail: 'WaistBackAttachment',
+  'shoulder-pads': 'LeftShoulderAttachment',
 };
 
 export const PART_KIND_LIST: PartKindInfo[] = Object.values(PART_KINDS);

@@ -477,17 +477,23 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         <button type="button" className="af-mode-chip" aria-label={`Editor mode: ${EDITOR_MODES.find((m) => m.id === mode)?.label}. Change mode`} onClick={() => setSheet('menu')}>
           {EDITOR_MODES.find((m) => m.id === mode)?.label}
         </button>
-        <Button variant="ghost" icon aria-label="Undo" data-tour="editor-undo" disabled={!history.canUndo} onClick={undo}>
-          ↶
-        </Button>
-        <Button variant="ghost" icon aria-label="Redo" disabled={!history.canRedo} onClick={redo}>
-          ↷
-        </Button>
         <Button variant="ghost" icon aria-label="View on 3D avatar" data-tour="editor-3d" onClick={() => setShow3d({ design: designRef.current })}>
           3D
         </Button>
         <Button variant="ghost" icon aria-label="Editor options" data-tour="editor-menu" onClick={() => setSheet('menu')}>
           ⋯
+        </Button>
+        <Button
+          className="af-editor-save"
+          disabled={session.saveState === 'saving'}
+          onClick={() =>
+            void session
+              .flush()
+              .then(() => toast.show('Saved on this phone'))
+              .catch(() => toast.show('Couldn’t save. We’ll keep trying.', 'error'))
+          }
+        >
+          Save
         </Button>
       </header>
       {session.saveState === 'error' && (
@@ -496,6 +502,20 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         </p>
       )}
 
+      <div className="af-editor-stage">
+        <nav className="af-tools" aria-label="Tools">
+          {visibleTools.map((t) => (
+            <button key={t.id} type="button" className="af-tool" data-tour={`tool-${t.id}`} aria-pressed={tool === t.id} onClick={() => (setTool(t.id), setPreview(false))}>
+              <span aria-hidden="true">{t.icon}</span>
+              {t.label}
+            </button>
+          ))}
+          <button type="button" className="af-tool" aria-pressed={preview} onClick={() => setPreview((v) => !v)}>
+            <span aria-hidden="true">👀</span>
+            Preview
+          </button>
+        </nav>
+        <div className="af-editor-canvas-wrap">
       <EditorCanvas
         doc={doc}
         assets={assets}
@@ -519,6 +539,16 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         onMessage={(m) => toast.show(m)}
         designRef={designRef}
       />
+          <div className="af-undo-bar" role="group" aria-label="History">
+            <Button variant="ghost" icon aria-label="Undo" data-tour="editor-undo" disabled={!history.canUndo} onClick={undo}>
+              ↶
+            </Button>
+            <Button variant="ghost" icon aria-label="Redo" disabled={!history.canRedo} onClick={redo}>
+              ↷
+            </Button>
+          </div>
+        </div>
+      </div>
       {show3d && (
         <Suspense fallback={<Spinner label="Loading 3D preview" />}>
           <AvatarPreview doc={doc} liveDesign={show3d.design} onClose={() => setShow3d(null)} />
@@ -588,35 +618,26 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
                 </button>
               </div>
             )}
-            <span className="af-spacer" />
-            {hasColorSets && (
-              <Button variant="secondary" onClick={openPalette}>
-                🎨 Colours
-              </Button>
-            )}
-            {features.layers && (
-              <Button variant="secondary" data-tour="editor-layers" onClick={() => setSheet('layers')}>
-                Layers
-              </Button>
-            )}
-            <Button data-tour="editor-add" onClick={() => setSheet('add')}>
-              + Add
-            </Button>
           </div>
         )}
 
-        <nav className="af-tools" aria-label="Tools">
-          {visibleTools.map((t) => (
-            <button key={t.id} type="button" className="af-tool" data-tour={`tool-${t.id}`} aria-pressed={tool === t.id} onClick={() => (setTool(t.id), setPreview(false))}>
-              <span aria-hidden="true">{t.icon}</span>
-              {t.label}
+        {!preview && (
+          <div className="af-editor-tabs" role="toolbar" aria-label="Design panels">
+            {hasColorSets && (
+              <button type="button" className="af-editor-tab" onClick={openPalette}>
+                🎨 Colours
+              </button>
+            )}
+            {features.layers && (
+              <button type="button" className="af-editor-tab" data-tour="editor-layers" onClick={() => setSheet('layers')}>
+                Layers
+              </button>
+            )}
+            <button type="button" className="af-editor-tab af-editor-tab--primary" data-tour="editor-add" onClick={() => setSheet('add')}>
+              + Add
             </button>
-          ))}
-          <button type="button" className="af-tool" aria-pressed={preview} onClick={() => setPreview((v) => !v)}>
-            <span aria-hidden="true">👀</span>
-            Preview
-          </button>
-        </nav>
+          </div>
+        )}
       </div>
 
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void onFile(e)} />

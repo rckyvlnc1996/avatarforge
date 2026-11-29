@@ -1,4 +1,5 @@
 import { addNewProject, documentAssetIds } from '../core/projects';
+import { resetPublishing } from '../core/publishing';
 import { migrateProject, newId, ProjectFormatError, type ProjectDocument } from '../core/schema';
 import { getAsset, putAsset, type AssetRecord } from '../core/storage';
 
@@ -152,7 +153,7 @@ export async function importBackup(text: string, now = new Date()): Promise<Proj
     });
   }
   const remap = (id: string) => idMap.get(id) ?? id;
-  const copy: ProjectDocument = {
+  const copy: ProjectDocument = resetPublishing({
     ...project,
     id: copyId,
     ownerId: null,
@@ -164,6 +165,6 @@ export async function importBackup(text: string, now = new Date()): Promise<Proj
     updatedAt: iso,
     version: 1,
     sync: { local: 'saved', cloud: 'local-only' },
-  };
+  });
   return addNewProject(copy);
 }

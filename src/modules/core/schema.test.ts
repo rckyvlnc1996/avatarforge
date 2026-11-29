@@ -124,7 +124,7 @@ describe('schema v2 → v3 migration', () => {
       ],
     };
     const doc = migrateProject(v2);
-    expect(doc.schemaVersion).toBe(3);
+    expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(doc.layers[0]).toMatchObject({ shape: 'ellipse', fill: '#ff0000' });
     expect(doc.layers[0]).not.toHaveProperty('colorRoles');
     expect(doc.layers[0]).not.toHaveProperty('clipRegionId');

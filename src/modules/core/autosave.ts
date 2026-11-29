@@ -1,4 +1,5 @@
 import { saveProject, snapshotVersion } from './projects';
+import { reconcileAfterEdit } from './publishing';
 import type { ProjectDocument } from './schema';
 
 export type SaveState = 'saved' | 'unsaved' | 'saving' | 'error';
@@ -57,7 +58,8 @@ export class AutosaveSession {
 
   /** Apply an edit. The change is visible immediately and saved shortly after. */
   update(change: (doc: ProjectDocument) => ProjectDocument): void {
-    this.doc = { ...change(this.doc), sync: { ...this.doc.sync, local: 'unsaved' } };
+    // An edit after export makes the exported file out of date (publishing status goes back to Editing).
+    this.doc = reconcileAfterEdit({ ...change(this.doc), sync: { ...this.doc.sync, local: 'unsaved' } });
     this.editCount += 1;
     this.setState('unsaved', null);
     this.schedule();

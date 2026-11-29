@@ -6,7 +6,7 @@ import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type Clothing
  *
  * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
  */
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export type ProjectType = 'classic-clothing';
 
@@ -24,6 +24,31 @@ export const PUBLISH_STATUSES = [
   'published',
 ] as const;
 export type PublishStatus = (typeof PUBLISH_STATUSES)[number];
+
+/** One entry of a project's publishing log. `source: 'user'` = the user set it; `'app'` = AvatarForge knew it (export). */
+export interface PublishEvent {
+  status: PublishStatus;
+  at: string;
+  source: 'app' | 'user';
+  note?: string;
+}
+
+/** Publishing preparation stored with the project (schema v4). See core/publishing.ts. */
+export interface PublishingInfo {
+  /** Oldest first, capped. */
+  history: PublishEvent[];
+  /** Submission checklist ticks, by item id. */
+  checklist: Record<string, boolean>;
+  /** Text prepared for Roblox's upload form. */
+  listing: { name: string; description: string; priceNote: string };
+  /** Fingerprint of the design at its last verified export, to notice later changes. */
+  exportedDesignHash: string | null;
+  exportedAt: string | null;
+}
+
+export function emptyPublishing(): PublishingInfo {
+  return { history: [], checklist: {}, listing: { name: '', description: '', priceNote: '' }, exportedDesignHash: null, exportedAt: null };
+}
 
 export type LocalSyncStatus = 'saved' | 'unsaved';
 export type CloudSyncStatus = 'local-only' | 'pending' | 'synced' | 'conflict';
@@ -169,6 +194,7 @@ export interface ProjectDocument {
     tags: string[];
     publishStatus: PublishStatus;
   };
+  publishing: PublishingInfo;
   /** Asset id of a small preview image, if one has been generated. */
   thumbnailAssetId: string | null;
   createdAt: string;
@@ -205,6 +231,9 @@ export const MIGRATIONS: Record<number, Migration> = {
   // 2 → 3 (Milestone 4): optional layer fields colorRoles / clipRegionId / fitMode and the star, heart, triangle and
   // diamond shapes, plus zigzag/hearts/grid patterns. Nothing to convert; bumped so older app versions refuse v3 files instead of dropping these.
   2: (doc) => doc,
+  // 3 → 4 (Milestone 8): `publishing` (status log, checklist, listing text, last export fingerprint). Older projects
+  // start with an empty log; normalize() fills the defaults.
+  3: (doc) => doc,
 };
 
 export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {
@@ -371,11 +400,42 @@ function normalize(doc: Json): ProjectDocument {
       tags: Array.isArray(meta.tags) ? meta.tags.filter((t): t is string => typeof t === 'string') : [],
       publishStatus,
     },
+    publishing: normalizePublishing(doc.publishing),
     thumbnailAssetId: typeof doc.thumbnailAssetId === 'string' ? doc.thumbnailAssetId : null,
     createdAt: str(doc.createdAt, now),
     updatedAt: str(doc.updatedAt, now),
     version: Math.max(1, Math.floor(num(doc.version, 1))),
     sync: { local: sync.local === 'unsaved' ? 'unsaved' : 'saved', cloud },
+  };
+}
+
+function normalizePublishing(raw: unknown): PublishingInfo {
+  const p = isObj(raw) ? raw : {};
+  const history: PublishEvent[] = Array.isArray(p.history)
+    ? p.history
+        .filter(isObj)
+        .filter((e) => PUBLISH_STATUSES.includes(e.status as PublishStatus) && typeof e.at === 'string')
+        .map((e) => ({
+          status: e.status as PublishStatus,
+          at: e.at as string,
+          source: e.source === 'user' ? ('user' as const) : ('app' as const),
+          ...(typeof e.note === 'string' && e.note ? { note: e.note.slice(0, 300) } : {}),
+        }))
+        .slice(-100)
+    : [];
+  const checklist: Record<string, boolean> = {};
+  if (isObj(p.checklist)) for (const [k, v] of Object.entries(p.checklist)) if (typeof v === 'boolean') checklist[k.slice(0, 40)] = v;
+  const listing = isObj(p.listing) ? p.listing : {};
+  return {
+    history,
+    checklist,
+    listing: {
+      name: str(listing.name, '').slice(0, 200),
+      description: str(listing.description, '').slice(0, 4000),
+      priceNote: str(listing.priceNote, '').slice(0, 500),
+    },
+    exportedDesignHash: typeof p.exportedDesignHash === 'string' ? p.exportedDesignHash : null,
+    exportedAt: typeof p.exportedAt === 'string' ? p.exportedAt : null,
   };
 }
 
@@ -405,6 +465,7 @@ export function createProjectDocument(clothingType: ClothingType, name: string, 
     layers: [],
     exportSettings: { format: 'png' },
     metadata: { favorite: false, archived: false, tags: [], publishStatus: 'draft' },
+    publishing: emptyPublishing(),
     thumbnailAssetId: null,
     createdAt: iso,
     updatedAt: iso,

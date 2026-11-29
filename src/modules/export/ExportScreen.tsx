@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { renderProjectFlat } from '../avatar-preview/flatten';
 import { CLOTHING_TYPES } from '../core/clothing';
-import type { ProjectDocument, PublishStatus } from '../core/schema';
+import { markExported } from '../core/publishing';
+import type { ProjectDocument } from '../core/schema';
 import { navigate } from '../shared/router';
 import { Button, Card, EmptyState, Spinner, useToast } from '../shared/ui';
 import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
@@ -15,8 +16,6 @@ import { formatBytes, validateDesign, type CheckItem } from './validate';
 import './export.css';
 
 const ICON: Record<CheckItem['level'], string> = { pass: '✓', warn: '!', fail: '✕' };
-/** Statuses a real export moves forward to "Exported" (later publishing steps are left alone). */
-const BEFORE_EXPORT: PublishStatus[] = ['draft', 'editing', 'ready-for-export'];
 
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -143,7 +142,8 @@ function Exporter({ session }: { session: ProjectSessionApi }) {
         size: out.blob.size,
         validation: { passed: out.validation.passed, warnings: out.validation.warnings, failures: out.validation.failures },
       }).catch(() => undefined); // History is a convenience; the file itself is what matters.
-      if (BEFORE_EXPORT.includes(doc.metadata.publishStatus)) session.update((d) => ({ ...d, metadata: { ...d.metadata, publishStatus: 'exported' } }));
+      // Remembers what was exported; early statuses move to Exported (later publishing steps are left alone).
+      session.update((d) => markExported(d));
       setHistoryTick((n) => n + 1);
     } catch (err) {
       setExportError(errMsg(err, 'The export failed. Close other apps and try again.'));

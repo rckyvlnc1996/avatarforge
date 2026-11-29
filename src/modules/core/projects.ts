@@ -1,5 +1,6 @@
 import type { ClothingType } from './clothing';
 import { CLOTHING_TYPES } from './clothing';
+import { reconcileAfterEdit, resetPublishing } from './publishing';
 import { createProjectDocument, newId, type ProjectDocument } from './schema';
 import {
   deleteAssets,
@@ -68,7 +69,7 @@ export async function addNewProject(doc: ProjectDocument): Promise<ProjectDocume
 /** Persists a document, bumping its version number and update time. Returns the saved document. */
 export async function saveProject(doc: ProjectDocument): Promise<ProjectDocument> {
   const saved: ProjectDocument = {
-    ...doc,
+    ...reconcileAfterEdit(doc),
     version: doc.version + 1,
     updatedAt: new Date().toISOString(),
     sync: { local: 'saved', cloud: doc.sync.cloud === 'local-only' ? 'local-only' : 'pending' },
@@ -114,7 +115,7 @@ export async function duplicateProject(id: string): Promise<ProjectDocument> {
     await putAsset({ ...asset, id: newAssetId, projectId: copyId, createdAt: now });
   }
   const remap = (assetId: string) => assetIdMap.get(assetId) ?? assetId;
-  const copy: ProjectDocument = {
+  const copy: ProjectDocument = resetPublishing({
     ...structuredClone(source),
     id: copyId,
     ownerId: source.ownerId,
@@ -128,7 +129,7 @@ export async function duplicateProject(id: string): Promise<ProjectDocument> {
     updatedAt: now,
     version: 1,
     sync: { local: 'saved', cloud: 'local-only' },
-  };
+  });
   await putProject(copy);
   await snapshotVersion(copy, 'created');
   notify();

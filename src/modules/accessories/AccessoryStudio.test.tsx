@@ -7,7 +7,7 @@ async function go(hash: string) {
   await act(async () => {
     window.location.hash = hash;
     window.dispatchEvent(new HashChangeEvent('hashchange'));
-  }, 30_000);
+  });
 }
 
 describe('3D Accessory Studio', () => {

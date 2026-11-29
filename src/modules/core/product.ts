@@ -103,20 +103,43 @@ export async function unlinkOutfit(id: string): Promise<void> {
   if (others.length === 1) await updateProject(others[0]!.id, (d) => ({ ...d, product: { ...d.product, outfitId: null } }));
 }
 
+export const MAX_PRODUCT_PICTURES = 4;
+
+/**
+ * Stores product picture images (front first) without touching the project document, and returns their asset ids.
+ * Use with an open editing session: put the ids into the document through the session, save it, then call
+ * discardUnusedPictures() for the ids it replaced.
+ */
+export async function storeProductPictures(project: Pick<ProjectDocument, 'id' | 'ownerId'>, pictures: { blob: Blob; size: number }[]): Promise<string[]> {
+  const now = new Date().toISOString();
+  const ids: string[] = [];
+  for (const p of pictures.slice(0, MAX_PRODUCT_PICTURES)) {
+    const assetId = newId();
+    await putAsset({ id: assetId, projectId: project.id, ownerId: project.ownerId, blob: p.blob, format: 'png', width: p.size, height: p.size, size: p.blob.size, assetType: 'product', createdAt: now });
+    ids.push(assetId);
+  }
+  return ids;
+}
+
+/** Deletes picture assets that the stored project no longer references (never one it still uses). */
+export async function discardUnusedPictures(projectId: string, assetIds: string[]): Promise<void> {
+  const stored = await getProject(projectId);
+  const keep = new Set(stored?.product.pictureAssetIds ?? []);
+  const unused = assetIds.filter((a) => !keep.has(a));
+  if (unused.length) await deleteAssets(unused);
+}
+
 /** Replaces the project's saved product pictures (front first). Old picture assets are deleted. */
 export async function saveProductPictures(id: string, pictures: { blob: Blob; size: number }[]): Promise<ProjectDocument> {
   const doc = await getProject(id);
   if (!doc) throw new Error('That project no longer exists on this device.');
-  const now = new Date().toISOString();
-  const ids: string[] = [];
-  for (const p of pictures.slice(0, 4)) {
-    const assetId = newId();
-    await putAsset({ id: assetId, projectId: id, ownerId: doc.ownerId, blob: p.blob, format: 'png', width: p.size, height: p.size, size: p.blob.size, assetType: 'product', createdAt: now });
-    ids.push(assetId);
-  }
-  const old = doc.product.pictureAssetIds;
-  const saved = await updateProject(id, (d) => ({ ...d, product: { ...d.product, pictureAssetIds: ids } }));
-  await deleteAssets(old);
+  const ids = await storeProductPictures(doc, pictures);
+  let old: string[] = [];
+  const saved = await updateProject(id, (d) => {
+    old = d.product.pictureAssetIds;
+    return { ...d, product: { ...d.product, pictureAssetIds: ids } };
+  });
+  await discardUnusedPictures(id, old);
   return saved;
 }
 

@@ -7,14 +7,14 @@ import {
   collectionsWith,
   createCollection,
   createVariant,
+  discardUnusedPictures,
   outfitMembers,
   PRODUCT_CATEGORIES,
   removeFromCollection,
-  saveProductPictures,
+  storeProductPictures,
   unlinkOutfit,
   variantsOf,
 } from '../core/product';
-import { getProject } from '../core/projects';
 import { LISTING_LIMITS } from '../core/publishing';
 import type { ProjectDocument } from '../core/schema';
 import { ProjectThumb, SaveIndicator, useAssetUrl } from '../shared/ProjectCard';
@@ -97,14 +97,21 @@ function ProductView({ session }: { session: ProjectSessionApi }) {
   const canVary = usedRoles(doc.layers).length > 0;
   const listing = doc.publishing.listing;
 
-  /** Runs a change that writes projects directly: save pending edits first, then reload this project. */
-  const run = async (key: string, action: () => Promise<void>, fallback: string) => {
+  /**
+   * Runs a slow action while this project stays open for editing. Pending edits are saved first so the action sees
+   * them. The session stays live, so the user can keep typing: never reload/replace the document afterwards (that
+   * would drop those edits) and never rely on a direct write to this project surviving (autosave writes the session's
+   * copy). Instead the action returns the product fields it changed, which are merged in through the session.
+   */
+  const run = async (key: string, action: () => Promise<Partial<ProjectDocument['product']> | void>, fallback: string) => {
     setBusy(key);
     try {
       await session.flush();
-      await action();
-      const fresh = await getProject(doc.id);
-      if (fresh) session.replace(fresh);
+      const patch = await action();
+      if (patch && Object.keys(patch).length) {
+        update((d) => ({ ...d, product: { ...d.product, ...patch } }));
+        await session.flush();
+      }
     } catch (e) {
       toast.show(errMsg(e, fallback), 'error');
     } finally {
@@ -126,7 +133,16 @@ function ProductView({ session }: { session: ProjectSessionApi }) {
         const flat = await renderProjectFlat(doc);
         if (!flat) throw new Error('Couldn’t draw this design. Try again.');
         const blobs = await renderProductThumbnails(flat, doc.clothingType, { views: ['front', 'back'], size: 420 });
-        await saveProductPictures(doc.id, blobs.map((blob) => ({ blob, size: 420 })));
+        const ids = await storeProductPictures(doc, blobs.map((blob) => ({ blob, size: 420 })));
+        // Through the session, so a listing edit made while drawing is kept and autosave never writes back the old ids.
+        let replaced: string[] = [];
+        update((d) => {
+          replaced = d.product.pictureAssetIds;
+          return { ...d, product: { ...d.product, pictureAssetIds: ids } };
+        });
+        await session.flush();
+        // Only deletes pictures the stored project no longer uses (kept if that save failed and will retry).
+        await discardUnusedPictures(doc.id, replaced);
         toast.show('Product pictures saved with this design.');
       },
       'Couldn’t make product pictures.',
@@ -152,6 +168,7 @@ function ProductView({ session }: { session: ProjectSessionApi }) {
       async () => {
         const m = await createMatchingProject(doc.id);
         toast.show(`“${m.name}” made in the same colours and added to this outfit set.`);
+        return { outfitId: m.product.outfitId };
       },
       'Couldn’t make the matching piece.',
     );
@@ -298,7 +315,11 @@ function ProductView({ session }: { session: ProjectSessionApi }) {
             {busy === 'matching' ? 'Making…' : `+ Create ${matchingLabel(doc.clothingType)}`}
           </Button>
           {outfit.length > 0 && (
-            <Button variant="ghost" block disabled={busy !== null} onClick={() => void run('unlink', () => unlinkOutfit(doc.id), 'Couldn’t leave the outfit set.')}>
+            <Button variant="ghost" block disabled={busy !== null} onClick={() => void run('unlink', async () => {
+                    await unlinkOutfit(doc.id);
+                    return { outfitId: null };
+                  },
+'Couldn’t leave the outfit set.')}>
               Remove this design from the outfit set
             </Button>
           )}

@@ -1,11 +1,22 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { getCollection, listCollections } from '../core/product';
+import { describe, expect, it, vi } from 'vitest';
+import { getCollection, listCollections, saveProductPictures } from '../core/product';
 import { addNewProject, createProject, getProject, listProjects } from '../core/projects';
+import { getAsset } from '../core/storage';
 import { ToastProvider } from '../shared/ui';
 import { getTemplate, instantiateTemplate } from '../templates/library';
 import { CollectionsScreen, outfitGroups } from './CollectionsScreen';
 import { ProductScreen } from './ProductScreen';
+
+// Drawing product pictures needs WebGL/canvas; stand in with a gate so the test controls how long it "takes".
+const pictures = vi.hoisted(() => ({ release: null as null | (() => void) }));
+vi.mock('../avatar-preview/flatten', () => ({ renderProjectFlat: () => Promise.resolve({}) }));
+vi.mock('../avatar-preview/thumbnail', () => ({
+  renderProductThumbnails: () =>
+    new Promise<Blob[]>((resolve) => {
+      pictures.release = () => resolve([new Blob(['front'], { type: 'image/png' }), new Blob(['back'], { type: 'image/png' })]);
+    }),
+}));
 
 const wrap = (ui: React.ReactElement) => render(<ToastProvider>{ui}</ToastProvider>);
 
@@ -32,6 +43,33 @@ describe('ProductScreen', () => {
     expect(pants.product.category).toBe('streetwear');
     expect(pants.product.outfitId).toBe((await getProject(source.id))?.product.outfitId);
   }, 20000);
+
+  it('keeps a listing edit made while product pictures are being made, and the new pictures, with no missing images', async () => {
+    const source = await addNewProject(instantiateTemplate(getTemplate('shirt-midnight-flames')!, undefined, 'Flame Fit'));
+    const before = await saveProductPictures(source.id, [{ blob: new Blob(['old']), size: 420 }]);
+    const oldIds = before.product.pictureAssetIds;
+    wrap(<ProductScreen id={source.id} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remake 3D product pictures' }));
+    await waitFor(() => expect(pictures.release).not.toBeNull());
+    // The user types while the pictures are drawn; the action finishes before autosave's debounce fires.
+    fireEvent.change(screen.getByLabelText('Item name'), { target: { value: 'Typed meanwhile' } });
+    pictures.release!();
+
+    await waitFor(async () => {
+      const stored = (await getProject(source.id))!;
+      expect(stored.product.pictureAssetIds).toHaveLength(2);
+      expect(stored.publishing.listing.name).toBe('Typed meanwhile');
+    }, { timeout: 5000 });
+    expect((screen.getByLabelText('Item name') as HTMLInputElement).value).toBe('Typed meanwhile');
+    // Let autosave settle, then nothing stored may point at a deleted image, and the old picture is gone.
+    await new Promise((r) => setTimeout(r, 1200));
+    const stored = (await getProject(source.id))!;
+    expect(stored.publishing.listing.name).toBe('Typed meanwhile');
+    expect(stored.product.pictureAssetIds.some((a) => oldIds.includes(a))).toBe(false);
+    for (const a of stored.product.pictureAssetIds) expect(await getAsset(a)).not.toBeNull();
+    for (const a of oldIds) expect(await getAsset(a)).toBeNull();
+  }, 15000);
 
   it('explains why a design without colour groups has no variations, and adds it to a new collection', async () => {
     const plain = await createProject('pants', 'Plain Pants');

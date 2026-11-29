@@ -112,11 +112,15 @@ function ProjectDetails({ session }: { session: ProjectSessionApi }) {
           <p className="muted small" style={{ margin: 0 }}>
             {info.label} · {doc.canvas.width} × {doc.canvas.height} px · {doc.layers.length} layer{doc.layers.length === 1 ? '' : 's'}
           </p>
-          <p className="small" style={{ margin: 0 }}>
-            {info.editorAvailable
-              ? 'The drawing editor is the next feature being built. Your project details below already save automatically.'
-              : info.unavailableReason}
-          </p>
+          {info.editorAvailable ? (
+            <Button block size="lg" onClick={() => navigate(`/edit/${doc.id}`)}>
+              Open in editor
+            </Button>
+          ) : (
+            <p className="small" style={{ margin: 0 }}>
+              {info.unavailableReason}
+            </p>
+          )}
         </Card>
 
         <Card className="stack">

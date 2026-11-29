@@ -98,8 +98,11 @@ export function ProjectActionsSheet({
     <>
       <BottomSheet open={pending === null} onClose={onClose} title={doc.name}>
         <div className="af-sheet-list">
+          <button type="button" className="af-sheet-item" onClick={() => navigate(`/edit/${doc.id}`)}>
+            Open in editor
+          </button>
           <button type="button" className="af-sheet-item" onClick={() => navigate(`/projects/${doc.id}`)}>
-            Open
+            Details and version history
           </button>
           <button type="button" className="af-sheet-item" onClick={() => setPending('rename')}>
             Rename

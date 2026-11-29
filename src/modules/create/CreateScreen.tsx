@@ -30,7 +30,7 @@ export function CreateScreen() {
     setBusy(true);
     try {
       const doc = await createProject(chosen.type, name);
-      navigate(`/projects/${doc.id}`);
+      navigate(`/edit/${doc.id}`);
     } catch (err) {
       toast.show(err instanceof Error ? err.message : 'Couldn’t create the project.', 'error');
       setBusy(false);

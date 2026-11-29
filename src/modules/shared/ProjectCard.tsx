@@ -1,7 +1,8 @@
-import type { MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { CLOTHING_TYPES } from '../core/clothing';
 import type { SaveState } from '../core/autosave';
 import type { ProjectDocument } from '../core/schema';
+import { getAsset } from '../core/storage';
 import { href } from './router';
 
 export function relativeTime(iso: string, now = Date.now()): string {
@@ -16,16 +17,43 @@ export function relativeTime(iso: string, now = Date.now()): string {
   return new Date(iso).toLocaleDateString();
 }
 
-/** Visual preview of the project canvas. Until the editor renders thumbnails, it shows the real canvas background. */
+/** Object URL for a stored image asset (e.g. a project thumbnail); null while loading or if missing. */
+export function useAssetUrl(assetId: string | null): string | null {
+  const [loaded, setLoaded] = useState<{ id: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!assetId) return;
+    let url: string | null = null;
+    let alive = true;
+    getAsset(assetId)
+      .then((rec) => {
+        if (!alive || !rec) return;
+        url = URL.createObjectURL(rec.blob);
+        setLoaded({ id: assetId, url });
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [assetId]);
+  return loaded && loaded.id === assetId ? loaded.url : null;
+}
+
+/** Preview of the project: the editor's saved thumbnail, or the canvas background until one exists. */
 export function ProjectThumb({ doc, large }: { doc: ProjectDocument; large?: boolean }) {
   const bg = doc.canvas.background;
+  const thumb = useAssetUrl(doc.thumbnailAssetId);
   return (
     <div
       className={`af-thumb${large ? ' af-thumb--large' : ''}${bg ? '' : ' af-thumb--transparent'}`}
       style={{ aspectRatio: `${doc.canvas.width} / ${doc.canvas.height}`, ...(bg ? { background: bg } : {}) }}
       aria-hidden="true"
     >
-      <span className="af-thumb-label">{CLOTHING_TYPES[doc.clothingType].label.replace('Classic ', '')}</span>
+      {thumb ? (
+        <img className="af-thumb-img" src={thumb} alt="" />
+      ) : (
+        <span className="af-thumb-label">{CLOTHING_TYPES[doc.clothingType].label.replace('Classic ', '')}</span>
+      )}
     </div>
   );
 }
@@ -38,7 +66,7 @@ export function ProjectCard({ doc, onMore }: { doc: ProjectDocument; onMore?: (d
   return (
     <div className="af-project-card">
       {/* Long-press on Android fires contextmenu, which opens the same options as the ⋯ button. */}
-      <a className="af-project-link" href={href(`/projects/${doc.id}`)} onContextMenu={onMore ? openMore : undefined}>
+      <a className="af-project-link" href={href(`/edit/${doc.id}`)} onContextMenu={onMore ? openMore : undefined}>
         <ProjectThumb doc={doc} />
         <span className="af-project-name">
           {doc.metadata.favorite && <span aria-label="Favorite">★ </span>}

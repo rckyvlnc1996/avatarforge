@@ -10,11 +10,14 @@ import { HomeScreen } from './modules/home/HomeScreen';
 // Screens other than Home load on demand to keep startup light on low-end phones.
 const CreateScreen = lazy(() => import('./modules/create/CreateScreen').then((m) => ({ default: m.CreateScreen })));
 const ProjectsScreen = lazy(() => import('./modules/projects/ProjectsScreen').then((m) => ({ default: m.ProjectsScreen })));
+const EditorScreen = lazy(() => import('./modules/editor/EditorScreen').then((m) => ({ default: m.EditorScreen })));
 const ProfileScreen = lazy(() => import('./modules/profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
 
 interface Resolved {
   tab: Tab | null;
   screen: ReactNode;
+  /** Full-screen views (the editor) hide the bottom navigation. */
+  fullScreen?: boolean;
 }
 
 export function resolveRoute(route: Route): Resolved {
@@ -26,28 +29,35 @@ export function resolveRoute(route: Route): Resolved {
       return { tab: 'create', screen: <CreateScreen /> };
     case 'projects':
       return { tab: 'projects', screen: <ProjectsScreen /> };
+    case 'edit':
+      if (route.segments[1]) return { tab: null, screen: <EditorScreen key={route.segments[1]} id={route.segments[1]} />, fullScreen: true };
+      return notFound();
     case 'profile':
       return { tab: 'profile', screen: <ProfileScreen /> };
     default:
-      return {
-        tab: null,
-        screen: (
-          <main className="af-screen">
-            <EmptyState
-              icon="🧭"
-              title="Page not found"
-              action={
-                <a className="af-btn af-btn--primary" href="#/">
-                  Go to Home
-                </a>
-              }
-            >
-              That link doesn’t lead anywhere in AvatarForge.
-            </EmptyState>
-          </main>
-        ),
-      };
+      return notFound();
   }
+}
+
+function notFound(): Resolved {
+  return {
+    tab: null,
+    screen: (
+      <main className="af-screen">
+        <EmptyState
+          icon="🧭"
+          title="Page not found"
+          action={
+            <a className="af-btn af-btn--primary" href="#/">
+              Go to Home
+            </a>
+          }
+        >
+          That link doesn’t lead anywhere in AvatarForge.
+        </EmptyState>
+      </main>
+    ),
+  };
 }
 
 function Banners() {
@@ -85,7 +95,7 @@ function Banners() {
 
 export function App() {
   const route = useRoute();
-  const { tab, screen } = resolveRoute(route);
+  const { tab, screen, fullScreen } = resolveRoute(route);
   return (
     <ErrorBoundary>
       <AuthProvider>
@@ -94,7 +104,7 @@ export function App() {
             <Banners />
             <Suspense fallback={<Spinner />}>{screen}</Suspense>
           </div>
-          <BottomNav active={tab} />
+          {!fullScreen && <BottomNav active={tab} />}
         </ToastProvider>
       </AuthProvider>
     </ErrorBoundary>

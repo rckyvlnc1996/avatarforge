@@ -21,10 +21,11 @@ describe('Journey: create, edit, close, reopen', () => {
     fireEvent.change(nameInput, { target: { value: 'Purple Flames' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 
-    // Lands on the project screen.
-    expect(await screen.findByRole('heading', { level: 1, name: 'Purple Flames' })).toBeTruthy();
-    expect(window.location.hash).toMatch(/^#\/projects\/[0-9a-f-]+$/);
+    // Lands in the editor; then open the project's details page.
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/edit\/[0-9a-f-]+$/));
     const id = window.location.hash.split('/')[2]!;
+    await go(`#/projects/${id}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Purple Flames' })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Description (optional)'), { target: { value: 'Black tee with purple flames' } });
     expect(screen.getByText(/unsaved changes|saving/i)).toBeTruthy();

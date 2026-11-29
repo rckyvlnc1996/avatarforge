@@ -22,7 +22,7 @@ export function HomeScreen() {
       {latest && (
         <section className="af-section" aria-labelledby="home-continue">
           <h2 id="home-continue">Continue editing</h2>
-          <a className="af-card row" href={href(`/projects/${latest.id}`)} style={{ textDecoration: 'none', flexWrap: 'nowrap' }}>
+          <a className="af-card row" href={href(`/edit/${latest.id}`)} style={{ textDecoration: 'none', flexWrap: 'nowrap' }}>
             <span style={{ width: 72, flex: 'none' }}>
               <ProjectThumb doc={latest} />
             </span>

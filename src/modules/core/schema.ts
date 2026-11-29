@@ -58,12 +58,19 @@ export type Vec3Tuple = [number, number, number];
 export const PART_RANGES = {
   size: [0.2, 3],
   curve: [0, 1],
-  count: [1, 12],
+  count: [0, 12],
   thickness: [0.02, 0.6],
   position: [-6, 6],
   rotation: [-180, 180],
   scale: [0.1, 4],
 } as const;
+
+/**
+ * Kinds whose generator works with count 0 (a beanie without a pompom, a backpack without pockets). Every other kind
+ * needs at least 1. Kept here so loading a saved project never turns a 0 back into 1.
+ */
+export const ZERO_COUNT_PART_KINDS: readonly AccessoryPartKind[] = ['beanie', 'backpack'];
+export const minPartCount = (kind: AccessoryPartKind): number => (ZERO_COUNT_PART_KINDS.includes(kind) ? 0 : 1);
 
 export interface AccessoryPart {
   id: string;
@@ -557,13 +564,14 @@ export function normalizeAccessoryPart(raw: unknown): AccessoryPart | null {
   if (!isObj(raw) || typeof raw.id !== 'string' || !raw.id) return null;
   if (!ACCESSORY_PART_KINDS.includes(raw.kind as AccessoryPartKind)) return null;
   const R = PART_RANGES;
+  const kind = raw.kind as AccessoryPartKind;
   return {
     id: raw.id.slice(0, 100),
     name: str(raw.name, 'Part').slice(0, 40) || 'Part',
     kind: raw.kind as AccessoryPartKind,
     size: clampNum(raw.size, R.size, 1),
     curve: clampNum(raw.curve, R.curve, 0.5),
-    count: Math.round(clampNum(raw.count, R.count, 1)),
+    count: Math.max(minPartCount(kind), Math.round(clampNum(raw.count, R.count, 1))),
     thickness: clampNum(raw.thickness, R.thickness, 0.1),
     position: vec3(raw.position, R.position),
     rotation: vec3(raw.rotation, R.rotation),

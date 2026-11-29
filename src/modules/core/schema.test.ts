@@ -8,6 +8,7 @@ import {
   MAX_ACCESSORY_PARTS,
   createProjectDocument,
   migrateProject,
+  minPartCount,
   ProjectFormatError,
   runMigrations,
   type Migration,
@@ -200,5 +201,21 @@ describe('3D accessory projects (schema v6)', () => {
     for (const attachment of ACCESSORY_ATTACHMENTS) {
       expect(migrateProject(JSON.parse(JSON.stringify(createAccessoryDocument('A', attachment)))).accessory?.attachment).toBe(attachment);
     }
+  });
+
+  it('keeps count 0 for kinds that allow it (beanie without pompom, backpack without pockets) after a reload', () => {
+    const raw = JSON.parse(JSON.stringify(createAccessoryDocument('A'))) as Record<string, unknown>;
+    raw.accessory = {
+      parts: [
+        { id: 'b', kind: 'beanie', count: 0 },
+        { id: 'p', kind: 'backpack', count: 0 },
+        { id: 'c', kind: 'crown', count: 0 },
+      ],
+    };
+    const once = migrateProject(raw);
+    const again = migrateProject(JSON.parse(JSON.stringify(once)));
+    expect(again.accessory?.parts.map((p) => p.count)).toEqual([0, 0, 1]);
+    expect(minPartCount('beanie')).toBe(0);
+    expect(minPartCount('crown')).toBe(1);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Box3, Vector3 } from 'three';
-import { ACCESSORY_PART_KINDS, emptyAccessory, type AccessoryDesign, type AccessoryPart } from '../core/schema';
+import { ACCESSORY_PART_KINDS, emptyAccessory, minPartCount, type AccessoryDesign, type AccessoryPart } from '../core/schema';
 import { ATTACHMENT_LIST } from './attachments';
 import { buildAccessoryGeometry, exportAccessoryGlb, glbFileName, readGlbHeader } from './exportGlb';
 import { MAX_TRIANGLES, overallStatus, runChecks } from './limits';
@@ -33,6 +33,9 @@ describe('part generators', () => {
       const [lo, hi] = info.countRange ?? [1, 1];
       expect(info.defaults.count).toBeGreaterThanOrEqual(lo);
       expect(info.defaults.count).toBeLessThanOrEqual(hi);
+      // The saved file must keep every count the slider allows (schema clamps to minPartCount).
+      expect(minPartCount(info.kind)).toBeLessThanOrEqual(lo);
+      expect(minPartCount(info.kind) === 0).toBe(lo === 0);
     }
   });
 

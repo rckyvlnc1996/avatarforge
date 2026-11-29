@@ -28,8 +28,8 @@ function makeCanvas(w: number, h: number) {
 
 /**
  * Renders an outfit (any mix of T-shirt / Shirt / Pants designs) on the blocky avatar, one PNG per view.
- * `background: null` gives a transparent picture for cards. Loads Three.js on demand and releases the GPU
- * context when done. Throws ThumbnailUnavailableError without WebGL.
+ * `background: null` gives a transparent picture for cards. Loads Three.js on demand, uses one offscreen WebGL
+ * renderer for all views and releases its context (forceContextLoss) when done. Throws ThumbnailUnavailableError without WebGL.
  */
 export async function renderOutfitPictures(
   outfit: Outfit,
@@ -66,7 +66,13 @@ export async function renderOutfitPictures(
     }
     return blobs;
   } finally {
+    // One renderer per call, fully released (context included) before the next render starts.
     scene.dispose();
+    // Drop the canvases' pixel memory now instead of waiting for GC (matters on low-RAM phones).
+    for (const c of [canvas, sources.upper, sources.legs, sources.head]) {
+      c.width = 0;
+      c.height = 0;
+    }
   }
 }
 

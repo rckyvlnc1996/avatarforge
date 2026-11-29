@@ -40,12 +40,36 @@ export function snapshotCanvas(source: HTMLCanvasElement): HTMLCanvasElement | n
   return copy;
 }
 
-/** True when the browser can create a WebGL context (needed for the 3D preview). */
+let webGLSupport: boolean | null = null;
+
+/**
+ * True when the browser can create a WebGL context (needed for the 3D preview).
+ * Probed once per page load: browsers cap live WebGL contexts (Chrome ≈ 16) and a Library of cards calls this for
+ * every thumbnail, so the probe context is released straight away (WEBGL_lose_context) and the answer is cached.
+ */
 export function hasWebGL(): boolean {
+  if (webGLSupport !== null) return webGLSupport;
+  let c: HTMLCanvasElement | null = null;
   try {
-    const c = document.createElement('canvas');
-    return Boolean(c.getContext('webgl2') ?? c.getContext('webgl'));
+    c = document.createElement('canvas');
+    c.width = 1;
+    c.height = 1;
+    const gl = (c.getContext('webgl2') ?? c.getContext('webgl')) as WebGLRenderingContext | WebGL2RenderingContext | null;
+    webGLSupport = Boolean(gl);
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
   } catch {
-    return false;
+    webGLSupport = false;
+  } finally {
+    if (c) {
+      c.width = 0;
+      c.height = 0;
+    }
+    c = null;
   }
+  return webGLSupport;
+}
+
+/** Test hook: forget the cached WebGL probe result. */
+export function resetWebGLProbe(): void {
+  webGLSupport = null;
 }

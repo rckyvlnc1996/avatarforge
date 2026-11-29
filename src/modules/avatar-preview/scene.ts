@@ -230,7 +230,12 @@ export class AvatarScene {
     });
   }
 
+  /**
+   * Frees every GPU resource and the WebGL context itself (renderer.dispose() alone leaves the context alive until
+   * GC, and browsers cap live contexts). Safe to call twice.
+   */
   dispose() {
+    if (this.disposed) return;
     this.disposed = true;
     cancelAnimationFrame(this.frame);
     document.removeEventListener('visibilitychange', this.onVisibility);
@@ -241,6 +246,8 @@ export class AvatarScene {
     for (const m of Object.values(this.textured)) m.dispose();
     for (const t of Object.values(this.textures)) t.dispose();
     this.skinMaterial.dispose();
+    this.scene.clear();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 }

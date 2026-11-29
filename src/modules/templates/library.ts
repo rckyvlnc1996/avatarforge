@@ -373,7 +373,127 @@ const TSHIRTS: StarterTemplate[] = [
   }),
 ];
 
-export const STARTER_TEMPLATES: StarterTemplate[] = [...SHIRTS, ...PANTS, ...TSHIRTS];
+// ---------- Illusion (stylised 2D shading that changes how the body shape reads on a normal Shirt/Pants) ----------
+// Fabric shading only: simple shapes and gradients, no skin or body detail. Colour roles: primary = garment,
+// secondary = shadow tone, accent = highlight / second garment.
+
+const sideFaces = (limb: 'right' | 'left') => (['L', 'B', 'R', 'F'] as const).map((f) => region(`${limb}-${f}`));
+
+const ILLUSION: StarterTemplate[] = [
+  t({
+    id: 'illusion-slim-waist',
+    name: 'Slim Waist Shade',
+    style: 'illusion',
+    clothingType: 'shirt',
+    description: 'Curved side shading and darker torso sides make the waist look narrower from the front and back.',
+    palette: { primary: '#f8fafc', secondary: '#334155', accent: '#94a3b8' },
+    build: (b) => {
+      const waistShadow = (face: { x: number; y: number; w: number; h: number }, side: 'left' | 'right', clip: string) =>
+        b.shape('ellipse', { x: side === 'left' ? face.x - 22 : face.x + face.w - 22, y: face.y + 38, w: 44, h: 96 }, 'secondary', `Waist shadow ${side}`, {
+          opacity: 0.45,
+          clip,
+        });
+      return [
+        ...classicBase(b, 'primary', 'primary', 'sleeve'),
+        b.fill(region('torso-R'), 'secondary', 'Right side shade', { opacity: 0.4 }),
+        b.fill(region('torso-L'), 'secondary', 'Left side shade', { opacity: 0.4 }),
+        waistShadow(F, 'left', 'torso-F'),
+        waistShadow(F, 'right', 'torso-F'),
+        waistShadow(B, 'left', 'torso-B'),
+        waistShadow(B, 'right', 'torso-B'),
+        b.gradient({ x: F.x + 44, y: F.y, w: 40, h: F.h }, 'accent', 'primary', 'Centre highlight', { angle: 0, opacity: 0.35 }),
+      ];
+    },
+  }),
+  t({
+    id: 'illusion-athletic-shade',
+    name: 'Athletic Shade',
+    style: 'illusion',
+    clothingType: 'shirt',
+    description: 'A fitted tee with simple shading that suggests a strong, athletic build. Stylised, no skin detail.',
+    palette: { primary: '#e5e7eb', secondary: '#4b5563', accent: '#ffffff' },
+    build: (b) => {
+      const mx = cx(F);
+      const blocks = [0, 1, 2].flatMap((row) =>
+        (['left', 'right'] as const).map((side) =>
+          b.shape('ellipse', { x: side === 'left' ? mx - 30 : mx + 4, y: F.y + 58 + row * 22, w: 26, h: 18 }, 'secondary', `Core shade ${row + 1} ${side}`, { opacity: 0.3 }),
+        ),
+      );
+      return [
+        ...classicBase(b, 'primary', 'primary', 'sleeve'),
+        b.shape('ellipse', { x: mx - 56, y: F.y + 14, w: 54, h: 34 }, 'secondary', 'Chest shade left', { opacity: 0.3 }),
+        b.shape('ellipse', { x: mx + 2, y: F.y + 14, w: 54, h: 34 }, 'secondary', 'Chest shade right', { opacity: 0.3 }),
+        b.line(mx, F.y + 54, mx, F.y + 124, 'secondary', 2, 'Centre line', { opacity: 0.4 }),
+        ...blocks,
+        b.gradient(limbBand('right', RF.y, 40), 'secondary', 'primary', 'Right shoulder shade', { opacity: 0.35 }),
+        b.gradient(limbBand('left', LF.y, 40), 'secondary', 'primary', 'Left shoulder shade', { opacity: 0.35 }),
+        b.shape('ellipse', { x: B.x + 20, y: B.y + 20, w: 88, h: 40 }, 'accent', 'Back highlight', { opacity: 0.25 }),
+      ];
+    },
+  }),
+  t({
+    id: 'illusion-cropped-layer',
+    name: 'Cropped Layer Look',
+    style: 'illusion',
+    clothingType: 'shirt',
+    description: 'Looks like a cropped top worn over a longer undershirt, with a soft shadow under the crop line.',
+    palette: { primary: '#ec4899', secondary: '#111827', accent: '#f9fafb' },
+    build: (b) => [
+      ...classicBase(b, 'primary', 'primary', 'sleeve'),
+      b.fill(torsoBand(F.y + 82, hemY - (F.y + 82)), 'accent', 'Undershirt'),
+      b.gradient(torsoBand(F.y + 82, 10), 'secondary', 'accent', 'Crop shadow', { opacity: 0.45 }),
+      b.pattern(torsoBand(F.y + 74, 8), 'zigzag', 'primary', null, 8, 'Crop edge'),
+      ...cuffs(b, 'accent', 10, 'Undershirt cuff'),
+    ],
+  }),
+  t({
+    id: 'illusion-shaded-sleeves',
+    name: 'Shaded Sleeves',
+    style: 'illusion',
+    clothingType: 'shirt',
+    description: 'Every sleeve side gets a soft light-to-shadow fade, so the arms look rounder and more 3D.',
+    palette: { primary: '#2563eb', secondary: '#0f172a', accent: '#93c5fd' },
+    build: (b) => [
+      ...classicBase(b, 'primary', 'primary', 'sleeve'),
+      ...(['right', 'left'] as const).flatMap((limb) =>
+        sideFaces(limb).map((face, i) =>
+          b.gradient(face, i % 2 === 0 ? 'accent' : 'primary', 'secondary', `${limb === 'right' ? 'Right' : 'Left'} sleeve shade ${i + 1}`, { angle: 0, opacity: 0.55 }),
+        ),
+      ),
+      b.gradient(torsoBand(hemY - 30, 30), 'primary', 'secondary', 'Hem shade', { opacity: 0.4 }),
+    ],
+  }),
+  t({
+    id: 'illusion-slim-legs',
+    name: 'Slim Leg Illusion',
+    style: 'illusion',
+    clothingType: 'pants',
+    description: 'Dark leg sides and edge shading with a light centre crease make the legs read slimmer.',
+    palette: { primary: '#1f2937', secondary: '#030712', accent: '#9ca3af' },
+    build: (b) =>
+      [
+        ...classicBase(b, 'primary', 'primary', 'leg'),
+        ...(['right', 'left'] as const).flatMap((limb) => {
+          const Lname = limb === 'right' ? 'Right' : 'Left';
+          const front = region(`${limb}-F`);
+          const back = region(`${limb}-B`);
+          const edges = (face: typeof front, label: string) => [
+            b.fill({ x: face.x, y: face.y, w: 14, h: face.h }, 'secondary', `${Lname} ${label} edge 1`, { opacity: 0.55 }),
+            b.fill({ x: face.x + face.w - 14, y: face.y, w: 14, h: face.h }, 'secondary', `${Lname} ${label} edge 2`, { opacity: 0.55 }),
+          ];
+          return [
+            b.fill(region(`${limb}-L`), 'secondary', `${Lname} leg side shade A`, { opacity: 0.45 }),
+            b.fill(region(`${limb}-R`), 'secondary', `${Lname} leg side shade B`, { opacity: 0.45 }),
+            ...edges(front, 'front'),
+            ...edges(back, 'back'),
+            b.line(cx(front), front.y, cx(front), front.y + front.h, 'accent', 1.5, `${Lname} crease`, { opacity: 0.6 }),
+          ];
+        }),
+      ],
+  }),
+];
+
+export const STARTER_TEMPLATES: StarterTemplate[] = [...SHIRTS, ...PANTS, ...TSHIRTS, ...ILLUSION];
 
 export function getTemplate(id: string): StarterTemplate | undefined {
   return STARTER_TEMPLATES.find((tpl) => tpl.id === id);

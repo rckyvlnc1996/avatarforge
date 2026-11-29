@@ -118,3 +118,19 @@ describe('starter template library', () => {
     expect(new Set(rec.slice(0, 3).map((t) => t.clothingType)).size).toBe(3);
   });
 });
+
+describe('illusion templates', () => {
+  it('has the requested shirt and pants illusions, recolourable and kept off Home', () => {
+    const ill = filterTemplates(STARTER_TEMPLATES, 'all', 'illusion');
+    expect(ill.map((t) => t.id).sort()).toEqual(
+      ['illusion-athletic-shade', 'illusion-cropped-layer', 'illusion-shaded-sleeves', 'illusion-slim-legs', 'illusion-slim-waist'].sort(),
+    );
+    expect(ill.some((t) => t.clothingType === 'pants')).toBe(true);
+    for (const t of ill) {
+      expect(t.clothingType).not.toBe('tshirt');
+      const roles = new Set(templateLayers(t).flatMap((l) => Object.values(l.colorRoles ?? {})));
+      expect([...roles].sort()).toEqual(['accent', 'primary', 'secondary']);
+    }
+    expect(recommended(STARTER_TEMPLATES, 50).some((t) => t.style === 'illusion')).toBe(false);
+  });
+});

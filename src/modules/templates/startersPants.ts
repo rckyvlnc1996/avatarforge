@@ -342,6 +342,7 @@ export const MORE_PANTS: StarterTemplate[] = [
   }),
   tNew({
     id: 'pants-tailored-trousers',
+    detail: { fabric: 'flannel' },
     name: 'Tailored Trousers',
     style: 'luxury',
     clothingType: 'pants',

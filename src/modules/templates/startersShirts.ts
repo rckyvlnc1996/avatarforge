@@ -663,6 +663,7 @@ export const MORE_SHIRTS: StarterTemplate[] = [
   // ---------- Luxury-inspired ----------
   tNew({
     id: 'shirt-sharp-suit',
+    detail: { fabric: 'flannel' },
     name: 'Sharp Suit',
     style: 'luxury',
     clothingType: 'shirt',
@@ -687,6 +688,7 @@ export const MORE_SHIRTS: StarterTemplate[] = [
   }),
   tNew({
     id: 'shirt-waistcoat-classic',
+    detail: { fabric: 'flannel' },
     name: 'Waistcoat Classic',
     style: 'luxury',
     clothingType: 'shirt',
@@ -719,6 +721,7 @@ export const MORE_SHIRTS: StarterTemplate[] = [
   }),
   tNew({
     id: 'shirt-gala-tuxedo',
+    detail: { fabric: 'flannel' },
     name: 'Gala Tuxedo',
     style: 'luxury',
     clothingType: 'shirt',

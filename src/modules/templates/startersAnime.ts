@@ -360,6 +360,7 @@ export const ANIME_SHIRTS: StarterTemplate[] = [
   }),
   tNew({
     id: 'shirt-crimson-veil-coat',
+    detail: { fabric: 'leather' },
     name: 'Crimson Veil Coat',
     style: 'anime',
     clothingType: 'shirt',

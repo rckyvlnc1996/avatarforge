@@ -705,6 +705,9 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
               📚 Layers
             </button>
           )}
+          <button type="button" className="af-sheet-item" onClick={() => void session.flush().then(() => navigate(`/export/${doc.id}`))}>
+            📤 Export PNG
+          </button>
           <button type="button" className="af-sheet-item" onClick={() => setSheet('ai')}>
             ✨ Forge AI <span className="af-badge">Coming soon</span>
           </button>

@@ -6,6 +6,7 @@ import { ProjectThumb, relativeTime, SaveIndicator } from '../shared/ProjectCard
 import { navigate } from '../shared/router';
 import { BottomSheet, Button, Card, ConfirmDialog, EmptyState, Spinner, useToast } from '../shared/ui';
 import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
+import { ExportHistory } from '../export/ExportHistory';
 import { ProjectActionsSheet } from './ProjectActions';
 
 const REASON_LABEL: Record<VersionRecord['reason'], string> = {
@@ -120,6 +121,9 @@ function ProjectDetails({ session }: { session: ProjectSessionApi }) {
               <Button variant="secondary" block onClick={() => navigate(`/preview/${doc.id}`)}>
                 View on 3D avatar
               </Button>
+              <Button variant="secondary" block onClick={() => void session.flush().then(() => navigate(`/export/${doc.id}`))}>
+                Export & download
+              </Button>
             </>
           ) : (
             <p className="small" style={{ margin: 0 }}>
@@ -177,6 +181,10 @@ function ProjectDetails({ session }: { session: ProjectSessionApi }) {
         <Button variant="secondary" block onClick={() => setSheet('history')}>
           Version history
         </Button>
+        <Card className="stack">
+          <h2 style={{ margin: 0, fontSize: 'var(--text-lg)' }}>Export history</h2>
+          <ExportHistory projectId={doc.id} limit={5} />
+        </Card>
         <p className="muted small">
           Created {new Date(doc.createdAt).toLocaleDateString()} · edited {relativeTime(doc.updatedAt)}
         </p>

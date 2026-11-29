@@ -71,7 +71,13 @@ export function HomeScreen() {
         </section>
       )}
 
-      <section className="af-section" aria-label="Forge AI">
+      <section className="af-section stack" aria-label="More tools">
+        <a className="af-card" href={href('/export')} style={{ textDecoration: 'none', display: 'block' }}>
+          <strong>📤 Export & publish</strong>
+          <span className="muted small" style={{ display: 'block' }}>
+            Check a design, save the PNG for Roblox, make product pictures or restore a backup.
+          </span>
+        </a>
         <ForgeAiCard />
       </section>
 

@@ -30,8 +30,8 @@ jobs:
           BASE_PATH: /avatarforge/
           # Public values only, set as repository *variables*. Not secret: the
           # anon key is public by design and Row Level Security protects data.
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://qaxqgrrnlqtsvmqmtqnk.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'sb_publishable_bv1af_LOpD705SBezwZLZA_Y2O7B1Bo' }}
       - run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -2,7 +2,7 @@ import type { Palette } from '../core/palette';
 import type { ProjectDocument } from '../core/schema';
 import { createCanvas, renderDesign } from '../editor/render';
 import { CLASSIC_TEMPLATE, usesClassicTemplate } from './geometry';
-import { instantiateTemplate, type StarterTemplate } from './library';
+import { instantiateTemplate, TEMPLATE_LIBRARY_VERSION, type StarterTemplate } from './library';
 
 /**
  * Renders a design (no image/paint assets — templates are pure vector layers) at full template resolution.
@@ -36,9 +36,13 @@ const MAX_SIDE = 256;
 
 const paletteKey = (p?: Partial<Palette>) => (p ? `${p.primary ?? ''}${p.secondary ?? ''}${p.accent ?? ''}` : 'default');
 
+/** Cache key: library + template version, template id and colours, so changed or new templates never reuse an old picture. */
+export const previewCacheKey = (tpl: StarterTemplate, palette?: Partial<Palette>) =>
+  `v${TEMPLATE_LIBRARY_VERSION}.${tpl.version ?? 1}|${tpl.id}|${paletteKey(palette)}`;
+
 /** A small PNG data URL previewing a template (optionally recoloured). Cached per template + colours. */
 export function templatePreviewUrl(tpl: StarterTemplate, palette?: Partial<Palette>): string | null {
-  const key = `${tpl.id}|${paletteKey(palette)}`;
+  const key = previewCacheKey(tpl, palette);
   const hit = urlCache.get(key);
   if (hit) return hit;
   const full = renderVectorDesign(instantiateTemplate(tpl, palette));

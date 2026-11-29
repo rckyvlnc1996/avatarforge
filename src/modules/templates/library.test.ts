@@ -4,7 +4,18 @@ import { applyPalette, PALETTE_PRESETS } from '../core/palette';
 import { getProject } from '../core/projects';
 import { COLOR_ROLES, migrateProject, type Layer } from '../core/schema';
 import { CLASSIC_TEMPLATE, getRegion } from './geometry';
-import { filterTemplates, getTemplate, instantiateTemplate, STARTER_TEMPLATES, TEMPLATE_LICENSE, TEMPLATE_STYLES, templateLayers } from './library';
+import { pickMatchingTemplate } from '../products/matching';
+import {
+  filterTemplates,
+  getTemplate,
+  instantiateTemplate,
+  matchingTemplateFor,
+  STARTER_TEMPLATES,
+  TEMPLATE_LICENSE,
+  TEMPLATE_STYLES,
+  templateLayers,
+} from './library';
+import { previewCacheKey } from './preview';
 import { recommended } from './RecommendedTemplates';
 import { createProjectFromTemplate } from './useTemplate';
 
@@ -123,7 +134,17 @@ describe('illusion templates', () => {
   it('has the requested shirt and pants illusions, recolourable and kept off Home', () => {
     const ill = filterTemplates(STARTER_TEMPLATES, 'all', 'illusion');
     expect(ill.map((t) => t.id).sort()).toEqual(
-      ['illusion-athletic-shade', 'illusion-cropped-layer', 'illusion-shaded-sleeves', 'illusion-slim-legs', 'illusion-slim-waist'].sort(),
+      [
+        'illusion-athletic-shade',
+        'illusion-cropped-layer',
+        'illusion-shaded-sleeves',
+        'illusion-slim-legs',
+        'illusion-slim-waist',
+        'illusion-hoodie-over-shirt',
+        'illusion-layered-jacket',
+        'illusion-belt-tuck',
+        'illusion-knee-pads-boots',
+      ].sort(),
     );
     expect(ill.some((t) => t.clothingType === 'pants')).toBe(true);
     for (const t of ill) {
@@ -132,5 +153,57 @@ describe('illusion templates', () => {
       expect([...roles].sort()).toEqual(['accent', 'primary', 'secondary']);
     }
     expect(recommended(STARTER_TEMPLATES, 50).some((t) => t.style === 'illusion')).toBe(false);
+  });
+});
+
+describe('bigger starter library', () => {
+  const count = (type: string) => STARTER_TEMPLATES.filter((t) => t.clothingType === type && t.style !== 'illusion').length;
+
+  it('has roughly three times the original set, with unique names', () => {
+    expect(STARTER_TEMPLATES.length).toBeGreaterThanOrEqual(55);
+    expect(count('shirt')).toBeGreaterThanOrEqual(21);
+    expect(count('pants')).toBeGreaterThanOrEqual(14);
+    expect(count('tshirt')).toBeGreaterThanOrEqual(13);
+    expect(new Set(STARTER_TEMPLATES.map((t) => t.name.toLowerCase())).size).toBe(STARTER_TEMPLATES.length);
+  });
+
+  it('marks the added starters as new, with lower-case tags, and filters them', () => {
+    const fresh = filterTemplates(STARTER_TEMPLATES, 'all', 'new');
+    expect(fresh.length).toBeGreaterThanOrEqual(30);
+    for (const t of fresh) {
+      expect(t.tags?.length, t.id).toBeGreaterThan(0);
+      for (const tag of t.tags ?? []) expect(tag).toBe(tag.toLowerCase());
+    }
+    expect(filterTemplates(STARTER_TEMPLATES, 'pants', 'new').every((t) => t.clothingType === 'pants' && t.isNew)).toBe(true);
+    // Home keeps showing the long-standing picks first.
+    expect(recommended(STARTER_TEMPLATES, 3).every((t) => !t.isNew)).toBe(true);
+  });
+
+  it('resolves every outfit set both ways, with the same style and colours', () => {
+    const sets = STARTER_TEMPLATES.filter((t) => t.matches);
+    expect(sets.filter((t) => t.clothingType === 'shirt').length).toBeGreaterThanOrEqual(6);
+    for (const t of sets) {
+      const other = matchingTemplateFor(t);
+      expect(other, t.id).toBeTruthy();
+      expect(other!.matches, `${other!.id} points back`).toBe(t.id);
+      expect(other!.style).toBe(t.style);
+      expect(other!.palette).toEqual(t.palette);
+      expect(new Set([t.clothingType, other!.clothingType])).toEqual(new Set(['shirt', 'pants']));
+    }
+    // "Create matching pants" picks a set partner for these styles.
+    for (const style of ['futuristic', 'luxury', 'anime'] as const) {
+      const pants = pickMatchingTemplate(style, 'pants');
+      expect(pants.style).toBe(style);
+      expect(pants.matches).toBeTruthy();
+    }
+  });
+
+  it('keys previews by library version, template version, id and colours', () => {
+    const tpl = STARTER_TEMPLATES.at(-1)!;
+    const key = previewCacheKey(tpl);
+    expect(key).toMatch(/^v\d+\.\d+\|/);
+    expect(key).toContain(tpl.id);
+    expect(previewCacheKey({ ...tpl, version: 9 })).not.toBe(key);
+    expect(previewCacheKey(tpl, { primary: '#000000' })).not.toBe(key);
   });
 });

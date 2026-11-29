@@ -26,7 +26,7 @@ describe('matching outfit pieces', () => {
   it('picks the same style when the library has one, otherwise an everyday design (never illusion by accident)', () => {
     expect(pickMatchingTemplate('streetwear', 'pants').id).toBe('pants-cargo-street');
     expect(pickMatchingTemplate('sportswear', 'pants').style).toBe('sportswear');
-    const fallback = pickMatchingTemplate('luxury', 'pants');
+    const fallback = pickMatchingTemplate('cute', 'pants');
     expect(fallback.clothingType).toBe('pants');
     expect(fallback.style).toBe('casual');
     expect(pickMatchingTemplate(null, 'shirt').style).not.toBe('illusion');

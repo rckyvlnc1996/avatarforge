@@ -169,3 +169,85 @@ export function classicBase(b: Builder, torso: Paint, limbs: Paint, limbName: st
     b.fill(part('left'), limbs, `Left ${limbName} colour`),
   ];
 }
+
+// ---------- composed graphics (built only from the layer types above) ----------
+
+export type Limb = 'right' | 'left';
+export const LIMBS: readonly Limb[] = ['right', 'left'];
+export const limbName = (limb: Limb) => (limb === 'right' ? 'Right' : 'Left');
+
+/** Runs `fn` for both arms/legs and flattens the result. */
+export const bothLimbs = (fn: (limb: Limb, name: 'Right' | 'Left') => Layer[]): Layer[] => LIMBS.flatMap((l) => fn(l, limbName(l)));
+
+/**
+ * Tartan / flannel: horizontal and vertical stripes plus a thin grid. Patterns anchor at the layer's top-left, so the
+ * same size on torso and limb side rectangles (which share their top edge on the body) keeps the checks lined up.
+ */
+export function plaid(b: Builder, rect: Rect, band: Paint, line: Paint, size: number, name: string, opts: LayerOpts = {}): Layer[] {
+  return [
+    b.pattern(rect, 'stripes', band, null, size, `${name} bands`, { ...opts, opacity: (opts.opacity ?? 1) * 0.45 }),
+    b.pattern(rect, 'stripes', band, null, size, `${name} cross bands`, { ...opts, angle: 90, opacity: (opts.opacity ?? 1) * 0.45 }),
+    b.pattern(rect, 'grid', line, null, size, `${name} lines`, { ...opts, opacity: (opts.opacity ?? 1) * 0.6 }),
+  ];
+}
+
+/** Knitted rib (vertical fine stripes) for cuffs, hems and collars. */
+export const ribbing = (b: Builder, rect: Rect, color: Paint, name: string, opacity = 0.3): Layer =>
+  b.pattern(rect, 'stripes', color, null, 6, name, { angle: 90, opacity });
+
+/** A column of round buttons / snaps. */
+export function buttons(b: Builder, x: number, y: number, count: number, gap: number, color: Paint, name: string, size = 7, opts: LayerOpts = {}): Layer[] {
+  return Array.from({ length: count }, (_, i) =>
+    b.shape('ellipse', { x: x - size / 2, y: y + i * gap, w: size, h: size }, color, `${name} ${i + 1}`, opts),
+  );
+}
+
+/** Zip line with a small pull tab. */
+export const zip = (b: Builder, x: number, y1: number, y2: number, color: Paint, name = 'Zip'): Layer[] => [
+  b.line(x, y1, x, y2, color, 3, name),
+  b.shape('rect', { x: x - 3, y: y1 + 4, w: 6, h: 12 }, color, `${name} pull`),
+];
+
+/** Puffer quilting: soft light-to-shadow fade on each row, so the band reads as padded. */
+export function quilt(b: Builder, rect: Rect, rows: number, light: Paint, dark: Paint, name: string, opacity = 0.4): Layer[] {
+  const h = rect.h / rows;
+  return Array.from({ length: rows }, (_, i) =>
+    b.gradient({ x: rect.x, y: rect.y + i * h, w: rect.w, h }, light, dark, `${name} ${i + 1}`, { opacity }),
+  );
+}
+
+/** Pixel art from rows of '#' (filled) and '.' (empty); each row's runs become one colour block. */
+export function pixelArt(b: Builder, rows: string[], x: number, y: number, cell: number, color: Paint, name: string): Layer[] {
+  const out: Layer[] = [];
+  rows.forEach((row, r) => {
+    for (let c = 0; c < row.length; ) {
+      if (row[c] !== '#') {
+        c++;
+        continue;
+      }
+      let end = c;
+      while (row[end] === '#') end++;
+      out.push(b.fill({ x: x + c * cell, y: y + r * cell, w: (end - c) * cell, h: cell }, color, `${name} ${out.length + 1}`));
+      c = end;
+    }
+  });
+  return out;
+}
+
+/** Thick zig-zag stroke (lightning, circuit traces) from a list of points. */
+export function polyline(b: Builder, points: [number, number][], color: Paint, width: number, name: string, opts: LayerOpts = {}): Layer[] {
+  return points.slice(1).map(([x2, y2], i) => {
+    const [x1, y1] = points[i]!;
+    return b.line(x1, y1, x2, y2, color, width, `${name} ${i + 1}`, opts);
+  });
+}
+
+/** Petals evenly spread around a centre (flowers, sparkles, bows). */
+export function petals(b: Builder, cx: number, cy: number, count: number, dist: number, w: number, h: number, color: Paint, name: string, opts: LayerOpts & { stroke?: Paint; strokeWidth?: number } = {}): Layer[] {
+  return Array.from({ length: count }, (_, i) => {
+    const a = (i * 2 * Math.PI) / count - Math.PI / 2;
+    const px = cx + Math.cos(a) * dist;
+    const py = cy + Math.sin(a) * dist;
+    return b.shape('ellipse', { x: px - w / 2, y: py - h / 2, w, h }, color, `${name} ${i + 1}`, { ...opts, rotation: (a * 180) / Math.PI + 90 });
+  });
+}

@@ -32,8 +32,11 @@ export function TemplateThumb({ tpl, palette }: { tpl: StarterTemplate; palette?
 
 export function TemplateCard({ tpl, onOpen }: { tpl: StarterTemplate; onOpen: (tpl: StarterTemplate) => void }) {
   return (
-    <button type="button" className="af-template-card" onClick={() => onOpen(tpl)} aria-label={`${tpl.name}, ${styleLabel(tpl.style)} ${CLOTHING_TYPES[tpl.clothingType].label}`}>
-      <TemplateThumb tpl={tpl} />
+    <button type="button" className="af-template-card" onClick={() => onOpen(tpl)} aria-label={`${tpl.name}, ${tpl.isNew ? 'new, ' : ''}${styleLabel(tpl.style)} ${CLOTHING_TYPES[tpl.clothingType].label}`}>
+      <span className="af-template-thumb-wrap">
+        <TemplateThumb tpl={tpl} />
+        {tpl.isNew && <span className="af-template-new">New</span>}
+      </span>
       <span className="af-template-name">{tpl.name}</span>
       <span className="af-template-meta">
         {styleLabel(tpl.style)} · {CLOTHING_TYPES[tpl.clothingType].label.replace('Classic ', '')}
@@ -69,6 +72,7 @@ export function TemplateDetailSheet({ tpl, onClose }: { tpl: StarterTemplate | n
             <span className="af-badge">{CLOTHING_TYPES[tpl.clothingType].label}</span>
             <span className="af-badge">{styleLabel(tpl.style)}</span>
             <span className="af-badge">{tpl.premium ? 'Premium' : 'Free'}</span>
+            {tpl.isNew && <span className="af-badge">New</span>}
           </div>
           <p className="muted small" style={{ margin: 0 }}>
             By {tpl.creator}. {tpl.license} Every part stays editable: colours, patterns, shapes and text.
@@ -87,7 +91,8 @@ export function TemplatesScreen() {
   const rawType = route.query.get('type');
   const type: ClothingType | 'all' = rawType && isClothingType(rawType) ? rawType : 'all';
   const rawStyle = route.query.get('style');
-  const style: TemplateStyle | 'all' = TEMPLATE_STYLES.some((s) => s.id === rawStyle) ? (rawStyle as TemplateStyle) : 'all';
+  const style: TemplateStyle | 'all' | 'new' =
+    rawStyle === 'new' ? 'new' : TEMPLATE_STYLES.some((s) => s.id === rawStyle) ? (rawStyle as TemplateStyle) : 'all';
   const open = getTemplate(route.query.get('open') ?? '') ?? null;
 
   const setQuery = (next: { type?: string; style?: string; open?: string | null }) => {
@@ -123,6 +128,11 @@ export function TemplatesScreen() {
         <button type="button" className="af-chip" aria-pressed={style === 'all'} onClick={() => setQuery({ style: 'all' })}>
           All styles
         </button>
+        {forType.some((tpl) => tpl.isNew) && (
+          <button type="button" className="af-chip" aria-pressed={style === 'new'} onClick={() => setQuery({ style: 'new' })}>
+            New
+          </button>
+        )}
         {styles.map((s) => (
           <button key={s.id} type="button" className="af-chip" aria-pressed={style === s.id} onClick={() => setQuery({ style: s.id })}>
             {s.label}

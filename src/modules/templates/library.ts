@@ -1,80 +1,17 @@
 import type { ClothingType } from '../core/clothing';
 import { applyPalette, type Palette } from '../core/palette';
 import { createProjectDocument, type Layer, type ProjectDocument } from '../core/schema';
-import {
-  builder,
-  classicBase,
-  limbBand,
-  limbSides,
-  outerFace,
-  region,
-  torsoBand,
-  torsoSides,
-  type Builder,
-} from './builders';
+import { builder, classicBase, limbBand, limbSides, outerFace, region, torsoBand, torsoSides } from './builders';
+import { B, cuffs, cuffY, cx, F, hemY, LF, neckY, RF, sideFaces, t, TEMPLATE_STYLES, U, type StarterTemplate, type TemplateStyle } from './kit';
+import { MORE_ILLUSION, MORE_PANTS, MORE_SHIRTS, MORE_TSHIRTS } from './starters';
+
+export { TEMPLATE_CREATOR, TEMPLATE_LIBRARY_VERSION, TEMPLATE_LICENSE, TEMPLATE_STYLES, type StarterTemplate, type TemplateStyle } from './kit';
 
 /**
  * Starter template library (spec Module 5). Every template is original, made only of editable layers
  * (colour blocks, patterns, gradients, shapes, text), and placed with the verified Roblox template regions.
- * No brands, logos, characters or Roblox-branded images.
+ * No brands, logos, characters or Roblox-branded images. The newer starters live in starters*.ts.
  */
-
-export const TEMPLATE_STYLES = [
-  { id: 'streetwear', label: 'Streetwear' },
-  { id: 'y2k', label: 'Y2K' },
-  { id: 'cute', label: 'Cute' },
-  { id: 'minimalist', label: 'Minimalist' },
-  { id: 'fantasy', label: 'Fantasy' },
-  { id: 'futuristic', label: 'Futuristic' },
-  { id: 'sportswear', label: 'Sportswear' },
-  { id: 'casual', label: 'Casual' },
-  { id: 'luxury', label: 'Luxury-inspired' },
-  { id: 'anime', label: 'Anime-inspired' },
-  { id: 'illusion', label: 'Illusion' },
-] as const;
-export type TemplateStyle = (typeof TEMPLATE_STYLES)[number]['id'];
-
-export const TEMPLATE_LICENSE = 'Free to use and modify, including for items you sell.';
-export const TEMPLATE_CREATOR = 'AvatarForge';
-
-export interface StarterTemplate {
-  id: string;
-  name: string;
-  style: TemplateStyle;
-  clothingType: ClothingType;
-  description: string;
-  creator: string;
-  license: string;
-  /** Plans are configurable later; every starter is free today and nothing is locked behind a paywall. */
-  premium: boolean;
-  /** Default colours. The design's layers map to these roles. */
-  palette: Palette;
-  /** Builds fresh layers (new ids every call) using the given palette. */
-  build: (b: Builder) => Layer[];
-}
-
-const t = (def: Omit<StarterTemplate, 'creator' | 'license' | 'premium'> & { premium?: boolean }): StarterTemplate => ({
-  creator: TEMPLATE_CREATOR,
-  license: TEMPLATE_LICENSE,
-  premium: false,
-  ...def,
-});
-
-// Shortcuts for the classic template faces.
-const F = region('torso-F');
-const B = region('torso-B');
-const U = region('torso-U');
-const RF = region('right-F');
-const LF = region('left-F');
-const cuffY = RF.y + RF.h; // bottom edge of the arm/leg side faces (wrist/ankle)
-const hemY = F.y + F.h; // bottom edge of the torso side faces (waist)
-const neckY = F.y; // top edge of the torso side faces (neck/shoulders)
-const cx = (r: { x: number; w: number }) => r.x + r.w / 2;
-
-const cuffs = (b: Builder, color: 'primary' | 'secondary' | 'accent', h: number, name = 'Cuff') => [
-  b.fill(limbBand('right', cuffY - h, h), color, `Right ${name.toLowerCase()}`),
-  b.fill(limbBand('left', cuffY - h, h), color, `Left ${name.toLowerCase()}`),
-];
 
 // ---------- Shirts ----------
 
@@ -377,7 +314,6 @@ const TSHIRTS: StarterTemplate[] = [
 // Fabric shading only: simple shapes and gradients, no skin or body detail. Colour roles: primary = garment,
 // secondary = shadow tone, accent = highlight / second garment.
 
-const sideFaces = (limb: 'right' | 'left') => (['L', 'B', 'R', 'F'] as const).map((f) => region(`${limb}-${f}`));
 
 const ILLUSION: StarterTemplate[] = [
   t({
@@ -493,14 +429,32 @@ const ILLUSION: StarterTemplate[] = [
   }),
 ];
 
-export const STARTER_TEMPLATES: StarterTemplate[] = [...SHIRTS, ...PANTS, ...TSHIRTS, ...ILLUSION];
+export const STARTER_TEMPLATES: StarterTemplate[] = [
+  ...SHIRTS,
+  ...MORE_SHIRTS,
+  ...PANTS,
+  ...MORE_PANTS,
+  ...TSHIRTS,
+  ...MORE_TSHIRTS,
+  ...ILLUSION,
+  ...MORE_ILLUSION,
+];
 
 export function getTemplate(id: string): StarterTemplate | undefined {
   return STARTER_TEMPLATES.find((tpl) => tpl.id === id);
 }
 
-export function filterTemplates(list: StarterTemplate[], type: ClothingType | 'all', style: TemplateStyle | 'all'): StarterTemplate[] {
-  return list.filter((tpl) => (type === 'all' || tpl.clothingType === type) && (style === 'all' || tpl.style === style));
+/** Style filter value 'new' shows only the recently added starters. */
+export function filterTemplates(list: StarterTemplate[], type: ClothingType | 'all', style: TemplateStyle | 'all' | 'new'): StarterTemplate[] {
+  return list.filter(
+    (tpl) => (type === 'all' || tpl.clothingType === type) && (style === 'all' || (style === 'new' ? tpl.isNew === true : tpl.style === style)),
+  );
+}
+
+/** The other half of a template's outfit set, if it declares one. */
+export function matchingTemplateFor(tpl: StarterTemplate, library: StarterTemplate[] = STARTER_TEMPLATES): StarterTemplate | undefined {
+  if (tpl.matches) return library.find((x) => x.id === tpl.matches);
+  return library.find((x) => x.matches === tpl.id);
 }
 
 export function styleLabel(style: TemplateStyle): string {

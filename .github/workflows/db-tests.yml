@@ -36,6 +36,12 @@ jobs:
             tail -n 120 test-output.txt 2>/dev/null || echo 'No output (the tests did not start).'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # Also as annotations, which show on the run page without signing in.
+          if [ -f test-output.txt ]; then
+            grep -E 'not ok|ERROR|FATAL|psql:|Failed|Result:|Looks like|plan' test-output.txt | head -n 9 | while IFS= read -r line; do
+              echo "::warning title=Policy test::${line}"
+            done
+          fi
       - name: Stop
         if: always()
         run: supabase stop --no-backup

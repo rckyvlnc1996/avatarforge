@@ -12,7 +12,8 @@
     "test": "VSCODROID_PLATFORM_FIX=0 node node_modules/vitest/vitest.mjs run",
     "test:watch": "VSCODROID_PLATFORM_FIX=0 node node_modules/vitest/vitest.mjs",
     "icons": "node scripts/gen-icons.mjs",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "verify:template": "node scripts/verify-template-geometry.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

@@ -1,7 +1,11 @@
+import { lazy, Suspense } from 'react';
 import { ProjectCard, ProjectThumb, relativeTime } from '../shared/ProjectCard';
 import { href } from '../shared/router';
 import { buttonClass, Card } from '../shared/ui';
 import { useProjectList } from '../shared/useProjects';
+
+// Template previews are drawn on the phone, so this loads after Home's own content.
+const RecommendedTemplates = lazy(() => import('../templates/RecommendedTemplates').then((m) => ({ default: m.RecommendedTemplates })));
 
 export function HomeScreen() {
   const list = useProjectList();
@@ -66,6 +70,9 @@ export function HomeScreen() {
         </section>
       )}
 
+      <Suspense fallback={null}>
+        <RecommendedTemplates />
+      </Suspense>
     </main>
   );
 }

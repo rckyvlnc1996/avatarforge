@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { CLOTHING_TYPES } from '../core/clothing';
+import { applyPalette, PALETTE_PRESETS } from '../core/palette';
+import { getProject } from '../core/projects';
+import { COLOR_ROLES, migrateProject, type Layer } from '../core/schema';
+import { CLASSIC_TEMPLATE, getRegion } from './geometry';
+import { filterTemplates, getTemplate, instantiateTemplate, STARTER_TEMPLATES, TEMPLATE_LICENSE, TEMPLATE_STYLES, templateLayers } from './library';
+import { recommended } from './RecommendedTemplates';
+import { createProjectFromTemplate } from './useTemplate';
+
+/** Axis-aligned bounds of a layer (lines may have negative width/height; rotation ignored except we allow some slack). */
+function bounds(l: Layer) {
+  const x1 = Math.min(l.x, l.x + l.width);
+  const x2 = Math.max(l.x, l.x + l.width);
+  const y1 = Math.min(l.y, l.y + l.height);
+  const y2 = Math.max(l.y, l.y + l.height);
+  return { x1, x2, y1, y2 };
+}
+
+const overlaps = (a: ReturnType<typeof bounds>, r: { x: number; y: number; w: number; h: number }) =>
+  a.x1 < r.x + r.w && a.x2 > r.x && a.y1 < r.y + r.h && a.y2 > r.y;
+
+describe('starter template library', () => {
+  it('has unique ids, required metadata and at least 4 templates per clothing type', () => {
+    const ids = new Set(STARTER_TEMPLATES.map((t) => t.id));
+    expect(ids.size).toBe(STARTER_TEMPLATES.length);
+    for (const type of ['tshirt', 'shirt', 'pants'] as const) {
+      expect(filterTemplates(STARTER_TEMPLATES, type, 'all').length).toBeGreaterThanOrEqual(4);
+    }
+    for (const t of STARTER_TEMPLATES) {
+      expect(t.name).toBeTruthy();
+      expect(t.description.length).toBeGreaterThan(10);
+      expect(t.creator).toBe('AvatarForge');
+      expect(t.license).toBe(TEMPLATE_LICENSE);
+      expect(t.premium).toBe(false);
+      expect(TEMPLATE_STYLES.some((s) => s.id === t.style)).toBe(true);
+      expect(getTemplate(t.id)).toBe(t);
+    }
+  });
+
+  it('covers every requested style (illusion has its own set)', () => {
+    const used = new Set(STARTER_TEMPLATES.map((t) => t.style));
+    for (const s of TEMPLATE_STYLES) if (s.id !== 'illusion') expect(used.has(s.id), s.id).toBe(true);
+  });
+
+  for (const tpl of STARTER_TEMPLATES) {
+    describe(tpl.name, () => {
+      const doc = instantiateTemplate(tpl);
+
+      it('is a valid project that survives a save/load round trip unchanged', () => {
+        expect(doc.layers.length).toBeGreaterThan(0);
+        const loaded = migrateProject(JSON.parse(JSON.stringify(doc)));
+        expect(loaded).toEqual(doc);
+        expect(doc.canvas).toMatchObject({ width: CLOTHING_TYPES[tpl.clothingType].width, height: CLOTHING_TYPES[tpl.clothingType].height });
+      });
+
+      it('keeps every layer inside the canvas and on a real template part', () => {
+        for (const l of doc.layers) {
+          const b = bounds(l);
+          expect(b.x1, `${l.name} left`).toBeGreaterThanOrEqual(0);
+          expect(b.y1, `${l.name} top`).toBeGreaterThanOrEqual(0);
+          expect(b.x2, `${l.name} right`).toBeLessThanOrEqual(doc.canvas.width);
+          expect(b.y2, `${l.name} bottom`).toBeLessThanOrEqual(doc.canvas.height);
+          if (tpl.clothingType !== 'tshirt') {
+            expect(CLASSIC_TEMPLATE.regions.some((r) => overlaps(b, r)), `${l.name} touches a template part`).toBe(true);
+          }
+          if (l.clipRegionId) expect(getRegion(l.clipRegionId), `${l.name} clip`).toBeTruthy();
+        }
+      });
+
+      it('maps its colours to palette roles', () => {
+        const roles = new Set(doc.layers.flatMap((l) => Object.values(l.colorRoles ?? {})));
+        expect(roles.has('primary')).toBe(true);
+        for (const r of roles) expect(COLOR_ROLES).toContain(r);
+      });
+    });
+  }
+
+  it('creates independent copies with fresh ids each time', () => {
+    const tpl = STARTER_TEMPLATES[0]!;
+    const a = instantiateTemplate(tpl);
+    const b = instantiateTemplate(tpl);
+    expect(a.id).not.toBe(b.id);
+    const aIds = new Set(a.layers.map((l) => l.id));
+    expect(b.layers.some((l) => aIds.has(l.id))).toBe(false);
+    (a.layers[0] as { color: string }).color = '#abcdef';
+    expect(templateLayers(tpl)[0]).not.toMatchObject({ color: '#abcdef' });
+    expect(a.metadata.tags).toContain(`template:${tpl.id}`);
+  });
+
+  it('recolours a template by role without touching other layers', () => {
+    const tpl = getTemplate('shirt-midnight-flames')!;
+    const doc = instantiateTemplate(tpl);
+    const mine: Layer = { ...doc.layers[0]!, id: 'mine', colorRoles: undefined, name: 'My block' };
+    delete (mine as { colorRoles?: unknown }).colorRoles;
+    const palette = PALETTE_PRESETS.find((p) => p.id === 'ocean')!.colors;
+    const out = applyPalette([...doc.layers, mine], palette);
+    expect(out[0]).toMatchObject({ color: palette.primary });
+    expect(out.find((l) => l.name === 'Flame hem')).toMatchObject({ color: palette.accent });
+    expect(out.at(-1)).toBe(mine);
+    // Same result as instantiating with the palette directly.
+    const direct = instantiateTemplate(tpl, palette);
+    expect(direct.layers.map((l) => ('color' in l ? l.color : null))).toEqual(out.slice(0, -1).map((l) => ('color' in l ? l.color : null)));
+  });
+
+  it('stores a project made from a template', async () => {
+    const tpl = getTemplate('pants-track-stripes')!;
+    const doc = await createProjectFromTemplate(tpl);
+    const stored = await getProject(doc.id);
+    expect(stored?.name).toBe('Track Stripes');
+    expect(stored?.layers).toHaveLength(doc.layers.length);
+    expect(stored?.clothingType).toBe('pants');
+  });
+
+  it('recommends a mix of clothing types', () => {
+    const rec = recommended(STARTER_TEMPLATES, 6);
+    expect(rec).toHaveLength(6);
+    expect(new Set(rec.slice(0, 3).map((t) => t.clothingType)).size).toBe(3);
+  });
+});

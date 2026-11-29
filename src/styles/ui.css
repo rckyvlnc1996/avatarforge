@@ -337,3 +337,12 @@ button.af-card:active { transform: scale(0.99); }
   border-radius: var(--radius-md);
   background: none;
 }
+.af-start-template {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  text-decoration: none;
+  color: var(--text);
+  margin-bottom: var(--space-4);
+  border-color: var(--primary);
+}

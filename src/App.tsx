@@ -11,6 +11,7 @@ import { HomeScreen } from './modules/home/HomeScreen';
 const CreateScreen = lazy(() => import('./modules/create/CreateScreen').then((m) => ({ default: m.CreateScreen })));
 const ProjectsScreen = lazy(() => import('./modules/projects/ProjectsScreen').then((m) => ({ default: m.ProjectsScreen })));
 const EditorScreen = lazy(() => import('./modules/editor/EditorScreen').then((m) => ({ default: m.EditorScreen })));
+const TemplatesScreen = lazy(() => import('./modules/templates/TemplatesScreen').then((m) => ({ default: m.TemplatesScreen })));
 const ProfileScreen = lazy(() => import('./modules/profile/ProfileScreen').then((m) => ({ default: m.ProfileScreen })));
 
 interface Resolved {
@@ -29,6 +30,8 @@ export function resolveRoute(route: Route): Resolved {
       return { tab: 'create', screen: <CreateScreen /> };
     case 'projects':
       return { tab: 'projects', screen: <ProjectsScreen /> };
+    case 'templates':
+      return { tab: 'create', screen: <TemplatesScreen /> };
     case 'edit':
       if (route.segments[1]) return { tab: null, screen: <EditorScreen key={route.segments[1]} id={route.segments[1]} />, fullScreen: true };
       return notFound();

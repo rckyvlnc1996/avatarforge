@@ -56,6 +56,15 @@ export async function createProject(type: ClothingType, name: string): Promise<P
   return doc;
 }
 
+/** Stores a brand-new document built elsewhere (e.g. from a starter template) and records its first version. */
+export async function addNewProject(doc: ProjectDocument): Promise<ProjectDocument> {
+  if (await getProject(doc.id)) throw new Error('A project with this ID already exists.');
+  await putProject(doc);
+  await snapshotVersion(doc, 'created');
+  notify();
+  return doc;
+}
+
 /** Persists a document, bumping its version number and update time. Returns the saved document. */
 export async function saveProject(doc: ProjectDocument): Promise<ProjectDocument> {
   const saved: ProjectDocument = {

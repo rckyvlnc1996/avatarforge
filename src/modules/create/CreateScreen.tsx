@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { CLOTHING_TYPE_LIST, type ClothingTypeInfo } from '../core/clothing';
 import { createProject, defaultProjectName } from '../core/projects';
-import { navigate } from '../shared/router';
+import { href, navigate } from '../shared/router';
 import { Button, CardButton, Dialog, useToast } from '../shared/ui';
 import { useProjectList } from '../shared/useProjects';
 
@@ -42,7 +42,18 @@ export function CreateScreen() {
       <header className="af-screen-header">
         <h1>Create</h1>
       </header>
-      <p className="muted">What would you like to make?</p>
+      <a className="af-card af-start-template" href={href('/templates')}>
+        <span className="af-type-icon" aria-hidden="true">
+          ✨
+        </span>
+        <span>
+          <strong>Start from a template</strong>
+          <span className="muted small" style={{ display: 'block' }}>
+            Ready-made designs you can recolour and change.
+          </span>
+        </span>
+      </a>
+      <p className="muted">Or start from scratch. What would you like to make?</p>
       <div className="stack">
         {CLOTHING_TYPE_LIST.map((t) => (
           <CardButton key={t.type} className="af-type-card" aria-disabled={!t.editorAvailable} onClick={() => choose(t)}>

@@ -1,0 +1,30 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { App } from '../../App';
+import { getProject } from '../core/projects';
+
+async function go(hash: string) {
+  await act(async () => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+}
+
+describe('Templates screen', () => {
+  it('filters by type and creates an editable project from a template', async () => {
+    render(<App />);
+    await go('#/templates');
+    expect(await screen.findByRole('heading', { name: 'Templates' }, { timeout: 10000 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Pants' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Midnight Flames/ })).toBeNull());
+    fireEvent.click(await screen.findByRole('button', { name: /Track Stripes/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Track Stripes' });
+    expect(within(sheet).getByText(/Free to use and modify/)).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Use this template' }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/edit\//), { timeout: 10000 });
+    const id = window.location.hash.split('/')[2]!;
+    const doc = await getProject(id);
+    expect(doc?.clothingType).toBe('pants');
+    expect(doc?.layers.some((l) => l.name === 'Right side stripe')).toBe(true);
+  }, 30_000);
+});

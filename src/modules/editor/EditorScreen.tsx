@@ -2,16 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CLOTHING_TYPES } from '../core/clothing';
 import { applyPalette, usedRoles, type Palette } from '../core/palette';
 import { duplicateProject, pruneUnusedAssets } from '../core/projects';
-import type { Layer, PatternKind, ProjectDocument } from '../core/schema';
+import { NO_CROP, type FitMode, type ImageLayer, type Layer, type PatternKind, type ProjectDocument } from '../core/schema';
 import { SaveIndicator } from '../shared/ProjectCard';
 import { navigate, useRoute } from '../shared/router';
 import { BottomSheet, Button, ConfirmDialog, EmptyState, Spinner, useToast } from '../shared/ui';
 import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
-import { placementTargets, regionAt, regionLabel, usesClassicTemplate } from '../templates/geometry';
+import { CANVAS_REGION_ID, clipTargets, placementTargets, regionAt, regionLabel, usesClassicTemplate } from '../templates/geometry';
 import { AssetCache, saveCanvasAsset } from './assets';
 import { EditorCanvas, type PaintTarget } from './EditorCanvas';
 import { applyArt, artOf, History, type ArtState } from './history';
-import { placeInRect } from './imageImport';
+import { fitImageToRect, placeInRect } from './imageImport';
 import {
   duplicateLayer,
   insertLayer,
@@ -26,18 +26,23 @@ import {
   moveLayer,
   removeLayer,
   updateLayer,
+  visibleFraction,
   type Point,
 } from './layers';
 import { faceLimit, floodFillInto, importImageFile, sampleColor, saveThumbnail } from './operations';
 import { AddSheet, ColorSheet, LayerSheet, LayersSheet, TextDialog, type AddKind } from './panels';
 import { EDITOR_MODES, isEditorMode, modeFeatures, readEditorMode, toolsForMode, writeEditorMode, type EditorMode } from './modes';
 import { PaletteSheet } from './PaletteSheet';
+import { PartImageSheet } from './PartImageSheet';
+import { clipRect } from './render';
 import { currentTip, dismissTip, readDismissedTips } from './tips';
 import { toolInfo, type ToolId } from './tools';
 import './editor.css';
 
 type FillMode = 'part' | 'area' | 'all';
-type Sheet = 'add' | 'layers' | 'color' | 'menu' | 'palette' | null;
+type Sheet = 'add' | 'layers' | 'color' | 'menu' | 'palette' | 'part-image' | null;
+/** What the next picked image file is for. */
+type ImageTask = { kind: 'new' } | { kind: 'part' } | { kind: 'replace'; layerId: string };
 type TextTask = { mode: 'add'; at: Point } | { mode: 'edit'; id: string } | null;
 
 const SIZE_TOOLS: ToolId[] = ['brush', 'pencil', 'eraser', 'line'];
@@ -78,6 +83,9 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
 
   const targets = useMemo(() => placementTargets(doc.clothingType, doc.canvas), [doc.clothingType, doc.canvas]);
   const [targetId, setTargetId] = useState(classic ? 'torso-F' : 'canvas');
+  const [partImage, setPartImage] = useState<{ regionId: string; fitMode: FitMode }>({ regionId: classic ? 'torso-F' : CANVAS_REGION_ID, fitMode: 'fill' });
+  const imageTaskRef = useRef<ImageTask>({ kind: 'new' });
+  const partLabels = useMemo(() => new Map(clipTargets(doc.clothingType, doc.canvas).map((t) => [t.id, t.label])), [doc.clothingType, doc.canvas]);
 
   const docRef = useRef<ProjectDocument>(doc);
   const designRef = useRef<HTMLCanvasElement | null>(null);
@@ -245,6 +253,8 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
     setSheet(null);
     const r = targetRect();
     const box = { x: r.x, y: r.y, width: r.w, height: r.h };
+    if (kind === 'part-image') return setSheet('part-image');
+    imageTaskRef.current = { kind: 'new' };
     if (kind === 'image') return fileRef.current?.click();
     if (kind === 'camera') return cameraRef.current?.click();
     if (kind === 'text') return setTextTask({ mode: 'add', at: { x: r.x + r.w / 2, y: r.y + r.h / 2 } });
@@ -261,13 +271,72 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
     try {
       const { asset, pixels } = await importImageFile(docRef.current.id, file);
       assets.set(asset.id, pixels);
-      const placed = placeInRect(pixels.width, pixels.height, targetRect());
-      addLayer(makeImage(asset.id, placed, file.name.replace(/\.[^.]+$/, '').slice(0, 30) || 'Image'));
+      const name = file.name.replace(/\.[^.]+$/, '').slice(0, 30) || 'Image';
+      const task = imageTaskRef.current;
+      imageTaskRef.current = { kind: 'new' };
+      if (task.kind === 'part') {
+        const rect = (clipTargets(doc.clothingType, doc.canvas).find((t) => t.id === partImage.regionId) ?? clipTargets(doc.clothingType, doc.canvas)[0]!).rect;
+        const box = fitImageToRect(pixels.width, pixels.height, rect, partImage.fitMode);
+        addLayer({ ...makeImage(asset.id, box, name), clipRegionId: partImage.regionId, fitMode: partImage.fitMode });
+      } else if (task.kind === 'replace') {
+        replaceWithImage(task.layerId, asset.id, pixels.width, pixels.height, name);
+      } else {
+        const placed = placeInRect(pixels.width, pixels.height, targetRect());
+        addLayer(makeImage(asset.id, placed, name));
+      }
     } catch (err) {
       toast.show(errMsg(err, 'Couldn’t add that image.'), 'error');
     } finally {
       setBusy(false);
     }
+  };
+
+  // ---------- images in parts ----------
+
+  /** Swaps a layer's picture, or turns a shape into a photo, keeping its place, part clip and fit mode. */
+  const replaceWithImage = (layerId: string, assetId: string, w: number, h: number, name: string) => {
+    const d = docRef.current;
+    const old = d.layers.find((l) => l.id === layerId);
+    if (!old) return;
+    const clip = clipRect(old, d.canvas);
+    const mode: FitMode = old.fitMode ?? (clip ? 'fill' : 'fit');
+    const target = clip && old.fitMode ? clip : { x: old.x, y: old.y, w: old.width, h: old.height };
+    const box = fitImageToRect(w, h, target, clip && old.fitMode ? mode : 'fit');
+    if (old.type === 'image') {
+      commitLayers((layers) => updateLayer(layers, layerId, { assetId, crop: NO_CROP, ...box } as Partial<Layer>));
+      toast.show('Image replaced.');
+      return;
+    }
+    const img: ImageLayer = {
+      ...makeImage(assetId, box, name),
+      opacity: old.opacity,
+      rotation: old.rotation,
+      ...(old.clipRegionId ? { clipRegionId: old.clipRegionId, fitMode: mode } : {}),
+    };
+    commitLayers((layers) => layers.map((l) => (l.id === layerId ? img : l)));
+    setSelectedId(img.id);
+    toast.show('Graphic replaced with your photo. Undo brings it back.');
+  };
+
+  const refitImage = (layerId: string, mode: FitMode) => {
+    const d = docRef.current;
+    const l = d.layers.find((x) => x.id === layerId);
+    if (!l || l.type !== 'image') return;
+    const clip = clipRect(l, d.canvas);
+    const src = assets.get(l.assetId) as (CanvasImageSource & { width: number; height: number }) | null | undefined;
+    if (!clip || !src || !src.width || !src.height) {
+      toast.show('Still loading this image — try again in a moment.');
+      return;
+    }
+    const { fx, fy } = visibleFraction(l.crop);
+    const box = fitImageToRect(src.width * fx, src.height * fy, clip, mode);
+    commitLayers((layers) => updateLayer(layers, layerId, { ...box, rotation: 0, fitMode: mode } as Partial<Layer>));
+  };
+
+  const startReplace = (layerId: string) => {
+    imageTaskRef.current = { kind: 'replace', layerId };
+    setLayerSheetId(null);
+    fileRef.current?.click();
   };
 
   // ---------- selected layer actions ----------
@@ -524,6 +593,21 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void onFile(e)} />
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e)} />
 
+      <PartImageSheet
+        open={sheet === 'part-image'}
+        onClose={() => setSheet(null)}
+        clothing={doc.clothingType}
+        canvas={doc.canvas}
+        partId={partImage.regionId}
+        onPart={(id) => setPartImage((p) => ({ ...p, regionId: id }))}
+        fitMode={partImage.fitMode}
+        onFitMode={(m) => setPartImage((p) => ({ ...p, fitMode: m }))}
+        onPick={(src) => {
+          imageTaskRef.current = { kind: 'part' };
+          setSheet(null);
+          (src === 'camera' ? cameraRef : fileRef).current?.click();
+        }}
+      />
       <PaletteSheet
         open={sheet === 'palette'}
         onClose={() => setSheet(null)}
@@ -561,6 +645,10 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         }}
         onDelete={() => sheetLayer && setConfirmDelete(sheetLayer.id)}
         onMove={(dir) => sheetLayer && commitLayers((layers) => moveLayer(layers, sheetLayer.id, dir))}
+        clipLabel={sheetLayer?.clipRegionId ? (partLabels.get(sheetLayer.clipRegionId) ?? 'a part') : null}
+        onUnclip={() => sheetLayer && commitLayers((layers) => updateLayer(layers, sheetLayer.id, { clipRegionId: null } as Partial<Layer>))}
+        onReplaceWithImage={() => sheetLayer && startReplace(sheetLayer.id)}
+        onRefit={(m) => sheetLayer && refitImage(sheetLayer.id, m)}
         onEditText={() => {
           if (!sheetLayer) return;
           setLayerSheetId(null);

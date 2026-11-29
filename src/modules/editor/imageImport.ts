@@ -42,3 +42,17 @@ export function placeInRect(w: number, h: number, rect: { x: number; y: number; 
   const size = fitWithin(w, h, rect.w, rect.h);
   return { x: rect.x + (rect.w - size.width) / 2, y: rect.y + (rect.h - size.height) / 2, ...size };
 }
+
+/**
+ * Places an image in a template part without stretching.
+ * - fit: the whole image is visible inside the part (may leave empty edges).
+ * - fill: the image covers the whole part (edges outside the part are hidden by the part clip).
+ * Both keep the aspect ratio and centre the image on the part.
+ */
+export function fitImageToRect(w: number, h: number, rect: { x: number; y: number; w: number; h: number }, mode: 'fit' | 'fill') {
+  if (w <= 0 || h <= 0) throw new ImageImportError('The image has no size.');
+  const s = mode === 'fit' ? Math.min(rect.w / w, rect.h / h) : Math.max(rect.w / w, rect.h / h);
+  const width = w * s;
+  const height = h * s;
+  return { x: rect.x + (rect.w - width) / 2, y: rect.y + (rect.h - height) / 2, width, height };
+}

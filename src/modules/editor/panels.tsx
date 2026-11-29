@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { NO_ADJUST, NO_CROP, PATTERN_KINDS, type ImageCrop, type ImageLayer, type Layer, type PatternKind, type ProjectDocument } from '../core/schema';
+import { NO_ADJUST, NO_CROP, PATTERN_KINDS, type FitMode, type ImageCrop, type ImageLayer, type Layer, type PatternKind, type ProjectDocument } from '../core/schema';
 import { BottomSheet, Button, Dialog } from '../shared/ui';
 import type { PlacementTarget } from '../templates/geometry';
 import { cropPatch, FONT_CHOICES } from './layers';
@@ -108,9 +108,10 @@ export function ColorSheet(props: {
 
 // ---------- add content ----------
 
-export type AddKind = 'block' | PatternKind | 'gradient' | 'image' | 'camera' | 'text';
+export type AddKind = 'block' | PatternKind | 'gradient' | 'image' | 'camera' | 'text' | 'part-image';
 
 const ADD_ITEMS: { kind: AddKind; icon: string; label: string }[] = [
+  { kind: 'part-image', icon: '🧩', label: 'Image in a part' },
   { kind: 'image', icon: '🖼️', label: 'Photo or image' },
   { kind: 'camera', icon: '📷', label: 'Take a photo' },
   { kind: 'text', icon: '🔤', label: 'Text' },
@@ -334,6 +335,13 @@ export function LayerSheet(props: {
   onDelete: () => void;
   onMove: (dir: 1 | -1) => void;
   onEditText: () => void;
+  /** Human name of the part this layer is clipped to, if any. */
+  clipLabel?: string | null;
+  onUnclip?: () => void;
+  /** Swap the picture (image layers) or turn a template graphic into a photo (shape layers). */
+  onReplaceWithImage?: () => void;
+  /** Re-fit a clipped image to its part. */
+  onRefit?: (mode: FitMode) => void;
 }) {
   const l = props.layer;
   const nameId = useId();
@@ -432,6 +440,35 @@ export function LayerSheet(props: {
       </div>
       <Slider label="Opacity" value={Math.round(l.opacity * 100)} min={0} max={100} unit="%" onChange={(v) => set({ opacity: v / 100 })} />
       {specific}
+      {props.onReplaceWithImage && (l.type === 'image' || (l.type === 'shape' && l.shape !== 'line')) && (
+        <Button variant="secondary" block onClick={props.onReplaceWithImage}>
+          {l.type === 'image' ? '🖼️ Replace image' : '🖼️ Replace graphic with a photo'}
+        </Button>
+      )}
+      {props.clipLabel && (
+        <div className="af-field">
+          <span className="small">
+            Kept inside: <strong>{props.clipLabel}</strong>
+          </span>
+          <div className="af-chips" role="group" aria-label="Part options">
+            {l.type === 'image' && props.onRefit && (
+              <>
+                <button type="button" className="af-chip" aria-pressed={l.fitMode === 'fit'} onClick={() => props.onRefit?.('fit')}>
+                  Fit whole image
+                </button>
+                <button type="button" className="af-chip" aria-pressed={l.fitMode === 'fill'} onClick={() => props.onRefit?.('fill')}>
+                  Fill the part
+                </button>
+              </>
+            )}
+            {props.onUnclip && (
+              <button type="button" className="af-chip" onClick={props.onUnclip}>
+                Unclip (show outside the part)
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {props.advanced && l.type !== 'paint' && (
         <div className="af-num-grid">
           <NumberField label="X" value={l.x} onChange={(v) => set({ x: v })} />

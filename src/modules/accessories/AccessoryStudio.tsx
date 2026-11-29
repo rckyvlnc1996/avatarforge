@@ -18,13 +18,15 @@ import { downloadFile, shareFile } from '../export/share';
 import { ProjectActionsSheet } from '../projects/ProjectActions';
 import { SaveIndicator } from '../shared/ProjectCard';
 import { href, navigate, useRoute } from '../shared/router';
-import { Button, Card, ConfirmDialog, EmptyState, Spinner, useToast } from '../shared/ui';
+import { Button, Card, ConfirmDialog, Dialog, EmptyState, Spinner, useToast } from '../shared/ui';
 import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
 import { ATTACHMENT_LIST, ATTACHMENTS } from './attachments';
 import { EXPORT_NOTE, exportAccessoryGlb, glbFileName } from './exportGlb';
 import { UndoStack } from './history';
 import { overallStatus, runChecks, type CheckResult, type CheckStatus } from './limits';
 import { clampCount, createPart, PART_KIND_LIST, PART_KINDS, SUGGESTED_ATTACHMENT } from './parts';
+import { glowNote, PresetSheet } from './PresetPicker';
+import { applyPreset, type AccessoryPreset, type PresetMode } from './presets';
 import type { AccessoryView } from './view';
 import { Viewport, type Gesture, type GestureMode } from './Viewport';
 import './accessories.css';
@@ -102,6 +104,9 @@ function Studio({ session }: { session: ProjectSessionApi }) {
   const [showLimit, setShowLimit] = useState(true);
   const [sheet, setSheet] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<AccessoryPart | null>(null);
+  // A new (empty) accessory opens with the preset sheet; "Add preset" in Parts opens it later.
+  const [presetSheet, setPresetSheet] = useState<'start' | 'add' | null>(() => (design.parts.length === 0 ? 'start' : null));
+  const [presetChoice, setPresetChoice] = useState<AccessoryPreset | null>(null);
   const [history] = useState(() => new UndoStack<AccessoryDesign>());
   const [hist, setHist] = useState({ canUndo: false, canRedo: false });
   const syncHist = useCallback(() => setHist({ canUndo: history.canUndo, canRedo: history.canRedo }), [history]);
@@ -175,6 +180,22 @@ function Studio({ session }: { session: ProjectSessionApi }) {
     change((d) => ({ ...d, parts: d.parts.filter((x) => x.id !== p.id) }));
     if (selectedId === p.id) setSelectedId(null);
     toast.show('Part deleted. Undo brings it back.');
+  };
+
+  const applyChosenPreset = (p: AccessoryPreset, mode: PresetMode) => {
+    const { design: next, dropped } = applyPreset(design, p, mode);
+    change(() => next);
+    setSelectedId(next.parts[next.parts.length - p.design.parts.length + dropped]?.id ?? next.parts[0]?.id ?? null);
+    setPresetSheet(null);
+    setPresetChoice(null);
+    setTab('parts');
+    const glow = glowNote(p) ? ' It has glowing parts: Roblox charges 500 Robux to upload items with an emissive mask.' : '';
+    const cut = dropped ? ` ${dropped} preset ${dropped === 1 ? 'part was' : 'parts were'} left out (max ${MAX_ACCESSORY_PARTS} parts).` : '';
+    toast.show(`${mode === 'merge' && design.parts.length ? 'Added' : 'Started from'} “${p.name}”. Undo takes it back.${cut}${glow}`);
+  };
+  const pickPreset = (p: AccessoryPreset) => {
+    if (design.parts.length === 0) applyChosenPreset(p, 'replace');
+    else setPresetChoice(p);
   };
 
   // ---------- touch gestures on the 3D view ----------
@@ -301,6 +322,7 @@ function Studio({ session }: { session: ProjectSessionApi }) {
               setTab('edit');
             }}
             onAdd={addPart}
+            onAddPreset={() => setPresetSheet('add')}
             onToggle={(p) => changePart(p.id, { visible: !p.visible })}
             onDuplicate={duplicatePart}
             onDelete={setConfirmDelete}
@@ -333,6 +355,19 @@ function Studio({ session }: { session: ProjectSessionApi }) {
           setConfirmDelete(null);
         }}
       />
+      <PresetSheet
+        open={presetSheet !== null}
+        title={presetSheet === 'start' ? 'Start from a preset' : 'Add a preset'}
+        intro={
+          presetSheet === 'start'
+            ? 'Pick a ready-made accessory to change, or start empty. Every preset passes the Roblox checks here and is your own copy.'
+            : 'Add a ready-made accessory’s parts to this one, or replace it. You’ll be asked which.'
+        }
+        closeLabel={presetSheet === 'start' ? 'Start empty' : 'Close'}
+        onClose={() => setPresetSheet(null)}
+        onPick={pickPreset}
+      />
+      <PresetChoiceDialog preset={presetChoice} design={design} onCancel={() => setPresetChoice(null)} onChoose={(mode) => presetChoice && applyChosenPreset(presetChoice, mode)} />
       {sheet && (
         <ProjectActionsSheet
           doc={doc}
@@ -389,6 +424,7 @@ function PartsPanel({
   onShowLimit,
   onSelect,
   onAdd,
+  onAddPreset,
   onToggle,
   onDuplicate,
   onDelete,
@@ -402,6 +438,7 @@ function PartsPanel({
   onShowLimit: (v: boolean) => void;
   onSelect: (id: string) => void;
   onAdd: (kind: AccessoryPartKind) => void;
+  onAddPreset: () => void;
   onToggle: (p: AccessoryPart) => void;
   onDuplicate: (p: AccessoryPart) => void;
   onDelete: (p: AccessoryPart) => void;
@@ -470,6 +507,10 @@ function PartsPanel({
         ))}
       </div>
 
+      <Button variant="secondary" block onClick={onAddPreset}>
+        ✨ Add preset
+      </Button>
+
       <h2 className="acc-h2">Colours</h2>
       <div className="acc-palette">
         {COLOR_ROLES.map((role) => (
@@ -492,6 +533,55 @@ function PartsPanel({
 
       <BodyShapeCard />
     </div>
+  );
+}
+
+function PresetChoiceDialog({
+  preset,
+  design,
+  onCancel,
+  onChoose,
+}: {
+  preset: AccessoryPreset | null;
+  design: AccessoryDesign;
+  onCancel: () => void;
+  onChoose: (mode: PresetMode) => void;
+}) {
+  const room = MAX_ACCESSORY_PARTS - design.parts.length;
+  const n = preset?.design.parts.length ?? 0;
+  const glow = preset ? glowNote(preset) : null;
+  const otherPoint = preset && preset.design.attachment !== design.attachment;
+  return (
+    <Dialog open={preset !== null} onClose={onCancel} title={`Use “${preset?.name ?? ''}”?`}>
+      <div className="stack">
+        <p className="muted" style={{ margin: 0 }}>
+          <strong>Add</strong> puts its {n} {n === 1 ? 'part' : 'parts'} next to your {design.parts.length}, keeping your attachment point and colours
+          {room < n ? ` (only ${Math.max(0, room)} fit: an accessory can have up to ${MAX_ACCESSORY_PARTS} parts)` : ''}.{' '}
+          <strong>Replace</strong> removes your parts and uses the preset’s parts, colours and attachment point ({preset ? ATTACHMENTS[preset.design.attachment].label : ''}). Undo works for both.
+        </p>
+        {otherPoint && (
+          <p className="muted small" style={{ margin: 0 }}>
+            This preset is made for {preset ? ATTACHMENTS[preset.design.attachment].label : ''}; added parts are moved to stay in the same place on the avatar, so check the size limit afterwards.
+          </p>
+        )}
+        {glow && (
+          <p className="acc-status-line acc-status--warn small" style={{ margin: 0 }}>
+            {glow}
+          </p>
+        )}
+      </div>
+      <div className="af-dialog-actions acc-choice-actions">
+        <Button variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="secondary" disabled={room <= 0} onClick={() => onChoose('merge')}>
+          Add
+        </Button>
+        <Button variant="danger" onClick={() => onChoose('replace')}>
+          Replace
+        </Button>
+      </div>
+    </Dialog>
   );
 }
 

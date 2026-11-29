@@ -336,6 +336,14 @@ _Last updated: 2026-11-30_
   1 stud, vertex colours; Download or Share. Shows: "This file is a starting point — Roblox requires extra steps (e.g. in
   Roblox Studio) and moderation before it can be sold. It is not automatically Marketplace-ready." No upload.
 - Entry points: Create → "3D Accessory", Home → More tools → "3D Accessory".
+- **Preset library** (src/modules/accessories/presets.ts): 23 original presets (crowns, halos, horns, ears, headphones,
+  masks, visor, helmet, wizard hat, backpacks, jetpack, wings, tails, shoulder pads, flower crown, cap) built only from the
+  existing part kinds, palette roles and materials, on verified attachment names. A new (empty) accessory opens a "Start
+  from a preset" sheet (or "Start empty"); Parts → "Add preset" asks Add (merge, keeps attachment/colours, moves parts to
+  stay in place, max 12 parts) or Replace. Copies get new part ids; undo works. Category chips; thumbnails rendered on the
+  phone with the studio's AccessoryView on one off-screen canvas (lazy, cached by preset id + version, flat card without
+  WebGL). Glow presets show the 500-Robux emissive note. Tests: every preset normalises unchanged, passes the checks
+  (only the glow warning), deep copy, merge vs replace.
 - Tests: schema v6 migration/normalisation, generators (triangles, bounds), limit checks, GLB header + single mesh,
   undo stack, studio journey (create → parts → undo/redo → checks → export note).
 - Known limits: attachment positions on our blocky avatar are approximations; materials are preview-only; the 3D view and

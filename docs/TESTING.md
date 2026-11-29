@@ -40,6 +40,19 @@
 6. **Save screenshot** → the share sheet (or a download) gives a PNG of the current view.
 7. From Projects → a project → **View on 3D avatar** opens the same preview of the saved design.
 
+### Export checklist (Milestone 7)
+1. Home → **Export & publish** → pick a Shirt. The final image matches the design; checks show ✓ / ! / ✕.
+2. Toggle **Clear outside the parts**: the preview loses anything outside the template parts.
+3. **Create PNG file** → "Ready: …585 × 559 px". **Save to phone** → the file appears in Downloads; open it in Gallery
+   or Files and check it looks right and transparent areas stay transparent.
+4. **Share** → the Android share sheet opens with the PNG; closing it shows no error.
+5. An empty project shows "The design is empty" and **Create PNG file** stays disabled.
+6. **Make product pictures** (with back view) → two square pictures of the avatar; save or share one.
+7. **Create backup file** → save it. Then Export & publish → **Restore a backup** → pick that file → a new project
+   "… (restored)" opens with all layers editable; the original is unchanged.
+8. The project screen shows **Export history** with the files you made.
+9. Editor ⋯ → **Export PNG** and Projects → a project → **Export & download** open the same screen.
+
 ## Planned
 - Browser tests (Playwright) for the acceptance journeys run in GitHub Actions, since a phone can't run a headless browser
   reliably. Next step for the editor (Milestone 4).

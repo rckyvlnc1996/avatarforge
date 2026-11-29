@@ -8,6 +8,14 @@ Database `avatarforge`, see `src/modules/core/storage.ts`.
 | `projects` | `id` | `updatedAt` | Full project documents (`ProjectDocument`, versioned JSON) |
 | `versions` | `id` | `projectId` | Snapshots `{ id, projectId, createdAt, reason, document }` for version history |
 | `assets` | `id` | `projectId` | Imported images as Blobs with format, dimensions, size |
+| `exports` | `id` | `projectId` | Export history `{ exportType, format, fileName, width, height, size, validation, createdAt }` (no file contents; added in DB version 2, Milestone 7) |
+
+Deleting a project removes its versions, assets and export history in one transaction.
+
+### Backup file (`.avatarforge.json`, Milestone 7)
+`{ kind: "avatarforge-project-backup", backupVersion: 1, app, exportedAt, project, assets: [{ id, format, width, height, assetType, data (base64) }] }`.
+Only the current design and the pictures it uses are included (not version history). Restoring runs `migrateProject()`
+and always creates a new project with new project, layer and asset ids. Files over 60 MB are refused.
 
 Project JSON is defined in `src/modules/core/schema.ts` (`CURRENT_SCHEMA_VERSION`). Older documents are upgraded with
 `migrateProject()` when loaded. Always add a migration step when changing the shape.

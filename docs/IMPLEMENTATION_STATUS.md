@@ -11,8 +11,8 @@ _Last updated: 2026-11-29_
 | 4 | Guided and Quick Edit modes | ✅ Done |
 | 5 | 3D avatar preview | ✅ Done (needs a check on the phone) |
 | 6 | AI Design Assistant | ⏸️ Paused by owner (shown as “Coming soon”) |
-| 7 | Export Center | ⏳ Next |
-| 8 | Roblox Publishing Assistant | — |
+| 7 | Export Center | ✅ Done (needs a check on the phone) |
+| 8 | Roblox Publishing Assistant | ⏳ Next |
 | 9 | Forge Academy and product preparation | — |
 | 10 | Cloud sync and production readiness | — |
 
@@ -152,6 +152,35 @@ _Last updated: 2026-11-29_
 - To resume: configure Supabase + a provider key as Edge Function secrets, merge the WIP branch, build the Forge AI sheet
   (prompt → preview → apply/undo), and replace the coming-soon sheet.
 
+## Milestone 7 — Export Center
+- **Export & publish hub** (`#/export`, Home card): pick a design to export, or **restore a backup** file.
+- **Export screen** (`#/export/<id>`, editor ⋯ → Export PNG, project screen → Export & download):
+  1. Final image exactly as it will be exported (checkerboard shows transparency). Shirts/Pants: **Clear outside the
+     parts** (on by default; Roblox ignores those areas).
+  2. **Checks** (pass/warn/fail): clothing type; exact size (T-shirt 512 × 512, Shirt/Pants 585 × 559); PNG format;
+     template version; empty design (fail); see-through parts on Shirts/Pants (warn: skin shows); content outside the
+     parts; file size. Any ✕ disables export.
+  3. **Create PNG file**: pixel-exact (`putImageData`, no scaling), then the PNG header of the generated file is read
+     back to confirm format and size before showing "Ready". **Save to phone** (download) and **Share** (Android share
+     sheet; cancelling is not an error). A successful export moves the publishing status from Draft/Editing to **Exported**.
+- **Product pictures**: 420 × 420 PNGs of the design on the 3D avatar (front, optional back), rendered offscreen with
+  Three.js loaded on demand. Without WebGL a clear message is shown instead.
+- **Project backup**: `.avatarforge.json` with the editable design and its pictures (base64). Restoring validates and
+  upgrades the format and always creates a new project. 60 MB limit.
+- **Export history**: IndexedDB `exports` store (DB version 2), shown on the Export and project screens; removed with
+  the project. Generated files themselves are not kept.
+- Official facts (create.roblox.com/docs/art/classic-clothing, checked 2026-11-29): T-shirt is "a square image, such as
+  512x512"; export .png or .jpg; no file size limit is published (we warn above 4 MB as our own guard); the upload fee
+  is described as "currently" with a link, never hardcoded as permanent.
+- Tests: 24 (validation rules, masks, clear-outside, PNG header checks, file names, backup round-trip/migration/
+  import-as-copy/rejections, export history, Export screen flow with canvas stand-ins, hub restore).
+- Known limits: real encoding, downloads, sharing and the 3D pictures need checking on the phone (jsdom has no canvas
+  or WebGL). JPG export isn't offered (PNG keeps transparency).
+
+## Next: Milestone 8 — Roblox Publishing Assistant
+- Publishing checklist, metadata preparation, Creator Dashboard handoff, status tracking (statuses already exist in the
+  project schema), supported-integration discovery and secure authorization architecture. No false success states.
+
 ## Roadmap after the first release
 - **3D body-changing accessories (owner request, 2026-11-29).** Trending UGC that reshapes how an avatar's body looks.
   Plan: build on the Milestone 5 Three.js viewer as the **3D Accessory Studio** and **Body Morph Studio** (spec §7).
@@ -163,4 +192,5 @@ _Last updated: 2026-11-29_
 ## Owner actions pending
 - Test templates, Guided creation, modes and image-in-a-part on the phone (checklists in `TESTING.md`).
 - Test the 3D preview on the phone, especially the **Orientation check** (checklist in `TESTING.md`).
+- Test exporting on the phone: PNG download/share, product pictures, backup and restore (checklist in `TESTING.md`).
 - Optional: Supabase project for accounts (the app works in local mode without it).

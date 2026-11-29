@@ -22,7 +22,20 @@ jobs:
       - name: Start local Supabase (applies migrations)
         run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime
       - name: Run policy tests
-        run: supabase test db
+        shell: bash
+        run: |
+          set -o pipefail
+          supabase test db 2>&1 | tee test-output.txt
+      - name: Show results on the run page
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '### Database policy test output'
+            echo '```'
+            tail -n 120 test-output.txt 2>/dev/null || echo 'No output (the tests did not start).'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Stop
         if: always()
         run: supabase stop --no-backup

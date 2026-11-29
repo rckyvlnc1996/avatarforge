@@ -48,6 +48,16 @@ describe('validateDesign', () => {
     expect(levels(r).empty).toBe('fail');
     expect(r.canExport).toBe(false);
   });
+  it('fails a design whose content is only outside the parts when clearing outside', () => {
+    const analysis = analyzePixels(pixels(W, H, 255, 0), W, H, 'shirt');
+    const cleared = validateDesign(shirt(), analysis, { clearOutside: true });
+    expect(levels(cleared).empty).toBe('fail');
+    expect(cleared.canExport).toBe(false);
+    expect(cleared.items.find((i) => i.id === 'empty')?.detail).toMatch(/Everything is outside the clothing parts and will be cleared/);
+    // Without clearing, the pixels stay in the file, so it isn't empty (just warned about).
+    const kept = validateDesign(shirt(), analysis, { clearOutside: false });
+    expect(levels(kept)).toMatchObject({ empty: 'pass', outside: 'warn' });
+  });
 
   it('fails when the design could not be rendered', () => {
     const r = validateDesign(shirt(), null, { clearOutside: true });

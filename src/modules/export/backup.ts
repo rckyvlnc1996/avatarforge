@@ -1,7 +1,7 @@
 import { addNewProject, documentAssetIds } from '../core/projects';
 import { resetPublishing } from '../core/publishing';
 import { migrateProject, newId, productForCopy, ProjectFormatError, type ProjectDocument } from '../core/schema';
-import { getAsset, putAsset, type AssetRecord } from '../core/storage';
+import { deleteAssets, getAsset, putAsset, type AssetRecord } from '../core/storage';
 
 /**
  * Project backups: one self-contained `.avatarforge.json` file with the editable project (layers, not a flat image)
@@ -130,42 +130,61 @@ export async function importBackup(text: string, now = new Date()): Promise<Proj
   const copyId = newId();
   const iso = now.toISOString();
   const idMap = new Map<string, string>();
-  for (const a of assets) {
-    let bytes: Uint8Array;
+  // Decode every picture before writing anything, so a damaged one can't leave the others half-restored.
+  const decoded = assets.map((a) => {
     try {
-      bytes = base64ToBytes(a.data);
+      return { a, bytes: base64ToBytes(a.data) };
     } catch (err) {
       throw new BackupError('The backup contains a damaged picture.', { cause: err });
     }
-    const newAssetId = newId();
-    idMap.set(a.id, newAssetId);
-    await putAsset({
-      id: newAssetId,
-      projectId: copyId,
+  });
+  for (const { a } of decoded) idMap.set(a.id, newId());
+  const remap = (id: string) => idMap.get(id) ?? id;
+  // Assets and project live in separate stores, so if anything fails after the first asset write we delete what we wrote.
+  const written: string[] = [];
+  try {
+    for (const { a, bytes } of decoded) {
+      const newAssetId = remap(a.id);
+      await putAsset({
+        id: newAssetId,
+        projectId: copyId,
+        ownerId: null,
+        blob: new Blob([bytes as BlobPart], { type: MIME[a.format] }),
+        format: a.format,
+        width: a.width,
+        height: a.height,
+        size: bytes.length,
+        assetType: a.assetType,
+        createdAt: iso,
+      });
+      written.push(newAssetId);
+    }
+    return await addNewProject(buildCopy());
+  } catch (err) {
+    try {
+      await deleteAssets(written);
+    } catch {
+      // Best effort: the original error is what the user needs to see.
+    }
+    if (err instanceof BackupError) throw err;
+    const reason = err instanceof Error && err.message ? ` ${err.message}` : '';
+    throw new BackupError(`The backup couldn’t be restored, so nothing was saved.${reason}`, { cause: err });
+  }
+
+  function buildCopy(): ProjectDocument {
+    return resetPublishing({
+      ...project,
+      id: copyId,
       ownerId: null,
-      blob: new Blob([bytes as BlobPart], { type: MIME[a.format] }),
-      format: a.format,
-      width: a.width,
-      height: a.height,
-      size: bytes.length,
-      assetType: a.assetType,
+      name: `${project.name} (restored)`.slice(0, 80),
+      layers: project.layers.map((l) => (l.type === 'image' || l.type === 'paint' ? { ...l, id: newId(), assetId: remap(l.assetId) } : { ...l, id: newId() })),
+      thumbnailAssetId: project.thumbnailAssetId && idMap.has(project.thumbnailAssetId) ? remap(project.thumbnailAssetId) : null,
+      product: productForCopy(project.product, (id) => (idMap.has(id) ? remap(id) : null)),
+      metadata: { ...project.metadata, favorite: false, archived: false, publishStatus: 'draft' },
       createdAt: iso,
+      updatedAt: iso,
+      version: 1,
+      sync: { local: 'saved', cloud: 'local-only' },
     });
   }
-  const remap = (id: string) => idMap.get(id) ?? id;
-  const copy: ProjectDocument = resetPublishing({
-    ...project,
-    id: copyId,
-    ownerId: null,
-    name: `${project.name} (restored)`.slice(0, 80),
-    layers: project.layers.map((l) => (l.type === 'image' || l.type === 'paint' ? { ...l, id: newId(), assetId: remap(l.assetId) } : { ...l, id: newId() })),
-    thumbnailAssetId: project.thumbnailAssetId && idMap.has(project.thumbnailAssetId) ? remap(project.thumbnailAssetId) : null,
-    product: productForCopy(project.product, (id) => (idMap.has(id) ? remap(id) : null)),
-    metadata: { ...project.metadata, favorite: false, archived: false, publishStatus: 'draft' },
-    createdAt: iso,
-    updatedAt: iso,
-    version: 1,
-    sync: { local: 'saved', cloud: 'local-only' },
-  });
-  return addNewProject(copy);
 }

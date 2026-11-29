@@ -147,12 +147,21 @@ export function validateDesign(doc: ProjectDocument, pixels: PixelAnalysis | nul
     add('render', 'fail', 'Couldn’t check the design', 'This phone couldn’t draw the design for checking. Close other apps and try again.');
     return summarize(items);
   }
-  const empty = (visibleLayers === 0 && !doc.canvas.background) || pixels.visiblePixels === 0;
+  // When clearing outside the parts, only pixels inside them end up in the file (always all of them for T-shirts).
+  const willClear = classic && opts.clearOutside;
+  const exportedPixels = willClear ? pixels.visiblePixels - pixels.visibleOutside : pixels.visiblePixels;
+  const nothingDrawn = (visibleLayers === 0 && !doc.canvas.background) || pixels.visiblePixels === 0;
+  const empty = nothingDrawn || exportedPixels <= 0;
+  const allCleared = !nothingDrawn && empty;
   add(
     'empty',
     empty ? 'fail' : 'pass',
     empty ? 'The design is empty' : 'Design has content',
-    empty ? 'Nothing would show on the avatar. Add colour, a pattern or a picture first.' : `${visibleLayers} visible layer${visibleLayers === 1 ? '' : 's'}.`,
+    allCleared
+      ? 'Everything is outside the clothing parts and will be cleared, so nothing would show on the avatar. Move your design onto the parts, or turn off “Clear outside the parts”.'
+      : empty
+        ? 'Nothing would show on the avatar. Add colour, a pattern or a picture first.'
+        : `${visibleLayers} visible layer${visibleLayers === 1 ? '' : 's'}.`,
   );
 
   if (classic) {

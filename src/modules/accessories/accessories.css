@@ -181,3 +181,13 @@
 @media (prefers-reduced-motion: reduce) {
   .acc-preset-card:active { transform: none; }
 }
+
+/* Hair colour quick row (under the 3D view when the accessory has hair). */
+.acc-hair-row { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); }
+.acc-hair-swatches { display: flex; align-items: center; gap: var(--space-2); overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.acc-hair-label { flex: none; color: var(--text-muted); }
+.acc-hair-swatch { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--border); padding: 0; cursor: pointer; }
+.acc-hair-swatch[aria-pressed='true'] { border-color: var(--text); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent, #a855f7); }
+.acc-hair-custom { flex: none; display: flex; flex-direction: column; align-items: center; color: var(--text-muted); }
+.acc-hair-custom input, .acc-hair-picker { width: 44px; height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); padding: 2px; }
+.acc-hair-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }

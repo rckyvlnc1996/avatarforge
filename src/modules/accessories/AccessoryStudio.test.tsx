@@ -97,4 +97,38 @@ describe('3D Accessory Studio', () => {
     const saved = (await getProject(id))!.accessory!.parts;
     expect(saved.every((p) => !p.id.startsWith('preset:'))).toBe(true);
   }, 30_000);
+
+  it('starts from a hair preset with the neutral style chips and recolours the hair', async () => {
+    render(<App />);
+    await go('#/create');
+    fireEvent.click(await screen.findByRole('button', { name: /3D Accessory/ }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog', { name: 'New 3D Accessory' }, { timeout: 5000 });
+    fireEvent.change(within(dialog).getByLabelText('Project name'), { target: { value: 'Hair test' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/accessory\/[0-9a-f-]+$/), { timeout: 5000 });
+    const id = window.location.hash.split('/')[2]!;
+
+    const start = await screen.findByRole('dialog', { name: 'Start from a preset' }, { timeout: 5000 });
+    fireEvent.click(within(start).getByRole('button', { name: 'Hair' }));
+    for (const chip of ['Long', 'Medium', 'Short', 'Updos', 'Textured', 'Anime', 'Women’s picks', 'Men’s picks']) expect(within(start).getByRole('button', { name: chip })).toBeTruthy();
+    expect(within(start).getByText(/every hairstyle works on any avatar/)).toBeTruthy();
+    fireEvent.click(within(start).getByRole('button', { name: 'Men’s picks' }));
+    expect(within(start).queryByRole('button', { name: /^Beach waves/ })).toBeNull();
+    fireEvent.click(within(start).getByRole('button', { name: 'Women’s picks' }));
+    fireEvent.click(within(start).getByRole('button', { name: /^Beach waves/ }));
+    expect(screen.getByText(/Hair/, { selector: '.acc-title span' })).toBeTruthy();
+
+    const row = screen.getByRole('group', { name: 'Hair colour' });
+    fireEvent.click(within(row).getByRole('button', { name: 'Pink' }));
+    await waitFor(async () => expect((await getProject(id))?.accessory?.hairColor).toEqual({ root: '#f472b6', tip: null, highlight: null }), { timeout: 4000 });
+    fireEvent.click(within(row).getByLabelText('Two-tone tips'));
+    expect(within(row).getByLabelText('Tip colour')).toBeTruthy();
+
+    // A hair part shows its style sliders.
+    fireEvent.click(screen.getAllByRole('button', { name: /^Long wavy/ })[0]!);
+    expect(screen.getByRole('heading', { name: /Long wavy style/ })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: /^Waves/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
+    expect(screen.getByText(/Limit for a Hair/)).toBeTruthy();
+  }, 30_000);
 });

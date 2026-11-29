@@ -3,6 +3,8 @@ import { PALETTE_PRESETS, ROLE_LABELS } from '../core/palette';
 import {
   ACCESSORY_MATERIALS,
   COLOR_ROLES,
+  HAIR_RANGES,
+  isHairKind,
   MAX_ACCESSORY_PARTS,
   PART_RANGES,
   newId,
@@ -10,6 +12,8 @@ import {
   type AccessoryMaterial,
   type AccessoryPart,
   type AccessoryPartKind,
+  type HairColor,
+  type HairShape,
   type ProjectDocument,
   type Vec3Tuple,
 } from '../core/schema';
@@ -24,9 +28,9 @@ import { ATTACHMENT_LIST, ATTACHMENTS } from './attachments';
 import { EXPORT_NOTE, exportAccessoryGlb, glbFileName } from './exportGlb';
 import { UndoStack } from './history';
 import { overallStatus, runChecks, type CheckResult, type CheckStatus } from './limits';
-import { clampCount, createPart, PART_KIND_LIST, PART_KINDS, SUGGESTED_ATTACHMENT } from './parts';
+import { clampCount, createPart, HAIR_KIND_LIST, hairDefaultsFor, PART_KIND_LIST, PART_KINDS, SUGGESTED_ATTACHMENT } from './parts';
 import { glowNote, PresetSheet } from './PresetPicker';
-import { applyPreset, type AccessoryPreset, type PresetMode } from './presets';
+import { applyPreset, HAIR_COLORS, type AccessoryPreset, type PresetMode } from './presets';
 import type { AccessoryView } from './view';
 import { Viewport, type Gesture, type GestureMode } from './Viewport';
 import './accessories.css';
@@ -45,6 +49,8 @@ const MODES: { id: GestureMode; label: string }[] = [
   { id: 'size', label: 'Resize' },
 ];
 const MATERIAL_LABEL: Record<AccessoryMaterial, string> = { matte: 'Matte', gloss: 'Gloss', metal: 'Metal', emissive: 'Glow', sheen: 'Soft sheen' };
+/** Materials offered for hair parts (the others make little sense on hair). */
+const HAIR_MATERIALS: AccessoryMaterial[] = ['matte', 'sheen', 'gloss'];
 const STATUS_LABEL: Record<CheckStatus, string> = { pass: 'Pass', warn: 'Check', fail: 'Fix' };
 const POLICY_URL = 'https://create.roblox.com/docs/marketplace/marketplace-policy';
 const SPEC_URL = 'https://create.roblox.com/docs/art/accessories/specifications';
@@ -255,6 +261,7 @@ function Studio({ session }: { session: ProjectSessionApi }) {
   }, [designKey, doc.id, update]);
 
   const checks = useMemo(() => runChecks(design), [design]);
+  const hasHair = design.parts.some((p) => isHairKind(p.kind));
   const overall = overallStatus(checks);
 
   return (
@@ -301,6 +308,7 @@ function Studio({ session }: { session: ProjectSessionApi }) {
         </button>
       </div>
       {mode !== 'view' && selected && <p className="acc-hint small">Drag on the 3D view to {mode === 'move' ? 'move' : mode === 'turn' ? 'rotate' : 'resize'} “{selected.name}”.</p>}
+      {hasHair && <HairColorRow color={design.hairColor} onChange={(c, key) => change((d) => ({ ...d, hairColor: c }), key)} />}
 
       <div className="acc-tabs af-segmented" role="tablist" aria-label="Studio panels">
         {TABS.map((t) => (
@@ -482,7 +490,7 @@ function PartsPanel({
                   {p.visible ? '' : ' · hidden'}
                 </span>
               </span>
-              <span className="acc-swatch" style={{ background: design.palette[p.colorRole] }} aria-hidden="true" />
+              <span className="acc-swatch" style={{ background: isHairKind(p.kind) ? design.hairColor.root : design.palette[p.colorRole] }} aria-hidden="true" />
             </button>
             <button type="button" className="acc-icon-btn" aria-label={p.visible ? `Hide ${p.name}` : `Show ${p.name}`} aria-pressed={!p.visible} onClick={() => onToggle(p)}>
               {p.visible ? '👁' : '🚫'}
@@ -507,8 +515,21 @@ function PartsPanel({
         ))}
       </div>
 
+      <h2 className="acc-h2">Add hair</h2>
+      <p className="muted small" style={{ margin: 0 }}>
+        Start with a scalp base, then add style parts (fringes, tails, buns…). Hair sits on HairAttachment.
+      </p>
+      <div className="acc-kind-grid">
+        {HAIR_KIND_LIST.map((k) => (
+          <button key={k.kind} type="button" className="acc-kind" disabled={full} onClick={() => onAdd(k.kind)}>
+            <span aria-hidden="true">{k.icon}</span>
+            {k.label}
+          </button>
+        ))}
+      </div>
+
       <Button variant="secondary" block onClick={onAddPreset}>
-        ✨ Add preset
+        ✨ Add preset (hair and more)
       </Button>
 
       <h2 className="acc-h2">Colours</h2>
@@ -603,16 +624,19 @@ function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: Ac
         <label htmlFor={nameId}>Part name</label>
         <input id={nameId} className="af-input" value={part.name} maxLength={40} onChange={(e) => onChange({ name: e.target.value }, key('name'))} />
       </div>
-      <Group title={`${info.icon} ${info.label} shape`}>
-        {info.sliders.size && <Slider label={info.sliders.size} value={part.size} min={R.size[0]} max={R.size[1]} step={0.05} unit=" studs" onChange={(v) => onChange({ size: v }, key('size'))} />}
-        {info.sliders.curve && <Slider label={info.sliders.curve} value={part.curve} min={0} max={1} step={0.01} onChange={(v) => onChange({ curve: v }, key('curve'))} />}
-        {info.sliders.count && info.countRange && (
-          <Slider label={info.sliders.count} value={clampCount(part.kind, part.count)} min={info.countRange[0]} max={info.countRange[1]} step={1} onChange={(v) => onChange({ count: v }, key('count'))} />
-        )}
-        {info.sliders.thickness && (
-          <Slider label={info.sliders.thickness} value={part.thickness} min={R.thickness[0]} max={R.thickness[1]} step={0.01} unit=" studs" onChange={(v) => onChange({ thickness: v }, key('thickness'))} />
-        )}
-      </Group>
+      {isHairKind(part.kind) && <HairSliders part={part} onChange={onChange} />}
+      {!isHairKind(part.kind) && (
+        <Group title={`${info.icon} ${info.label} shape`}>
+          {info.sliders.size && <Slider label={info.sliders.size} value={part.size} min={R.size[0]} max={R.size[1]} step={0.05} unit=" studs" onChange={(v) => onChange({ size: v }, key('size'))} />}
+          {info.sliders.curve && <Slider label={info.sliders.curve} value={part.curve} min={0} max={1} step={0.01} onChange={(v) => onChange({ curve: v }, key('curve'))} />}
+          {info.sliders.count && info.countRange && (
+            <Slider label={info.sliders.count} value={clampCount(part.kind, part.count)} min={info.countRange[0]} max={info.countRange[1]} step={1} onChange={(v) => onChange({ count: v }, key('count'))} />
+          )}
+          {info.sliders.thickness && (
+            <Slider label={info.sliders.thickness} value={part.thickness} min={R.thickness[0]} max={R.thickness[1]} step={0.01} unit=" studs" onChange={(v) => onChange({ thickness: v }, key('thickness'))} />
+          )}
+        </Group>
+      )}
       <Group title="Position (from the attachment point)">
         {[0, 1, 2].map((i) => (
           <Slider key={i} label={axisLabel[i]!} value={part.position[i]!} min={-3} max={3} step={0.01} unit=" studs" onChange={(v) => setVec('position', i, v)} />
@@ -627,19 +651,27 @@ function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: Ac
           Reset place
         </Button>
       </Group>
-      <Group title="Colour">
-        <div className="af-chips" role="group" aria-label="Colour role">
-          {COLOR_ROLES.map((role) => (
-            <button key={role} type="button" className="af-chip" aria-pressed={part.colorRole === role} onClick={() => onChange({ colorRole: role }, key('role'))}>
-              <span className="acc-dot" style={{ background: design.palette[role] }} aria-hidden="true" />
-              {ROLE_LABELS[role]}
-            </button>
-          ))}
-        </div>
-      </Group>
+      {isHairKind(part.kind) ? (
+        <Group title="Colour">
+          <p className="muted small" style={{ margin: 0 }}>
+            Hair parts share the accessory’s hair colour: use the Hair colour row under the 3D view (swatches, custom, two-tone tips and highlights).
+          </p>
+        </Group>
+      ) : (
+        <Group title="Colour">
+          <div className="af-chips" role="group" aria-label="Colour role">
+            {COLOR_ROLES.map((role) => (
+              <button key={role} type="button" className="af-chip" aria-pressed={part.colorRole === role} onClick={() => onChange({ colorRole: role }, key('role'))}>
+                <span className="acc-dot" style={{ background: design.palette[role] }} aria-hidden="true" />
+                {ROLE_LABELS[role]}
+              </button>
+            ))}
+          </div>
+        </Group>
+      )}
       <Group title="Material">
         <div className="af-chips" role="group" aria-label="Material">
-          {ACCESSORY_MATERIALS.map((m) => (
+          {(isHairKind(part.kind) ? HAIR_MATERIALS : ACCESSORY_MATERIALS.filter((m) => m !== 'sheen')).map((m) => (
             <button key={m} type="button" className="af-chip" aria-pressed={part.material === m} onClick={() => onChange({ material: m }, key('material'))}>
               {MATERIAL_LABEL[m]}
             </button>
@@ -647,6 +679,85 @@ function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: Ac
         </div>
         <span className="muted small">Materials are a preview look. The exported file keeps the colours only.</span>
       </Group>
+    </div>
+  );
+}
+
+const SIDE_HINT: Partial<Record<keyof HairShape, string>> = {
+  fringe: '−1 sweeps to the avatar’s right, +1 to its left',
+  part: '−1 = avatar’s right, 0 = middle, +1 = left',
+  tilt: '−1 back / low, +1 forward / high',
+};
+
+function HairSliders({ part, onChange }: { part: AccessoryPart; onChange: (patch: Partial<AccessoryPart>, key: string) => void }) {
+  const info = PART_KINDS[part.kind];
+  const hair = part.hair ?? (isHairKind(part.kind) ? hairDefaultsFor(part.kind) : null);
+  if (!hair) return null;
+  const keys = (Object.keys(HAIR_RANGES) as (keyof HairShape)[]).filter((k) => info.hairSliders?.[k]);
+  return (
+    <Group title={`${info.icon} ${info.label} style`}>
+      {keys.map((k) => (
+        <div key={k}>
+          <Slider label={info.hairSliders![k]!} value={hair[k]} min={HAIR_RANGES[k][0]} max={HAIR_RANGES[k][1]} step={0.01} onChange={(v) => onChange({ hair: { ...hair, [k]: v } }, `${part.id}:hair-${k}`)} />
+          {SIDE_HINT[k] && HAIR_RANGES[k][0] < 0 && <span className="muted small">{SIDE_HINT[k]}</span>}
+        </div>
+      ))}
+      {info.sliders.count && info.countRange && (
+        <Slider label={info.sliders.count} value={clampCount(part.kind, part.count)} min={info.countRange[0]} max={info.countRange[1]} step={1} onChange={(v) => onChange({ count: v }, `${part.id}:count`)} />
+      )}
+      <span className="muted small">Detail adapts as you add strands, so each style stays under Roblox’s 4,000-triangle limit and inside the hair size box.</span>
+      <Button variant="secondary" onClick={() => isHairKind(part.kind) && onChange({ hair: hairDefaultsFor(part.kind), count: info.defaults.count }, `${part.id}:hair-reset`)}>
+        Reset style
+      </Button>
+    </Group>
+  );
+}
+
+/** Mixes a hex colour towards white (for a default two-tone tip). */
+function lighter(hex: string, amount = 0.45): string {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const ch = (shift: number) => Math.round(((n >> shift) & 255) + (255 - ((n >> shift) & 255)) * amount);
+  return `#${[16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Quick hair colour row under the 3D view: natural and fantasy swatches, a custom colour, two-tone tips, highlights. */
+function HairColorRow({ color, onChange }: { color: HairColor; onChange: (c: HairColor, key: string | null) => void }) {
+  const same = (a: HairColor, b: HairColor) => a.root === b.root && a.tip === b.tip && a.highlight === b.highlight;
+  return (
+    <div className="acc-hair-row" role="group" aria-label="Hair colour">
+      <div className="acc-hair-swatches">
+        <span className="acc-hair-label small">Hair colour</span>
+        {HAIR_COLORS.map((h) => (
+          <button
+            key={h.id}
+            type="button"
+            className="acc-hair-swatch"
+            aria-pressed={same(color, h.color)}
+            aria-label={h.name}
+            title={h.name}
+            onClick={() => onChange({ ...h.color }, null)}
+            style={{ background: h.color.tip ? `linear-gradient(180deg, ${h.color.root} 40%, ${h.color.tip})` : h.color.root }}
+          />
+        ))}
+        <label className="acc-hair-custom small">
+          <input type="color" value={color.root} aria-label="Custom hair colour" onChange={(e) => onChange({ ...color, root: e.target.value }, 'hair:root')} />
+          Custom
+        </label>
+      </div>
+      <div className="acc-hair-options">
+        <label className="acc-check small">
+          <input type="checkbox" checked={color.tip !== null} onChange={(e) => onChange({ ...color, tip: e.target.checked ? lighter(color.root) : null }, null)} />
+          Two-tone tips
+        </label>
+        {color.tip !== null && <input type="color" className="acc-hair-picker" aria-label="Tip colour" value={color.tip} onChange={(e) => onChange({ ...color, tip: e.target.value }, 'hair:tip')} />}
+        <label className="acc-check small">
+          <input type="checkbox" checked={color.highlight !== null} onChange={(e) => onChange({ ...color, highlight: e.target.checked ? lighter(color.root, 0.6) : null }, null)} />
+          Highlights
+        </label>
+        {color.highlight !== null && (
+          <input type="color" className="acc-hair-picker" aria-label="Highlight colour" value={color.highlight} onChange={(e) => onChange({ ...color, highlight: e.target.value }, 'hair:highlight')} />
+        )}
+      </div>
     </div>
   );
 }

@@ -73,3 +73,39 @@ describe('hair kinds', () => {
     }
   });
 });
+
+describe('hair colours in the export', () => {
+  it('writes two-tone vertex colours (roots → tips) and highlights, and the hair check uses the Hair size box', async () => {
+    const { buildAccessoryGeometry, exportAccessoryGlb, readGlbHeader } = await import('./exportGlb');
+    const { runChecks } = await import('./limits');
+    const { Color } = await import('three');
+    const d = {
+      attachment: 'HairAttachment' as const,
+      palette: { primary: '#000000', secondary: '#000000', accent: '#000000' },
+      parts: [createPart('hair-cap'), createPart('hair-long')],
+      hairColor: { root: '#000000', tip: '#ff0000', highlight: '#00ff00' },
+    };
+    const geo = buildAccessoryGeometry(d)!;
+    expect(geo.getAttribute(HAIR_TONE)).toBeUndefined();
+    const col = geo.getAttribute('color');
+    let darkest = 1;
+    let reddest = 0;
+    let green = 0;
+    for (let i = 0; i < col.count; i++) {
+      darkest = Math.min(darkest, col.getX(i) + col.getY(i) + col.getZ(i));
+      reddest = Math.max(reddest, col.getX(i) - col.getY(i));
+      green = Math.max(green, col.getY(i));
+    }
+    expect(darkest).toBeLessThan(0.01); // black roots
+    expect(reddest).toBeGreaterThan(0.9); // red tips (linear 1.0)
+    expect(green).toBeGreaterThan(0.3); // highlight streaks
+    expect(new Color('#ff0000').r).toBe(1);
+    geo.dispose();
+
+    const checks = runChecks(d);
+    expect(checks.find((c) => c.id === 'size')?.detail).toMatch(/Hair on a Classic-size body: 3 × 5 × 3.5 studs/);
+    expect(checks.filter((c) => c.status === 'fail')).toEqual([]);
+    const blob = await exportAccessoryGlb(d, 'Hair');
+    expect(readGlbHeader(await blob.arrayBuffer()).magic).toBe('glTF');
+  });
+});

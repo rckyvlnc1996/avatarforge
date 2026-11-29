@@ -2,7 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { BottomSheet, Button } from '../shared/ui';
 import { ATTACHMENTS } from './attachments';
 import { runChecks } from './limits';
-import { PRESET_CATEGORIES, presetsInCategory, presetUsesGlow, type AccessoryPreset, type PresetCategory } from './presets';
+import {
+  HAIR_PICKS,
+  HAIR_STYLE_TAGS,
+  hairPresetsFor,
+  isHairPreset,
+  PRESET_CATEGORIES,
+  presetsInCategory,
+  presetUsesGlow,
+  type AccessoryPreset,
+  type HairFilter,
+  type PresetCategory,
+} from './presets';
 import { presetThumbnail } from './presetThumbs';
 
 /** The studio's own wording for the glow (emissive) upload fee, so the sheet never disagrees with the Checks tab. */
@@ -36,7 +47,9 @@ function PresetThumb({ preset }: { preset: AccessoryPreset }) {
       io.disconnect();
     };
   }, [preset]);
-  const { primary, secondary, accent } = preset.design.palette;
+  const hair = isHairPreset(preset);
+  const hc = preset.design.hairColor;
+  const { primary, secondary, accent } = hair ? { primary: hc.root, secondary: '#e0ac69', accent: hc.tip ?? hc.highlight ?? hc.root } : preset.design.palette;
   return (
     <div ref={ref} className="acc-preset-thumb" style={{ background: `linear-gradient(135deg, ${primary}55, ${secondary}44 60%, ${accent}55)` }} aria-hidden="true">
       {url ? (
@@ -72,7 +85,8 @@ export function PresetSheet({
   closeLabel?: string;
 }) {
   const [category, setCategory] = useState<PresetCategory | 'all'>('all');
-  const list = presetsInCategory(category);
+  const [hairFilter, setHairFilter] = useState<HairFilter>('all');
+  const list = category === 'Hair' ? hairPresetsFor(hairFilter) : presetsInCategory(category);
   return (
     <BottomSheet open={open} onClose={onClose} title={title}>
       <div className="stack acc-preset-sheet">
@@ -86,6 +100,20 @@ export function PresetSheet({
             </button>
           ))}
         </div>
+        {category === 'Hair' && (
+          <>
+            <div className="af-chips acc-preset-chips" role="group" aria-label="Hair styles">
+              {(['all', ...HAIR_STYLE_TAGS, 'women', 'men'] as const).map((c) => (
+                <button key={c} type="button" className="af-chip" aria-pressed={hairFilter === c} onClick={() => setHairFilter(c)}>
+                  {c === 'all' ? 'All hair' : c === 'women' || c === 'men' ? HAIR_PICKS[c] : c}
+                </button>
+              ))}
+            </div>
+            <p className="muted small" style={{ margin: 0 }}>
+              Picks are just ideas: every hairstyle works on any avatar. Each one is a scalp base plus style parts you can change.
+            </p>
+          </>
+        )}
         <ul className="acc-preset-grid" aria-label="Presets">
           {list.map((p) => (
             <li key={p.id}>

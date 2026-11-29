@@ -51,7 +51,8 @@ async function render(p: AccessoryPreset): Promise<string | null> {
   view.setDesign(p.design, null, false);
   const back = p.design.attachment === 'BodyBackAttachment' || p.design.attachment === 'WaistBackAttachment';
   view.scene.view(back ? 'back' : 'hero');
-  view.scene.focusHeight(att.focusY, back ? 9 : att.onHead ? 4.2 : 6);
+  const hair = p.design.attachment === 'HairAttachment';
+  view.scene.focusHeight(hair ? 4.35 : att.focusY, back ? 9 : hair ? 5 : att.onHead ? 4.2 : 6);
   const blob = await view.picture();
   return URL.createObjectURL(blob);
 }

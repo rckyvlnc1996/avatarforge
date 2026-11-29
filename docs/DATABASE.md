@@ -22,7 +22,9 @@ Project JSON is defined in `src/modules/core/schema.ts` (`CURRENT_SCHEMA_VERSION
 
 Format history: v1 (Milestone 2) → v2 (Milestone 3: pattern/gradient layers, part `regionId`, image crop/adjust,
 verified template version) → v3 (Milestone 4: optional `colorRoles`, `clipRegionId`, `fitMode`; star/heart/triangle/
-diamond shapes; zigzag/hearts/grid patterns).
+diamond shapes; zigzag/hearts/grid patterns) → v4 (Milestone 8: `publishing` = status history log `{status, at, source:
+'app'|'user', note?}` (newest 100), checklist ticks, listing text (name/description/price notes) and the design
+fingerprint + time of the last verified export). `metadata.publishStatus` stays the current status.
 
 ## Cloud (Supabase Postgres, Milestone 10)
 Planned tables mirror spec §11: `profiles`, `projects`, `design_layers` (kept inside the project JSON document as the

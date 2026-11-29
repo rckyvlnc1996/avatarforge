@@ -84,6 +84,27 @@ Boundary rules:
 5. The file is handed over with a download link or the Web Share API (cancelling the share sheet is not an error), and an
    entry is added to the `exports` store. File contents are not kept.
 
+## Publishing workflow (Milestone 8)
+- `core/publishing.ts` (pure): status info, user/app status changes with a capped history log, checklist, listing
+  checks, and the design fingerprint (`designHash`: FNV-1a over the normalised clothing type, canvas and layers with
+  sorted keys, so reloading never looks like a change).
+- AvatarForge only changes a status itself when it knows: a verified export → **Exported** (`markExported`), and an
+  edit after export while not yet submitted → **Editing** (`reconcileAfterEdit`, run in `AutosaveSession.update` and
+  `saveProject`). Roblox-side statuses are only ever set by the user and logged as "You updated this".
+- Duplicates and restored backups start with a fresh publishing state (prepared text kept).
+- Roblox facts shown in the UI live in `src/modules/publishing/robloxFacts.ts` with a verified date; sources and
+  unknowns are in `docs/ROBLOX_REFERENCES.md`.
+
+### Roblox authorization (future, not built)
+The Open Cloud Assets API doesn't list classic clothing for upload (checked 2026-11-29), so there is no API upload.
+If a supported asset type is added later (e.g. 3D accessories, or if Roblox adds clothing):
+1. Register an OAuth 2.0 app with Roblox; request only the needed scopes (e.g. `asset:read`, `asset:write`).
+2. Authorization code flow with PKCE started from the app; the **code exchange happens in a Supabase Edge Function**,
+   which stores the access/refresh tokens encrypted in Postgres (service role only, RLS blocks clients).
+3. The client never sees Roblox tokens or a client secret; uploads go app → Edge Function → Roblox, with server-side
+   entitlement checks, rate limits and an audit row per upload.
+4. Users can disconnect (token revoked and deleted). Never Roblox passwords or `.ROBLOSECURITY` cookies.
+
 ## Offline and persistence
 - IndexedDB is the source of truth for projects. Edits autosave (debounced) and periodic snapshots go into a `versions` store.
 - Small UI preferences (theme) use localStorage; project data never does.

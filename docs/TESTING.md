@@ -16,6 +16,8 @@
   editor screen test covers editing, autosave, undo/redo and reopening without drawing pixels.
 - The 3D preview's mapping (UV corners, face orientation, net seams, R15 cuts) and texture order are pure functions with
   unit tests; jsdom has no WebGL, so the screen test covers the no-WebGL fallback, errors, pairing and routing.
+- Publishing: status transitions, "changed since export", fingerprint stability, checklist persistence, listing checks,
+  schema v4 migration (unit) and the Publishing Assistant screen (component).
 - `npm run verify:template` (network) re-checks the Shirt/Pants template regions against Roblox's official files.
 
 ### Templates, Guided and modes checklist (Milestone 4)
@@ -52,6 +54,19 @@
    "… (restored)" opens with all layers editable; the original is unchanged.
 8. The project screen shows **Export history** with the files you made.
 9. Editor ⋯ → **Export PNG** and Projects → a project → **Export & download** open the same screen.
+
+### Publishing checklist (Milestone 8)
+1. Export a Shirt (Export screen) → the project card and project screen show **Exported**; the Export screen offers
+   **Publishing checklist →**.
+2. Projects → a project → **Publish on Roblox**: the "Before you start" facts link to Roblox's pages.
+3. **Use the project’s name and description**, edit them, tap **Copy** on each and paste into another app.
+4. Type "free robux" or a link in the description → a warning appears.
+5. Tick checklist items, leave and reopen: ticks are kept. **Mark as ready for submission** works once exported and
+   named.
+6. **Open Roblox Creator Dashboard** opens Roblox's site in the browser (sign in there; AvatarForge never asks for it).
+7. Change the design in the editor, come back: "The design changed after your last export" and status **Editing**.
+8. Set **Rejected** with a note → it appears at the top of History as "You updated this".
+9. Projects → **Publishing status** filter; Home shows a **Publishing** section for exported/submitted items.
 
 ## Planned
 - Browser tests (Playwright) for the acceptance journeys run in GitHub Actions, since a phone can't run a headless browser

@@ -12,8 +12,8 @@ _Last updated: 2026-11-29_
 | 5 | 3D avatar preview | ✅ Done (needs a check on the phone) |
 | 6 | AI Design Assistant | ⏸️ Paused by owner (shown as “Coming soon”) |
 | 7 | Export Center | ✅ Done (needs a check on the phone) |
-| 8 | Roblox Publishing Assistant | ⏳ Next |
-| 9 | Forge Academy and product preparation | — |
+| 8 | Roblox Publishing Assistant | ✅ Done (needs a check on the phone) |
+| 9 | Forge Academy and product preparation | ⏳ Next |
 | 10 | Cloud sync and production readiness | — |
 
 ## Milestone 0 — Repository and architecture
@@ -177,9 +177,29 @@ _Last updated: 2026-11-29_
 - Known limits: real encoding, downloads, sharing and the 3D pictures need checking on the phone (jsdom has no canvas
   or WebGL). JPG export isn't offered (PNG keeps transparency).
 
-## Next: Milestone 8 — Roblox Publishing Assistant
-- Publishing checklist, metadata preparation, Creator Dashboard handoff, status tracking (statuses already exist in the
-  project schema), supported-integration discovery and secure authorization architecture. No false success states.
+## Milestone 8 — Roblox Publishing Assistant
+- **Roblox facts re-verified on 2026-11-29** (`docs/ROBLOX_REFERENCES.md`, `publishing/robloxFacts.ts`): upload in a
+  browser via Creator Dashboard → Avatar Items → Classics; fee currently "80 Robux per submission"; uploading needs ID
+  verification or a linked parent account; selling needs more (membership etc.); no published name/description limits;
+  Open Cloud Assets API does **not** list classic clothing for upload.
+- **Schema v4** (migration from v3): `publishing` = status history, checklist, listing text, last-export fingerprint.
+- **Statuses**: AvatarForge sets only what it knows (verified export → Exported; design changed after export and not
+  yet submitted → Editing, with a "changed since export" warning). Everything on Roblox's side (Submitted, Moderation
+  pending, Approved, Rejected, Published) is set by the user, logged with time, optional note and "You updated this".
+- **Publishing Assistant** (`#/publish/<id>`, from the project screen, the Export screen after a file is made, and
+  Home): status + export prompt; "Before you start" (Roblox controls eligibility, fees, moderation and sales;
+  AvatarForge doesn't upload or take a cut, never asks for passwords/cookies); name/description/price notes with
+  counters (AvatarForge suggestions), a small local check for scams/links/contact details/swearing (Roblox moderation
+  decides) and Copy buttons; persisted submission checklist; **Mark as ready for submission** (needs an up-to-date
+  export and a name); Creator Dashboard button + steps; status updater and history; honest Open Cloud note.
+- Projects: status badge on cards (after Editing) and a **Publishing status** filter. Home: **Publishing** section.
+- Duplicates/restored backups start fresh (prepared text kept). Export screen's next-step text corrected to Creator
+  Dashboard (not Studio).
+- Secure Roblox OAuth architecture documented for later in `ARCHITECTURE.md`; nothing built.
+- Tests: 268 total (adds 13 publishing unit tests incl. fingerprint stability and v4 migration, 6 screen/filter tests).
+
+## Next: Milestone 9 — Forge Academy and product preparation
+- Tutorials, product metadata, matching outfit workflow, product previews, collections.
 
 ## Roadmap after the first release
 - **3D body-changing accessories (owner request, 2026-11-29).** Trending UGC that reshapes how an avatar's body looks.
@@ -193,4 +213,5 @@ _Last updated: 2026-11-29_
 - Test templates, Guided creation, modes and image-in-a-part on the phone (checklists in `TESTING.md`).
 - Test the 3D preview on the phone, especially the **Orientation check** (checklist in `TESTING.md`).
 - Test exporting on the phone: PNG download/share, product pictures, backup and restore (checklist in `TESTING.md`).
+- Test the Publishing Assistant on the phone (checklist in `TESTING.md`).
 - Optional: Supabase project for accounts (the app works in local mode without it).

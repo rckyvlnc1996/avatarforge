@@ -1,8 +1,9 @@
--- Journey F (spec §16): one account can't read or change another account's private projects, assets or files.
+-- Journey F (spec §16): one account can't read or change another account's private projects, assets or files,
+-- collections, export history or Academy progress.
 -- Run by .github/workflows/db-tests.yml with `supabase test db` against a throwaway local Supabase.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(45);
 
 -- Two users. The signup trigger should create their profiles.
 insert into auth.users (id, email, aud, role, instance_id)
@@ -42,6 +43,37 @@ select lives_ok($$
 $$, 'A can update their project');
 select is((select count(*)::int from public.project_versions where project_id = 'aaaaaaaa-0000-4000-8000-000000000001'), 1, 'update keeps the previous document in cloud history');
 
+-- Collections, export history and Academy progress (20261201090000_library_sync.sql).
+select lives_ok($$
+  insert into public.collections (id, owner_id, name, name_updated_at)
+  values ('aaaaaaaa-0000-4000-8000-0000000000c1', '11111111-1111-4111-8111-111111111111', 'Summer drop', '2026-12-01T10:00:00Z')
+$$, 'A can create a collection');
+select lives_ok($$
+  insert into public.collection_projects (collection_id, project_id, owner_id, added_at)
+  values ('aaaaaaaa-0000-4000-8000-0000000000c1', 'aaaaaaaa-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', '2026-12-01T10:00:00Z')
+$$, 'A can add their project to their collection');
+select lives_ok($$
+  insert into public.exports (id, owner_id, project_id, export_type, format, file_name, width, height, size_bytes)
+  values ('aaaaaaaa-0000-4000-8000-0000000000e1', '11111111-1111-4111-8111-111111111111', 'aaaaaaaa-0000-4000-8000-000000000001', 'clothing', 'png', 'a-shirt.png', 585, 559, 1234)
+$$, 'A can record an export');
+select lives_ok($$
+  insert into public.academy_progress (owner_id, tutorial_id, step, completed)
+  values ('11111111-1111-4111-8111-111111111111', 'first-shirt', 3, false)
+$$, 'A can save Academy progress');
+
+-- The merge rules hold on the server too: an older rename, an older add or a lower step never wins.
+update public.collections set name = 'Old name', name_updated_at = '2026-11-01T00:00:00Z' where id = 'aaaaaaaa-0000-4000-8000-0000000000c1';
+select is((select name from public.collections where id = 'aaaaaaaa-0000-4000-8000-0000000000c1'), 'Summer drop', 'an older rename does not replace a newer name');
+update public.collection_projects set removed_at = '2026-12-02T00:00:00Z' where collection_id = 'aaaaaaaa-0000-4000-8000-0000000000c1';
+update public.collection_projects set added_at = '2026-11-01T00:00:00Z', removed_at = null where collection_id = 'aaaaaaaa-0000-4000-8000-0000000000c1';
+select is((select removed_at from public.collection_projects where collection_id = 'aaaaaaaa-0000-4000-8000-0000000000c1'), '2026-12-02T00:00:00Z'::timestamptz, 'a removal (tombstone) is not undone by an older write');
+update public.academy_progress set step = 1, completed = true where tutorial_id = 'first-shirt';
+select results_eq(
+  $$ select step, completed from public.academy_progress where tutorial_id = 'first-shirt' $$,
+  $$ values (3, true) $$,
+  'Academy progress keeps the furthest step and the completed flag'
+);
+
 -- ---------- as user B ----------
 set local request.jwt.claims = '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}';
 
@@ -80,15 +112,56 @@ select throws_ok($$
           '22222222-2222-4222-8222-222222222222/x.png', 'png', 10, 10, 100, 'image')
 $$, '23503', null, 'B cannot attach an asset to A''s project');
 
+select is_empty($$ select id from public.collections $$, 'B cannot read A''s collections');
+select is_empty($$ select project_id from public.collection_projects $$, 'B cannot read A''s collection membership');
+select is_empty($$ select id from public.exports $$, 'B cannot read A''s export history');
+select is_empty($$ select tutorial_id from public.academy_progress $$, 'B cannot read A''s Academy progress');
+select is_empty($$
+  update public.collections set name = 'hacked', name_updated_at = '2030-01-01T00:00:00Z' where id = 'aaaaaaaa-0000-4000-8000-0000000000c1' returning id
+$$, 'B cannot rename A''s collection');
+select is_empty($$
+  delete from public.collection_projects where collection_id = 'aaaaaaaa-0000-4000-8000-0000000000c1' returning project_id
+$$, 'B cannot change A''s collection membership');
+select is_empty($$
+  delete from public.exports where id = 'aaaaaaaa-0000-4000-8000-0000000000e1' returning id
+$$, 'B cannot delete A''s export history');
+select is_empty($$
+  update public.academy_progress set step = 0 where owner_id = '11111111-1111-4111-8111-111111111111' returning tutorial_id
+$$, 'B cannot change A''s Academy progress');
+select throws_ok($$
+  insert into public.collections (id, owner_id, name) values ('bbbbbbbb-0000-4000-8000-0000000000c2', '11111111-1111-4111-8111-111111111111', 'Pretend A')
+$$, '42501', null, 'B cannot create a collection owned by A');
+select throws_ok($$
+  insert into public.academy_progress (owner_id, tutorial_id, step) values ('11111111-1111-4111-8111-111111111111', 'first-pants', 1)
+$$, '42501', null, 'B cannot write Academy progress for A');
+select throws_ok($$
+  insert into public.exports (id, owner_id, project_id, export_type, format, file_name, size_bytes)
+  values ('bbbbbbbb-0000-4000-8000-0000000000e2', '22222222-2222-4222-8222-222222222222', 'aaaaaaaa-0000-4000-8000-000000000001', 'clothing', 'png', 'x.png', 1)
+$$, '23503', null, 'B cannot attach an export to A''s project');
+select lives_ok($$
+  insert into public.projects (id, owner_id, name, clothing_type, schema_version, document)
+  values ('bbbbbbbb-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222', 'B pants', 'pants', 5, '{}')
+$$, 'B can create their own project');
+select throws_ok($$
+  insert into public.collection_projects (collection_id, project_id, owner_id, added_at)
+  values ('aaaaaaaa-0000-4000-8000-0000000000c1', 'bbbbbbbb-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222', now())
+$$, '23503', null, 'B cannot put their project into A''s collection');
+
 -- ---------- anonymous ----------
 set local role anon;
 set local request.jwt.claims = '{"role":"anon"}';
 select throws_ok($$ select id from public.projects $$, '42501', null, 'anonymous visitors cannot read projects at all');
+select throws_ok($$ select id from public.collections $$, '42501', null, 'anonymous visitors cannot read collections');
+select throws_ok($$ select tutorial_id from public.academy_progress $$, '42501', null, 'anonymous visitors cannot read Academy progress');
 
 -- ---------- back to A: data untouched ----------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}';
 select is((select name from public.projects where id = 'aaaaaaaa-0000-4000-8000-000000000001'), 'A shirt', 'A''s project is unchanged');
+select is((select name from public.collections where id = 'aaaaaaaa-0000-4000-8000-0000000000c1'), 'Summer drop', 'A''s collection is unchanged');
+select is((select count(*)::int from public.collection_projects where collection_id = 'aaaaaaaa-0000-4000-8000-0000000000c1'), 1, 'A''s collection membership is unchanged');
+select is((select count(*)::int from public.exports), 1, 'A''s export history is unchanged');
+select is((select step from public.academy_progress where tutorial_id = 'first-shirt'), 3, 'A''s Academy progress is unchanged');
 
 select * from finish();
 rollback;

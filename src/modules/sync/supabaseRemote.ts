@@ -1,10 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { ExportRecord } from '../core/storage';
 import type { ProjectRow, RemoteAssetMeta, RemoteProject, RemoteProjectMeta, SyncRemote } from './engine';
+import type { LibraryRemote, RemoteCollection, RemoteCollectionMeta, RemoteMember, RemoteTutorialProgress } from './library';
 
 /**
  * The real cloud for the sync engine: Supabase Postgres tables `projects` / `assets` and the private Storage bucket
  * `assets` (see supabase/migrations/20261130090000_cloud_sync.sql). Row Level Security limits every query to the
  * signed-in user, so no owner filter is needed for safety (it is still set on inserts, as the policies require).
+ * Collections, export history and Academy progress use the tables of 20261201090000_library_sync.sql.
  */
 
 const META = 'id, version, updated_at, deleted_at';
@@ -58,8 +61,190 @@ function rowFields(row: ProjectRow) {
   };
 }
 
+/** Postgres returns times as "2026-11-30 10:00:00.123+00"; the app compares ISO strings, so normalise them. */
+function iso(t: string): string;
+function iso(t: string | null): string | null;
+function iso(t: string | null): string | null {
+  return t === null ? null : new Date(t).toISOString();
+}
+
+interface CollectionRowDb {
+  id: string;
+  version: number;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+function toCollectionMeta(r: CollectionRowDb): RemoteCollectionMeta {
+  return { id: r.id, version: r.version, updatedAt: iso(r.updated_at), deletedAt: iso(r.deleted_at) };
+}
+
+interface ExportRowDb {
+  id: string;
+  project_id: string;
+  export_type: ExportRecord['exportType'];
+  format: ExportRecord['format'];
+  file_name: string;
+  width: number | null;
+  height: number | null;
+  size_bytes: number;
+  validation: ExportRecord['validation'];
+  created_at: string;
+}
+
+export function createLibraryRemote(client: SupabaseClient): LibraryRemote {
+  return {
+    async listCollections() {
+      const { data, error } = await client.from('collections').select(META);
+      if (error) fail(error);
+      return (data as CollectionRowDb[]).map(toCollectionMeta);
+    },
+
+    async getCollection(id) {
+      const { data, error } = await client
+        .from('collections')
+        .select(`${META}, name, name_updated_at, created_at, collection_projects (project_id, position, added_at, removed_at)`)
+        .eq('id', id)
+        .maybeSingle();
+      if (error) fail(error);
+      if (!data) return null;
+      const row = data as CollectionRowDb & {
+        name: string;
+        name_updated_at: string;
+        created_at: string;
+        collection_projects: { project_id: string; position: number; added_at: string | null; removed_at: string | null }[] | null;
+      };
+      return {
+        ...toCollectionMeta(row),
+        name: row.name,
+        nameUpdatedAt: iso(row.name_updated_at),
+        createdAt: iso(row.created_at),
+        members: (row.collection_projects ?? []).map((m) => ({ projectId: m.project_id, position: m.position, addedAt: iso(m.added_at), removedAt: iso(m.removed_at) })),
+      } satisfies RemoteCollection;
+    },
+
+    async insertCollection(ownerId, c) {
+      const { data, error } = await client
+        .from('collections')
+        .insert({ id: c.id, owner_id: ownerId, name: c.name, name_updated_at: c.nameUpdatedAt, created_at: c.createdAt, version: 1 })
+        .select(META)
+        .single();
+      if (error) {
+        if (error.code === '23505') return 'exists';
+        fail(error);
+      }
+      return toCollectionMeta(data as CollectionRowDb);
+    },
+
+    async updateCollection(c, expectedVersion) {
+      const { data, error } = await client
+        .from('collections')
+        .update({ name: c.name, name_updated_at: c.nameUpdatedAt, version: expectedVersion + 1, deleted_at: null })
+        .eq('id', c.id)
+        .eq('version', expectedVersion)
+        .select(META);
+      if (error) fail(error);
+      const first = (data as CollectionRowDb[])[0];
+      return first ? toCollectionMeta(first) : null;
+    },
+
+    async softDeleteCollection(id, expectedVersion, deletedAt) {
+      const { data, error } = await client
+        .from('collections')
+        .update({ deleted_at: deletedAt, version: expectedVersion + 1 })
+        .eq('id', id)
+        .eq('version', expectedVersion)
+        .select('id');
+      if (error) fail(error);
+      return (data as unknown[]).length > 0;
+    },
+
+    async upsertMembers(ownerId, collectionId, members: RemoteMember[]) {
+      if (members.length === 0) return;
+      const { error } = await client.from('collection_projects').upsert(
+        members.map((m) => ({
+          collection_id: collectionId,
+          project_id: m.projectId,
+          owner_id: ownerId,
+          position: m.position,
+          added_at: m.addedAt,
+          removed_at: m.removedAt,
+        })),
+        { onConflict: 'collection_id,project_id' },
+      );
+      if (error) fail(error);
+    },
+
+    async listExports() {
+      const { data, error } = await client
+        .from('exports')
+        .select('id, project_id, export_type, format, file_name, width, height, size_bytes, validation, created_at');
+      if (error) fail(error);
+      return (data as ExportRowDb[]).map((r) => ({
+        id: r.id,
+        projectId: r.project_id,
+        exportType: r.export_type,
+        format: r.format,
+        fileName: r.file_name,
+        width: r.width,
+        height: r.height,
+        size: r.size_bytes,
+        validation: r.validation,
+        createdAt: iso(r.created_at),
+        synced: true,
+      }));
+    },
+
+    async insertExports(ownerId, records) {
+      if (records.length === 0) return;
+      const { error } = await client.from('exports').upsert(
+        records.map((r) => ({
+          id: r.id,
+          owner_id: ownerId,
+          project_id: r.projectId,
+          export_type: r.exportType,
+          format: r.format,
+          file_name: r.fileName.slice(0, 200),
+          width: r.width,
+          height: r.height,
+          size_bytes: Math.max(0, Math.round(r.size)),
+          validation: r.validation,
+          created_at: r.createdAt,
+        })),
+        { onConflict: 'id', ignoreDuplicates: true },
+      );
+      if (error) fail(error);
+    },
+
+    async listAcademyProgress() {
+      const { data, error } = await client.from('academy_progress').select('tutorial_id, step, completed, updated_at');
+      if (error) fail(error);
+      return (data as { tutorial_id: string; step: number; completed: boolean; updated_at: string }[]).map(
+        (r): RemoteTutorialProgress => ({ tutorialId: r.tutorial_id, step: r.step, completed: r.completed, updatedAt: iso(r.updated_at) }),
+      );
+    },
+
+    async upsertAcademyProgress(ownerId, rows) {
+      if (rows.length === 0) return;
+      const { error } = await client
+        .from('academy_progress')
+        .upsert(
+          rows.map((r) => ({ owner_id: ownerId, tutorial_id: r.tutorialId, step: r.step, completed: r.completed })),
+          { onConflict: 'owner_id,tutorial_id' },
+        );
+      if (error) fail(error);
+    },
+
+    async resetAcademyProgress(before) {
+      const { error } = await client.from('academy_progress').delete().lte('updated_at', before);
+      if (error) fail(error);
+    },
+  };
+}
+
 export function createSupabaseRemote(client: SupabaseClient): SyncRemote {
   return {
+    library: createLibraryRemote(client),
     async listProjects() {
       const { data, error } = await client.from('projects').select(META);
       if (error) fail(error);

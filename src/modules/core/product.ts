@@ -151,7 +151,7 @@ export function onCollectionsChanged(listener: CollectionListener): () => void {
   collectionListeners.add(listener);
   return () => collectionListeners.delete(listener);
 }
-function notifyCollections() {
+export function notifyCollections(): void {
   collectionListeners.forEach((l) => l());
 }
 

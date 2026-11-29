@@ -1,13 +1,18 @@
 import { documentAssetIds, notifyProjectsChanged, snapshotVersion, addNewProject } from '../core/projects';
 import { migrateProject, newId, type ProjectDocument } from '../core/schema';
+import { notifyCollections } from '../core/product';
 import {
+  deleteCloudSync,
   deleteProjectRecords,
   deleteSyncState,
   getAsset,
   getProject,
   getSyncState,
+  listCloudSync,
+  listCollections,
   listProjects,
   listSyncStates,
+  putCollectionIfUnchanged,
   putAsset,
   putProject,
   putProjectIfVersion,
@@ -15,6 +20,10 @@ import {
   type AssetRecord,
   type SyncStateRecord,
 } from '../core/storage';
+import { friendlySyncError, retryAt, SyncError } from './errors';
+import { runLibrarySync, type LibraryRemote } from './library';
+
+export { friendlySyncError, SyncError };
 
 /**
  * Cloud sync engine (spec §10 "Cloud synchronization", Milestone 10).
@@ -24,7 +33,8 @@ import {
  *   1. claims local-only projects for the signed-in account,
  *   2. pushes projects edited on this device (images first, then the document),
  *   3. pulls projects changed or created on other devices,
- *   4. carries deletions both ways (cloud rows are soft-deleted).
+ *   4. carries deletions both ways (cloud rows are soft-deleted),
+ *   5. syncs collections, export history and Academy progress (library.ts), which merge without asking.
  * Conflicts are detected with version numbers: this device remembers the cloud revision it last saw
  * (`remoteVersion`) and its own document version at that time (`localVersion`). Cloud updates are conditional
  * ("only if the cloud is still at remoteVersion"), so a newer change is never overwritten silently. When both
@@ -80,14 +90,14 @@ export interface SyncRemote {
   /** Stores the file and its record. Must succeed (not fail) if the same asset was uploaded before. */
   uploadAsset(ownerId: string, meta: RemoteAssetMeta, blob: Blob): Promise<void>;
   downloadAsset(ownerId: string, meta: RemoteAssetMeta): Promise<Blob>;
+  /** Collections, export history and Academy progress. Without it only projects sync. */
+  library?: LibraryRemote;
 }
 
 /** Biggest project document the cloud accepts (the database also enforces ~2 MB). */
 export const MAX_DOCUMENT_CHARS = 1_500_000;
 /** Biggest single image the cloud accepts (matches the Storage bucket limit). */
 export const MAX_ASSET_BYTES = 10 * 1024 * 1024;
-const BASE_RETRY_MS = 5_000;
-const MAX_RETRY_MS = 10 * 60_000;
 
 export type SyncPhase = 'checking' | 'uploading' | 'downloading' | 'done';
 
@@ -127,25 +137,6 @@ export interface SyncOptions {
   now?: () => Date;
   /** Override of MAX_DOCUMENT_CHARS (tests). */
   maxDocumentChars?: number;
-}
-
-export class SyncError extends Error {
-  constructor(message: string, readonly retryable = true) {
-    super(message);
-    this.name = 'SyncError';
-  }
-}
-
-/** Turns any failure into a short message a beginner can act on. */
-export function friendlySyncError(err: unknown): string {
-  if (err instanceof SyncError) return err.message;
-  const msg = err instanceof Error ? err.message : String(err ?? '');
-  if (/failed to fetch|network|load failed|fetch failed|timeout/i.test(msg)) return 'Couldn’t reach the cloud. It will try again when you’re online.';
-  if (/jwt|not authorized|unauthorized|401|invalid claim/i.test(msg)) return 'Your sign-in expired. Sign in again to keep backing up.';
-  if (/row-level security|permission denied|42501|403/i.test(msg)) return 'The cloud refused this change. Try signing out and in again.';
-  if (/relation .* does not exist|42P01|schema cache|PGRST20/i.test(msg)) return 'Cloud backup isn’t set up on the server yet (database not deployed).';
-  if (/quota|storage space/i.test(msg)) return 'This phone is out of storage space.';
-  return 'Something went wrong while backing up. It will try again.';
 }
 
 function emptySummary(): SyncSummary {
@@ -373,9 +364,7 @@ async function pull(
 async function recordFailure(projectId: string, ownerId: string, err: unknown, now: Date): Promise<string> {
   const state = (await getSyncState(projectId)) ?? newState(projectId, ownerId);
   const failures = state.failures + 1;
-  const retryable = !(err instanceof SyncError) || err.retryable;
-  const delay = Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** (failures - 1));
-  const nextRetryAt = retryable ? new Date(now.getTime() + delay).toISOString() : new Date(now.getTime() + MAX_RETRY_MS).toISOString();
+  const nextRetryAt = retryAt(now, failures, err);
   await putSyncState({ ...state, failures, nextRetryAt, error: friendlySyncError(err) });
   return nextRetryAt;
 }
@@ -550,6 +539,21 @@ export async function runSync(options: SyncOptions): Promise<SyncSummary> {
     done++;
   }
   onProject?.(null);
+
+  // 5. Collections, export history and Academy progress (after projects, which they point at).
+  if (remote.library && !signal?.aborted) {
+    const cloudProjectIds = new Set(remoteList.map((r) => r.id));
+    for (const s of await listSyncStates()) if (s.ownerId === userId && s.remoteVersion > 0 && !s.deleted) cloudProjectIds.add(s.projectId);
+    const localProjectIds = new Set((await listProjects()).filter((d) => d.ownerId === userId).map((d) => d.id));
+    const lib = await runLibrarySync({ remote: remote.library, userId, force, now, signal, cloudProjectIds, localProjectIds });
+    summary.pushed += lib.pushed;
+    summary.pulled += lib.pulled;
+    summary.deletedLocally += lib.deletedLocally;
+    summary.deletedInCloud += lib.deletedInCloud;
+    summary.errors += lib.errors;
+    summary.notices.push(...lib.notices);
+    if (lib.nextRetryAt && (!summary.nextRetryAt || lib.nextRetryAt < summary.nextRetryAt)) summary.nextRetryAt = lib.nextRetryAt;
+  }
   onProgress?.({ phase: 'done', done, total: jobs.length, projectId: null });
   if (changedLocally || summary.pushed > 0) notifyProjectsChanged();
   return summary;
@@ -620,5 +624,10 @@ export async function forgetAccountSync(userId: string): Promise<void> {
   for (const doc of await listProjects()) {
     if (doc.ownerId === userId) await putProject({ ...doc, ownerId: null, sync: { ...doc.sync, cloud: 'local-only' } });
   }
+  for (const s of await listCloudSync()) if (s.ownerId === userId) await deleteCloudSync(s.key);
+  for (const c of await listCollections()) {
+    if (c.ownerId === userId) await putCollectionIfUnchanged({ ...c, ownerId: null }, c.updatedAt);
+  }
   notifyProjectsChanged();
+  notifyCollections();
 }

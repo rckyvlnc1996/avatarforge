@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth';
+import { onProgressChanged } from '../academy/store';
+import { onCollectionsChanged } from '../core/product';
 import { onProjectsChanged } from '../core/projects';
+import { onExportRecorded } from '../export/history';
 import { getProject, listSyncStates, type SyncStateRecord } from '../core/storage';
 import { SyncContext, type ConflictChoice, type ConflictInfo, type ProjectSyncInfo, type SyncApi } from '../shared/syncContext';
 import { useOnline } from '../shared/useOnline';
@@ -149,17 +152,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     };
   }, [userId, online, refreshStates]);
 
-  // Back up a few seconds after edits (changes made by sync itself arrive while running and are ignored).
+  // Back up a few seconds after changes (changes made by sync itself arrive while running and are ignored).
   useEffect(() => {
     if (!userId) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const off = onProjectsChanged(() => {
+    const later = () => {
       if (runningRef.current) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => void runRef.current(false), EDIT_DEBOUNCE_MS);
-    });
+    };
+    // Projects, collections, export history and Academy progress all sync in the same run.
+    const offs = [onProjectsChanged(later), onCollectionsChanged(later), onExportRecorded(later), onProgressChanged(later)];
     return () => {
-      off();
+      offs.forEach((off) => off());
       if (timer) clearTimeout(timer);
     };
   }, [userId]);

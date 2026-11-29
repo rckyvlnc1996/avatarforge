@@ -222,9 +222,19 @@ _Last updated: 2026-11-29_
   chunk over 500 kB is the lazy Three.js chunk (startup JS ≈ 96 kB gzipped). Accessibility spot-check of the new UI:
   every control has a visible text label, status text uses `role="status"`/`aria-live`, badges use icon + words (not
   colour alone), dialogs reuse the shared accessible Dialog.
-- **Not synced yet**: collections, export history and Academy progress (device-only). Google sign-in deferred by the owner.
-- Tests: sync engine (19, incl. Journey D), delete-account logic (3), cloud UI (7); 335 app tests in total. Database
-  policy tests (19 pgTAP checks, Journey F) pass on GitHub Actions; CI, Pages deploy and the database-deploy workflow
+- **Library sync** (`src/modules/sync/library.ts`, `merge.ts`; migration `20261201090000_library_sync.sql`): collections
+  with membership, export history (metadata only, never the PNG/JSON files) and Forge Academy progress now sync in the
+  same run, after projects. Collections: dirty tracking via `updatedAt`, conditional cloud updates on `version`, soft
+  delete with local tombstones (a collection changed elsewhere after the deletion is kept, with a notice); name = last
+  writer wins on `name_updated_at`; membership = union with per-project add/remove times (removals are tombstone rows);
+  memberships of designs not yet in the cloud follow on a later run. Exports: append-only, pushed once, other devices'
+  records pulled for designs on this phone. Academy: furthest step, completed if completed anywhere; "reset progress"
+  clears the cloud's older rows. The database triggers apply the same merge rules, so a stale write can't undo a newer
+  change. Per-item errors with back-off (bookkeeping in the new IndexedDB store `cloudSync`, DB version 6).
+- Google sign-in deferred by the owner.
+- Tests: sync engine (19, incl. Journey D), library sync (14) and merge rules (6), delete-account logic (3), cloud UI (7).
+  Database policy tests (45 pgTAP checks, Journey F, incl. collections, exports and Academy progress isolation and
+  server-side merge rules; 19 before library sync) pass on GitHub Actions; CI, Pages deploy and the database-deploy workflow
   (skipping until the secrets exist) are green as of commit d3565e7.
 
 ## First release checklist (spec §17)

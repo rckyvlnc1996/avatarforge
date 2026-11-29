@@ -11,9 +11,11 @@ import { migrateProject, type ProjectDocument } from './schema';
  *   Kept apart from `assets` so they never end up in backups, duplicates or unused-image clean-up.
  * - syncState: per-project cloud sync bookkeeping (added in DB version 5, Milestone 10), keyed by projectId.
  *   Survives local deletion as a "tombstone" until the cloud copy has been deleted too.
+ * - cloudSync: cloud sync bookkeeping for everything that isn't a project (added in DB version 6): one record per
+ *   collection (`collection:<id>`, with a tombstone after local deletion) plus `exports` and `academy` (back-off only).
  */
 export const DB_NAME = 'avatarforge';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 export type VersionReason = 'created' | 'autosave' | 'before-restore' | 'manual' | 'before-sync';
 
@@ -54,6 +56,14 @@ export interface ExportRecord {
   /** Validation outcome at export time (clothing exports only). */
   validation: { passed: number; warnings: number; failures: number } | null;
   createdAt: string;
+  /** True once the record is in the cloud (or came from it). Only metadata is ever synced, never the file. */
+  synced?: boolean;
+}
+
+/** When a project was last added to / removed from a collection (ISO times). Removals stay as tombstones so they sync. */
+export interface MemberClock {
+  addedAt: string | null;
+  removedAt: string | null;
 }
 
 /** A named group of projects (e.g. "Summer drop"). Order of projectIds = display order. */
@@ -63,7 +73,50 @@ export interface CollectionRecord {
   projectIds: string[];
   createdAt: string;
   updatedAt: string;
+  /** Account the collection is synced with; null/missing = not claimed yet (made while signed out). */
+  ownerId?: string | null;
+  /** When the name last changed (last writer wins across devices). Filled in by putCollection. */
+  nameUpdatedAt?: string;
+  /** Add/remove times per project, including removed ones. Filled in by putCollection. */
+  members?: Record<string, MemberClock>;
 }
+
+/**
+ * Fills in the sync clocks of a collection from what changed since `prev`: a renamed collection gets a new
+ * `nameUpdatedAt`, added projects a new `addedAt`, removed projects a `removedAt` tombstone. `at` = time of the change.
+ */
+export function stampCollection(prev: CollectionRecord | undefined, next: CollectionRecord, at: string): CollectionRecord {
+  const members: Record<string, MemberClock> = { ...(prev?.members ?? next.members ?? {}) };
+  const before = new Set(prev?.projectIds ?? []);
+  // Older records (before sync) have no clocks: their projects count as added when the collection last changed.
+  for (const id of before) if (!members[id]) members[id] = { addedAt: prev?.updatedAt ?? at, removedAt: null };
+  const after = new Set(next.projectIds);
+  for (const id of after) {
+    if (!before.has(id) || !members[id]) members[id] = { addedAt: at, removedAt: members[id]?.removedAt ?? null };
+  }
+  for (const id of before) if (!after.has(id)) members[id] = { addedAt: members[id]?.addedAt ?? null, removedAt: at };
+  const nameUpdatedAt = !prev ? (next.nameUpdatedAt ?? at) : prev.name !== next.name ? at : (prev.nameUpdatedAt ?? prev.createdAt);
+  return { ...next, nameUpdatedAt, members };
+}
+
+/** Sync bookkeeping for a collection (`collection:<id>`), the export history (`exports`) or Academy progress (`academy`). */
+export interface CloudSyncRecord {
+  key: string;
+  ownerId: string;
+  /** Cloud revision last seen (collections). */
+  remoteVersion: number;
+  /** Local `updatedAt` at the last sync; a different value means unsynced local changes (collections). */
+  localStamp: string | null;
+  /** Deleted on this device; the cloud copy still has to be deleted (collections). */
+  deleted: boolean;
+  deletedAt: string | null;
+  lastSyncedAt: string | null;
+  error: string | null;
+  failures: number;
+  nextRetryAt: string | null;
+}
+
+export const collectionSyncKey = (id: string): string => `collection:${id}`;
 
 /** Cached avatar picture of a project; `sourceKey` says which version of the design it shows. */
 export interface AvatarThumbRecord {
@@ -126,6 +179,9 @@ export function openDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('syncState')) {
         db.createObjectStore('syncState', { keyPath: 'projectId' });
+      }
+      if (!db.objectStoreNames.contains('cloudSync')) {
+        db.createObjectStore('cloudSync', { keyPath: 'key' });
       }
     };
     open.onsuccess = () => {
@@ -243,8 +299,9 @@ export async function deleteProjectRecords(id: string): Promise<void> {
       for (const key of keys) tx.objectStore(store).delete(key);
     }
     const collections = tx.objectStore('collections');
+    const at = new Date().toISOString();
     for (const c of (await req(collections.getAll())) as CollectionRecord[]) {
-      if (c.projectIds.includes(id)) collections.put({ ...c, projectIds: c.projectIds.filter((p) => p !== id) });
+      if (c.projectIds.includes(id)) collections.put(stampCollection(c, { ...c, projectIds: c.projectIds.filter((p) => p !== id), updatedAt: at }, at));
     }
     await done(tx);
   } catch (err) {
@@ -367,16 +424,84 @@ export async function listExports(projectId: string): Promise<ExportRecord[]> {
   return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/** Every export record on this device (for cloud sync). */
+export async function listAllExports(): Promise<ExportRecord[]> {
+  const db = await openDatabase();
+  return (await req(db.transaction('exports').objectStore('exports').getAll())) as ExportRecord[];
+}
+
+/**
+ * Saves export records from cloud sync in one transaction. A record is skipped if its project is no longer on this
+ * device (deleted meanwhile), so history never outlives its design.
+ */
+export async function putSyncedExports(records: ExportRecord[]): Promise<number> {
+  if (records.length === 0) return 0;
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction(['exports', 'projects'], 'readwrite');
+    let written = 0;
+    for (const r of records) {
+      if ((await req(tx.objectStore('projects').getKey(r.projectId))) === undefined) continue;
+      tx.objectStore('exports').put({ ...r, synced: true });
+      written++;
+    }
+    await done(tx);
+    return written;
+  } catch (err) {
+    wrap(err, 'save the export history');
+  }
+}
+
 // ---------- collections ----------
 
+/** Saves a change made on this device; the sync clocks (name time, add/remove times) are filled in from the change. */
 export async function putCollection(record: CollectionRecord): Promise<void> {
   try {
     const db = await openDatabase();
     const tx = db.transaction('collections', 'readwrite');
-    tx.objectStore('collections').put(record);
+    const store = tx.objectStore('collections');
+    const prev = (await req(store.get(record.id))) as CollectionRecord | undefined;
+    store.put(stampCollection(prev, record, record.updatedAt));
     await done(tx);
   } catch (err) {
     wrap(err, 'save the collection');
+  }
+}
+
+/**
+ * Cloud sync's write: stores `record` as is (clocks already merged), only if the stored collection still has
+ * `expectedUpdatedAt` (or doesn't exist when null), so a change made meanwhile on this device is never lost.
+ */
+export async function putCollectionIfUnchanged(record: CollectionRecord, expectedUpdatedAt: string | null): Promise<boolean> {
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction('collections', 'readwrite');
+    const store = tx.objectStore('collections');
+    const current = (await req(store.get(record.id))) as CollectionRecord | undefined;
+    const matches = expectedUpdatedAt === null ? current === undefined : current?.updatedAt === expectedUpdatedAt;
+    if (matches) store.put(record);
+    await done(tx);
+    return matches;
+  } catch (err) {
+    wrap(err, 'save the collection');
+  }
+}
+
+/** Cloud sync's delete (the cloud copy is already deleted): only if unchanged since `expectedUpdatedAt`. */
+export async function deleteCollectionIfUnchanged(id: string, expectedUpdatedAt: string): Promise<boolean> {
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction(['collections', 'cloudSync'], 'readwrite');
+    const current = (await req(tx.objectStore('collections').get(id))) as CollectionRecord | undefined;
+    const matches = current?.updatedAt === expectedUpdatedAt;
+    if (matches) {
+      tx.objectStore('collections').delete(id);
+      tx.objectStore('cloudSync').delete(collectionSyncKey(id));
+    }
+    await done(tx);
+    return matches;
+  } catch (err) {
+    wrap(err, 'delete the collection');
   }
 }
 
@@ -392,11 +517,15 @@ export async function listCollections(): Promise<CollectionRecord[]> {
   return all.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function deleteCollectionRecord(id: string): Promise<void> {
+/** Deletes a collection on this device. If it was backed up, a tombstone remembers to delete the cloud copy too. */
+export async function deleteCollectionRecord(id: string, now = new Date()): Promise<void> {
   try {
     const db = await openDatabase();
-    const tx = db.transaction('collections', 'readwrite');
+    const tx = db.transaction(['collections', 'cloudSync'], 'readwrite');
     tx.objectStore('collections').delete(id);
+    const syncStore = tx.objectStore('cloudSync');
+    const state = (await req(syncStore.get(collectionSyncKey(id)))) as CloudSyncRecord | undefined;
+    if (state) syncStore.put({ ...state, deleted: true, deletedAt: now.toISOString() });
     await done(tx);
   } catch (err) {
     wrap(err, 'delete the collection');
@@ -452,5 +581,35 @@ export async function deleteSyncState(projectId: string): Promise<void> {
   const db = await openDatabase();
   const tx = db.transaction('syncState', 'readwrite');
   tx.objectStore('syncState').delete(projectId);
+  await done(tx);
+}
+
+// ---------- cloud sync bookkeeping for collections, export history and Academy progress (DB version 6) ----------
+
+export async function getCloudSync(key: string): Promise<CloudSyncRecord | null> {
+  const db = await openDatabase();
+  return ((await req(db.transaction('cloudSync').objectStore('cloudSync').get(key))) as CloudSyncRecord | undefined) ?? null;
+}
+
+export async function listCloudSync(): Promise<CloudSyncRecord[]> {
+  const db = await openDatabase();
+  return (await req(db.transaction('cloudSync').objectStore('cloudSync').getAll())) as CloudSyncRecord[];
+}
+
+export async function putCloudSync(record: CloudSyncRecord): Promise<void> {
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction('cloudSync', 'readwrite');
+    tx.objectStore('cloudSync').put(record);
+    await done(tx);
+  } catch (err) {
+    wrap(err, 'save the sync status');
+  }
+}
+
+export async function deleteCloudSync(key: string): Promise<void> {
+  const db = await openDatabase();
+  const tx = db.transaction('cloudSync', 'readwrite');
+  tx.objectStore('cloudSync').delete(key);
   await done(tx);
 }

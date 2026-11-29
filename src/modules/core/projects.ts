@@ -7,6 +7,8 @@ import {
   deleteAssets,
   deleteProjectRecords,
   getProject,
+  getSyncState,
+  putSyncState,
   getVersion,
   listAssets,
   listProjects,
@@ -140,8 +142,19 @@ export async function duplicateProject(id: string): Promise<ProjectDocument> {
   return copy;
 }
 
+/**
+ * Deletes a project from this device. If it was backed up to the cloud, its sync record stays behind as a
+ * "tombstone" so the next sync deletes the cloud copy too (and not before checking nobody changed it meanwhile).
+ */
 export async function deleteProject(id: string): Promise<void> {
+  const syncState = await getSyncState(id).catch(() => null);
   await deleteProjectRecords(id);
+  if (syncState) await putSyncState({ ...syncState, deleted: true, conflict: null, error: null, failures: 0, nextRetryAt: null });
+  notify();
+}
+
+/** Lets other modules (cloud sync) refresh lists after changing projects directly in storage. */
+export function notifyProjectsChanged(): void {
   notify();
 }
 

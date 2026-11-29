@@ -15,6 +15,7 @@ const REASON_LABEL: Record<VersionRecord['reason'], string> = {
   autosave: 'Autosaved',
   'before-restore': 'Before a restore',
   manual: 'Saved',
+  'before-sync': 'Before taking the cloud version',
 };
 
 function VersionHistory({ session, open, onClose }: { session: ProjectSessionApi; open: boolean; onClose: () => void }) {

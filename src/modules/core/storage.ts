@@ -9,11 +9,13 @@ import { migrateProject, type ProjectDocument } from './schema';
  * - collections: user-made groups of projects for organising products (added in DB version 3)
  * - avatarThumbs: cached 3D avatar pictures of each design for cards (added in DB version 4), keyed by projectId.
  *   Kept apart from `assets` so they never end up in backups, duplicates or unused-image clean-up.
+ * - syncState: per-project cloud sync bookkeeping (added in DB version 5, Milestone 10), keyed by projectId.
+ *   Survives local deletion as a "tombstone" until the cloud copy has been deleted too.
  */
 export const DB_NAME = 'avatarforge';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
-export type VersionReason = 'created' | 'autosave' | 'before-restore' | 'manual';
+export type VersionReason = 'created' | 'autosave' | 'before-restore' | 'manual' | 'before-sync';
 
 export interface VersionRecord {
   id: string;
@@ -122,6 +124,9 @@ export function openDatabase(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains('avatarThumbs')) {
         db.createObjectStore('avatarThumbs', { keyPath: 'projectId' });
       }
+      if (!db.objectStoreNames.contains('syncState')) {
+        db.createObjectStore('syncState', { keyPath: 'projectId' });
+      }
     };
     open.onsuccess = () => {
       const db = open.result;
@@ -203,6 +208,26 @@ export async function listProjects(): Promise<ProjectDocument[]> {
     }
   }
   return docs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/**
+ * Writes `doc` only if the stored project still has `expectedVersion` (or doesn't exist when `expectedVersion` is null),
+ * in one transaction, so a background sync can never overwrite an edit that was saved in the meantime.
+ * Returns false when the stored project changed.
+ */
+export async function putProjectIfVersion(doc: ProjectDocument, expectedVersion: number | null): Promise<boolean> {
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction('projects', 'readwrite');
+    const store = tx.objectStore('projects');
+    const current = (await req(store.get(doc.id))) as { version?: number } | undefined;
+    const matches = expectedVersion === null ? current === undefined : current?.version === expectedVersion;
+    if (matches) store.put(doc);
+    await done(tx);
+    return matches;
+  } catch (err) {
+    wrap(err, 'save the project');
+  }
 }
 
 /** Deletes a project together with its versions, assets and export history in one transaction, and takes it out of collections. */
@@ -376,4 +401,56 @@ export async function deleteCollectionRecord(id: string): Promise<void> {
   } catch (err) {
     wrap(err, 'delete the collection');
   }
+}
+
+// ---------- cloud sync bookkeeping (Milestone 10) ----------
+
+export interface SyncStateRecord {
+  projectId: string;
+  /** Account the project was synced with. */
+  ownerId: string;
+  /** Cloud revision this device last saw. */
+  remoteVersion: number;
+  /** Local document version at that moment; a different current version means unsynced local edits. */
+  localVersion: number;
+  /** Images already stored in the cloud (so an interrupted upload resumes where it stopped). */
+  uploadedAssetIds: string[];
+  lastSyncedAt: string | null;
+  /** Last error shown to the user, cleared on success. */
+  error: string | null;
+  failures: number;
+  /** Earliest time to retry after an error (backoff). */
+  nextRetryAt: string | null;
+  /** Deleted on this device; the cloud copy still has to be deleted. */
+  deleted: boolean;
+  /** Both this device and the cloud changed since the last sync; waits for the user to choose. */
+  conflict: { remoteVersion: number; remoteUpdatedAt: string; remoteDeleted: boolean } | null;
+}
+
+export async function getSyncState(projectId: string): Promise<SyncStateRecord | null> {
+  const db = await openDatabase();
+  return ((await req(db.transaction('syncState').objectStore('syncState').get(projectId))) as SyncStateRecord | undefined) ?? null;
+}
+
+export async function listSyncStates(): Promise<SyncStateRecord[]> {
+  const db = await openDatabase();
+  return (await req(db.transaction('syncState').objectStore('syncState').getAll())) as SyncStateRecord[];
+}
+
+export async function putSyncState(record: SyncStateRecord): Promise<void> {
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction('syncState', 'readwrite');
+    tx.objectStore('syncState').put(record);
+    await done(tx);
+  } catch (err) {
+    wrap(err, 'save the sync status');
+  }
+}
+
+export async function deleteSyncState(projectId: string): Promise<void> {
+  const db = await openDatabase();
+  const tx = db.transaction('syncState', 'readwrite');
+  tx.objectStore('syncState').delete(projectId);
+  await done(tx);
 }

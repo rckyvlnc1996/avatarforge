@@ -9,6 +9,26 @@
   /* Stop the browser from scrolling/zooming the page while drawing. */
   overscroll-behavior: none;
 }
+/*
+ * App banners (offline, "works offline", update, sync conflict) are sticky at the top of .af-app with z-index 20.
+ * Over a fixed full-screen editor they covered the header: Save, Close and ⋯ couldn't be tapped (found by the
+ * Playwright journeys). When the editor is on screen, the app becomes a full-height column: banners take their
+ * own space and the editor fills the rest.
+ */
+.af-app:has(> .af-editor) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+.af-app > .af-editor {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  min-height: 0;
+}
 
 .af-editor-header {
   display: flex;

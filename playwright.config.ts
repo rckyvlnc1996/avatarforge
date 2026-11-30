@@ -27,7 +27,9 @@ export default defineConfig({
     // Short action timeouts keep CI error annotations readable (the call log instead of browser launch logs).
     actionTimeout: 10_000,
     navigationTimeout: 15_000,
-    serviceWorkers: 'allow',
+    // Only the offline journey needs the service worker; elsewhere its one-time "works offline" banner would
+    // appear mid-test and shift the editor.
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',

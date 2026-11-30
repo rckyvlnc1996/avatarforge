@@ -254,3 +254,4 @@
   color: var(--text-muted); font-size: 11px; font-weight: 700; cursor: pointer;
 }
 .af-partmap-cell[aria-pressed='true'] { background: var(--gradient); color: var(--primary-text); border-color: var(--primary-2); }
+.af-switch-chip { white-space: nowrap; }

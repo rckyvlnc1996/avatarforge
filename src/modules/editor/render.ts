@@ -558,11 +558,7 @@ export function renderDesign(ctx: Ctx, doc: ProjectDocument, source: SourceLooku
 export function drawTemplateGuide(ctx: Ctx, clothing: ClothingType, canvas: { width: number; height: number }, scale: number) {
   const px = 1 / scale;
   if (!usesClassicTemplate(clothing)) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(139, 92, 246, 0.9)';
-    ctx.lineWidth = 2 * px;
-    ctx.strokeRect(0, 0, canvas.width, canvas.height);
-    ctx.restore();
+    drawTshirtGuide(ctx, canvas, px);
     return;
   }
   ctx.save();
@@ -609,6 +605,50 @@ export function drawTemplateGuide(ctx: Ctx, clothing: ClothingType, canvas: { wi
   ctx.fillText(partLabel('torso', clothing).toUpperCase(), 470, 40);
   ctx.fillText(partLabel('right', clothing).toUpperCase(), 117, 520);
   ctx.fillText(partLabel('left', clothing).toUpperCase(), 470, 520);
+  ctx.restore();
+}
+
+export const TSHIRT_GUIDE_HINT = 'This square is shown on the front of the torso';
+
+/**
+ * T-shirt guide: a faint torso-front silhouette (shoulders, sleeve stubs, waist) around the square, plus a hint, so an
+ * empty T-shirt reads as "a picture on the chest" instead of a broken shirt. Drawn outside the design: never exported.
+ */
+export function drawTshirtGuide(ctx: Ctx, canvas: { width: number; height: number }, px: number) {
+  const w = canvas.width;
+  const h = canvas.height;
+  const m = w * 0.14; // body margin around the square
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.3, -m); // neckline left
+  ctx.quadraticCurveTo(w / 2, -m + w * 0.12, w * 0.7, -m); // neckline
+  ctx.lineTo(w + m, -m * 0.6); // right shoulder
+  ctx.lineTo(w + m * 2.4, h * 0.32); // right sleeve
+  ctx.lineTo(w + m * 1.5, h * 0.4);
+  ctx.lineTo(w + m, h * 0.22); // right armpit
+  ctx.lineTo(w + m * 0.8, h + m); // right waist
+  ctx.lineTo(-m * 0.8, h + m); // hem
+  ctx.lineTo(-m, h * 0.22); // left armpit
+  ctx.lineTo(-m * 1.5, h * 0.4);
+  ctx.lineTo(-m * 2.4, h * 0.32); // left sleeve
+  ctx.lineTo(-m, -m * 0.6); // left shoulder
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(168, 139, 250, 0.08)';
+  ctx.fill();
+  ctx.setLineDash([8 * px, 6 * px]);
+  ctx.lineWidth = 1.5 * px;
+  ctx.strokeStyle = 'rgba(196, 181, 253, 0.55)';
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(139, 92, 246, 0.9)';
+  ctx.lineWidth = 2 * px;
+  ctx.strokeRect(0, 0, w, h);
+  ctx.font = `600 ${14 * px}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  ctx.fillText(TSHIRT_GUIDE_HINT, w / 2, h + m + 10 * px);
   ctx.restore();
 }
 

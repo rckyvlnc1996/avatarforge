@@ -235,7 +235,9 @@ export function EditorCanvas(props: EditorCanvasProps) {
 
   const fit = () => {
     const { width, height } = sizeRef.current;
-    const v = fitView({ width, height }, propsRef.current.doc.canvas);
+    // T-shirts leave room around the square for the torso silhouette guide (so the square reads as "on the chest").
+    const margin = usesClassicTemplate(propsRef.current.doc.clothingType) ? 16 : Math.min(width, height) * 0.2;
+    const v = fitView({ width, height }, propsRef.current.doc.canvas, margin);
     fitScaleRef.current = v.scale;
     viewRef.current = v;
     scheduleDraw();

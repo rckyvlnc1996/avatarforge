@@ -9,7 +9,8 @@ import { SaveIndicator } from '../shared/ProjectCard';
 import { navigate, useRoute } from '../shared/router';
 import { ForgeAiComingSoonSheet } from '../ai/ComingSoon';
 import { BottomSheet, Button, ConfirmDialog, EmptyState, Spinner, useToast } from '../shared/ui';
-import { useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
+import { useProjectList, useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
+import { outfitMembers } from '../core/product';
 import { CANVAS_REGION_ID, clipTargets, placementTargets, regionAt, regionLabel, usesClassicTemplate } from '../templates/geometry';
 import { AssetCache, saveCanvasAsset } from './assets';
 import { EditorCanvas, type PaintTarget } from './EditorCanvas';
@@ -454,6 +455,20 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
     }
   };
 
+  const projects = useProjectList();
+  // The other half of a Shirt + Pants set, so the header can jump straight to it.
+  const partner =
+    projects.status === 'ready'
+      ? outfitMembers(doc, projects.data).find((p) => p.projectType !== 'accessory' && p.clothingType !== doc.clothingType && p.clothingType !== 'tshirt')
+      : undefined;
+  const switchToPartner = () => {
+    if (!partner) return;
+    void session.flush().then(
+      () => navigate(`/edit/${partner.id}`),
+      (e: unknown) => toast.show(`${saveErrMsg(e)} Stay here until it’s saved.`, 'error'),
+    );
+  };
+
   const visibleTools = toolsForMode(mode);
   const info = toolInfo(tool);
   const hasColorSets = usedRoles(doc.layers).length > 0;
@@ -471,6 +486,11 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
           <span className="af-editor-name">{doc.name}</span>
           <SaveIndicator state={session.saveState} error={session.saveError} />
         </div>
+        {partner && (
+          <button type="button" className="af-mode-chip af-switch-chip" onClick={switchToPartner}>
+            {partner.clothingType === 'pants' ? '👖 Switch to pants' : '🧥 Switch to shirt'}
+          </button>
+        )}
         <button type="button" className="af-mode-chip" aria-label={`Editor mode: ${EDITOR_MODES.find((m) => m.id === mode)?.label}. Change mode`} onClick={() => setSheet('menu')}>
           {EDITOR_MODES.find((m) => m.id === mode)?.label}
         </button>

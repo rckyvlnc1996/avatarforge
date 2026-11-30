@@ -1,5 +1,5 @@
 import { applyPalette, type Palette } from './palette';
-import { duplicateProject, getProject, listProjects, updateProject } from './projects';
+import { createProject, duplicateProject, getProject, listProjects, updateProject } from './projects';
 import { newId, type ProjectDocument } from './schema';
 export { productForCopy } from './schema';
 import {
@@ -208,4 +208,18 @@ export async function deleteCollection(id: string): Promise<void> {
 /** Collections that contain the project. */
 export function collectionsWith(projectId: string, all: CollectionRecord[]): CollectionRecord[] {
   return all.filter((c) => c.projectIds.includes(projectId));
+}
+
+/** Display name of one half of an outfit set ("Night Out" → "Night Out shirt"). */
+export const setPartName = (name: string, part: 'shirt' | 'pants') => `${name.trim() || 'My outfit'} ${part}`.slice(0, 80);
+
+/**
+ * A new, empty outfit set from scratch: a Classic Shirt and Classic Pants project, linked as one outfit.
+ * Returns both; the caller usually opens the shirt.
+ */
+export async function createBlankSet(name: string): Promise<{ shirt: ProjectDocument; pants: ProjectDocument }> {
+  const shirt = await createProject('shirt', setPartName(name, 'shirt'));
+  const pants = await createProject('pants', setPartName(name, 'pants'));
+  const outfitId = await linkOutfit(shirt.id, pants.id);
+  return { shirt: { ...shirt, product: { ...shirt.product, outfitId } }, pants: { ...pants, product: { ...pants.product, outfitId } } };
 }

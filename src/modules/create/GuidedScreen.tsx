@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CLOTHING_TYPE_LIST, CLOTHING_TYPES, type ClothingType } from '../core/clothing';
+import { CLOTHING_TYPES, type ClothingType } from '../core/clothing';
 import { PALETTE_PRESETS, ROLE_LABELS, type Palette } from '../core/palette';
 import { navigate } from '../shared/router';
 import { Button, CardButton, useToast } from '../shared/ui';
@@ -20,6 +20,8 @@ const STEP_TITLES: Record<Step, string> = {
   starter: 'Pick a starting design',
 };
 const ICON: Record<ClothingType, string> = { tshirt: '👕', shirt: '🧥', pants: '👖' };
+/** Shirt and Pants first; the T-shirt (a square chest picture) last, so it isn't mistaken for a shirt. */
+const GUIDED_TYPES = [CLOTHING_TYPES.shirt, CLOTHING_TYPES.pants, CLOTHING_TYPES.tshirt];
 
 /** Palette choice: a preset, the template's own colours, or the user's custom set. */
 type ColorChoice = { kind: 'original' } | { kind: 'preset'; id: string } | { kind: 'custom'; colors: Palette };
@@ -71,7 +73,7 @@ export function GuidedScreen() {
 
       {step === 'type' && (
         <div className="stack">
-          {CLOTHING_TYPE_LIST.map((t) => (
+          {GUIDED_TYPES.map((t) => (
             <CardButton
               key={t.type}
               className="af-type-card"
@@ -85,7 +87,7 @@ export function GuidedScreen() {
                 {ICON[t.type]}
               </span>
               <span>
-                <strong>{t.label.replace('Classic ', '')}</strong>
+                <strong>{t.type === 'tshirt' ? 'T-shirt graphic' : t.label.replace('Classic ', '')}</strong>
                 <span className="muted small" style={{ display: 'block' }}>
                   {t.description}
                 </span>

@@ -112,3 +112,89 @@ export function buildBox(size: Vec3, rects: FaceRects, uv: UvOptions): BoxGeomet
   }
   return out;
 }
+
+const AXIS: Record<Face, number> = { F: 2, B: 2, R: 0, L: 0, U: 1, D: 1 };
+
+const add = (a: Vec3, b: Vec3, k = 1): Vec3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+function unit(a: Vec3): Vec3 {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+}
+const at = (v: Vec3, k: number): number => v[k] ?? 0;
+function axisVec(axis: number, sign: number): Vec3 {
+  const v: Vec3 = [0, 0, 0];
+  v[axis] = sign;
+  return v;
+}
+
+/** Largest bevel a box of this size can take (keeps every face a real quad). */
+export function maxBevel(size: Vec3): number {
+  return 0.45 * Math.min(size[0], size[1], size[2]);
+}
+
+/**
+ * A box with chamfered ("rounded") edges for the Body Morph Studio. Each face keeps its WHOLE texture rect on the flat
+ * middle, so clothing maps exactly as on the sharp box (only a little smaller). The bevel strips are split along their
+ * middle: each half belongs to the neighbouring face and repeats that face's edge pixels, so no other template region
+ * bleeds in; corner patches repeat the face's corner pixel. Normals bend across the bevel, so lighting looks rounded.
+ * radius ≤ 0 gives exactly buildBox().
+ */
+export function buildBevelBox(size: Vec3, rects: FaceRects, uv: UvOptions, radius: number): BoxGeometryData {
+  const r = Math.min(radius, maxBevel(size));
+  if (!(r > 0)) return buildBox(size, rects, uv);
+  const half: Vec3 = [size[0] / 2, size[1] / 2, size[2] / 2];
+  const out: BoxGeometryData = { positions: [], normals: [], uvs: [], indices: [], groups: [] };
+  const ordered = [...FACES.filter((f) => rects[f]), ...FACES.filter((f) => !rects[f])];
+  let vertex = 0;
+  const quad = (p: Vec3[], nrm: Vec3[], uvs: [number, number][], outward: Vec3, centre = false) => {
+    let order = [0, 1, 2, 3];
+    if (!centre && dot(cross(sub(p[1]!, p[0]!), sub(p[2]!, p[0]!)), outward) < 0) order = [0, 3, 2, 1];
+    for (const k of order) {
+      out.positions.push(...p[k]!);
+      out.normals.push(...nrm[k]!);
+      out.uvs.push(...uvs[k]!);
+    }
+    if (centre) out.indices.push(vertex, vertex + 3, vertex + 2, vertex, vertex + 2, vertex + 1);
+    else out.indices.push(vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3);
+    vertex += 4;
+  };
+  for (const face of ordered) {
+    const start = out.indices.length;
+    const a = AXIS[face];
+    const n = FACE_NORMAL[face];
+    const shrunk = half.map((h, k) => (k === a ? h : h - r)) as Vec3;
+    const c = faceCorners(face, ...shrunk);
+    const rect = rects[face];
+    const cu: [number, number][] = rect ? rectUvs(rect, uv) : [[0, 0], [0, 0], [0, 0], [0, 0]];
+    // Flat middle: same corner order and winding as buildBox.
+    quad(c, [n, n, n, n], cu, n, true);
+    const inPlane = [0, 1, 2].filter((k) => k !== a);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const ci = c[i]!;
+      const cj = c[j]!;
+      // Edge strip half towards the neighbour across edge i–j (the in-plane axis both corners share).
+      const k = inPlane.find((ax) => Math.sign(at(ci, ax)) === Math.sign(at(cj, ax)))!;
+      const nb = axisVec(k, Math.sign(at(ci, k)));
+      const toMid = sub(nb, n);
+      const bent = unit(add(n, nb));
+      quad([ci, cj, add(cj, toMid, r / 2), add(ci, toMid, r / 2)], [n, n, bent, bent], [cu[i]!, cu[j]!, cu[j]!, cu[i]!], add(n, nb));
+      // Corner patch at corner i: a third of the small corner triangle.
+      const nu = axisVec(inPlane[0]!, Math.sign(at(ci, inPlane[0]!)));
+      const nv = axisVec(inPlane[1]!, Math.sign(at(ci, inPlane[1]!)));
+      const mu = add(ci, sub(nu, n), r / 2);
+      const mv = add(ci, sub(nv, n), r / 2);
+      const kc = add(ci, add(add(nu, nv), n, -2), r / 3);
+      quad([ci, mu, kc, mv], [n, unit(add(n, nu)), unit(add(add(n, nu), nv)), unit(add(n, nv))], [cu[i]!, cu[i]!, cu[i]!, cu[i]!], add(add(n, nu), nv));
+    }
+    const materialIndex = rect ? 0 : 1;
+    const count = out.indices.length - start;
+    const last = out.groups[out.groups.length - 1];
+    if (last && last.materialIndex === materialIndex) last.count += count;
+    else out.groups.push({ start, count, materialIndex });
+  }
+  return out;
+}

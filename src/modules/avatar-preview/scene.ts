@@ -19,8 +19,8 @@ import {
   type Object3D,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { buildRig, HEAD_TEXTURE_SIZE, type RigType, type TextureSlot } from './rig';
-import { buildBox } from './uv';
+import { buildRig, DEFAULT_DIMS, HEAD_TEXTURE_SIZE, type RigDims, type RigType, type TextureSlot } from './rig';
+import { buildBevelBox } from './uv';
 import { TEX_H, TEX_W } from './compose';
 
 export type LightingPreset = 'soft' | 'studio' | 'dark';
@@ -134,14 +134,18 @@ export class AvatarScene {
     this.dirty = true;
   }
 
-  setRig(rig: RigType) {
+  /**
+   * Rebuilds the body: rig type, part sizes (body scales / Body Morph Studio) and an optional edge bevel in studs.
+   * Only geometry is replaced; textures and materials are reused.
+   */
+  setRig(rig: RigType, dims: RigDims = DEFAULT_DIMS, bevel = 0) {
     for (const child of [...this.body.children]) {
       this.body.remove(child);
       (child as Mesh).geometry.dispose();
     }
-    for (const p of buildRig(rig)) {
+    for (const p of buildRig(rig, dims)) {
       const size = p.slot === 'head' ? HEAD_TEXTURE_SIZE : null;
-      const data = buildBox(p.size, p.faces, size ? { texW: size, texH: size } : { texW: TEX_W, texH: TEX_H, inset: 0.5 });
+      const data = buildBevelBox(p.size, p.faces, size ? { texW: size, texH: size } : { texW: TEX_W, texH: TEX_H, inset: 0.5 }, bevel);
       const geo = new BufferGeometry();
       geo.setAttribute('position', new Float32BufferAttribute(data.positions, 3));
       geo.setAttribute('normal', new Float32BufferAttribute(data.normals, 3));

@@ -96,17 +96,126 @@ function bodyPart(rig: RigType, part: Part, name: string, slot: TextureSlot, siz
   return out;
 }
 
-/** The avatar's body pieces. Feet at y = 0; legs 2 studs, torso 2 studs, head on top. */
-export function buildRig(rig: RigType): BodyPiece[] {
-  const head = piece('Head', 'head', [1.2, 1.2, 1.2], [0, 4.62, 0], {
+/**
+ * Sizes of the blocky body in studs: [width, height, depth] per part, plus the shoulder gap (extra space between the
+ * torso and each arm) and the hip (distance of each leg's centre from the middle). The defaults are the classic
+ * blocky avatar (head 1.2, torso 2×2×1, arms and legs 1×2×1). Used by the Roblox body-scale preview and the Body
+ * Morph Studio; any size keeps every face's texture rect, so clothing stays mapped the same way, only stretched.
+ */
+export interface RigDims {
+  head: Vec3;
+  torso: Vec3;
+  rightArm: Vec3;
+  leftArm: Vec3;
+  rightLeg: Vec3;
+  leftLeg: Vec3;
+  shoulder: number;
+  hip: number;
+}
+
+export const DEFAULT_DIMS: RigDims = {
+  head: [1.2, 1.2, 1.2],
+  torso: [2, 2, 1],
+  rightArm: [1, 2, 1],
+  leftArm: [1, 2, 1],
+  rightLeg: [1, 2, 1],
+  leftLeg: [1, 2, 1],
+  shoulder: 0,
+  hip: 0.5,
+};
+
+/** Gap between the top of the torso and the bottom of the head. */
+const NECK_GAP = 0.02;
+
+/** Where the parts sit for given sizes: feet at y = 0 (the longer leg), arms hang from the top of the torso. */
+export interface RigLayout {
+  legTop: number;
+  torsoCenter: number;
+  torsoTop: number;
+  headCenter: number;
+  rightArmX: number;
+  leftArmX: number;
+  rightLegX: number;
+  leftLegX: number;
+}
+
+export function rigLayout(d: RigDims): RigLayout {
+  const legTop = Math.max(d.rightLeg[1], d.leftLeg[1]);
+  const torsoCenter = legTop + d.torso[1] / 2;
+  const torsoTop = legTop + d.torso[1];
+  return {
+    legTop,
+    torsoCenter,
+    torsoTop,
+    headCenter: torsoTop + NECK_GAP + d.head[1] / 2,
+    // The avatar's right side is at -X.
+    rightArmX: -(d.torso[0] / 2 + d.shoulder + d.rightArm[0] / 2),
+    leftArmX: d.torso[0] / 2 + d.shoulder + d.leftArm[0] / 2,
+    rightLegX: -d.hip,
+    leftLegX: d.hip,
+  };
+}
+
+/** Total height in studs (feet to the top of the head). */
+export function rigHeight(d: RigDims): number {
+  const l = rigLayout(d);
+  return l.headCenter + d.head[1] / 2;
+}
+
+/**
+ * Accessory attachment points on a body of these sizes (studs, same axes as the avatar). For DEFAULT_DIMS these are
+ * exactly the positions in accessories/attachments.ts (AvatarForge's approximation; Roblox doesn't publish
+ * coordinates), so an accessory follows its attachment when the body changes shape.
+ */
+export function attachmentPoints(d: RigDims): Record<AttachmentName, Vec3> {
+  const l = rigLayout(d);
+  const headTop = l.headCenter + d.head[1] / 2;
+  const neck = l.torsoTop + NECK_GAP;
+  const bottom = l.legTop;
+  const front = d.torso[2] / 2;
+  return {
+    HatAttachment: [0, headTop, 0],
+    HairAttachment: [0, headTop, 0],
+    FaceFrontAttachment: [0, l.headCenter, d.head[2] / 2],
+    NeckAttachment: [0, neck, 0],
+    LeftShoulderAttachment: [l.leftArmX, neck, 0],
+    RightShoulderAttachment: [l.rightArmX, neck, 0],
+    BodyFrontAttachment: [0, l.torsoCenter, front],
+    BodyBackAttachment: [0, l.torsoCenter, -front],
+    WaistFrontAttachment: [0, bottom, front],
+    WaistBackAttachment: [0, bottom, -front],
+  };
+}
+
+export type AttachmentName =
+  | 'HatAttachment'
+  | 'HairAttachment'
+  | 'FaceFrontAttachment'
+  | 'NeckAttachment'
+  | 'LeftShoulderAttachment'
+  | 'RightShoulderAttachment'
+  | 'BodyFrontAttachment'
+  | 'BodyBackAttachment'
+  | 'WaistFrontAttachment'
+  | 'WaistBackAttachment';
+
+/** Attachments on the head: they follow the head's size (Roblox: HeadScale scales head accessories). */
+export const HEAD_ATTACHMENTS: ReadonlySet<AttachmentName> = new Set(['HatAttachment', 'HairAttachment', 'FaceFrontAttachment']);
+
+/** The avatar's body pieces. Feet at y = 0; with the default sizes legs 2 studs, torso 2 studs, head on top. */
+export function buildRig(rig: RigType, d: RigDims = DEFAULT_DIMS): BodyPiece[] {
+  const l = rigLayout(d);
+  const head = piece('Head', 'head', d.head, [0, l.headCenter, 0], {
     F: { x: 0, y: 0, w: HEAD_TEXTURE_SIZE, h: HEAD_TEXTURE_SIZE },
   });
+  const armY = (a: Vec3) => l.torsoTop - a[1] / 2;
+  const legY = (g: Vec3) => l.legTop - g[1] / 2;
   return [
     head,
-    ...bodyPart(rig, 'torso', 'Torso', 'upper', [2, 2, 1], [0, 3, 0], ['UpperTorso', 'LowerTorso']),
-    ...bodyPart(rig, 'right', 'Right Arm', 'upper', [1, 2, 1], [-1.5, 3, 0], ['RightUpperArm', 'RightLowerArm', 'RightHand']),
-    ...bodyPart(rig, 'left', 'Left Arm', 'upper', [1, 2, 1], [1.5, 3, 0], ['LeftUpperArm', 'LeftLowerArm', 'LeftHand']),
-    ...bodyPart(rig, 'right', 'Right Leg', 'legs', [1, 2, 1], [-0.5, 1, 0], ['RightUpperLeg', 'RightLowerLeg', 'RightFoot']),
-    ...bodyPart(rig, 'left', 'Left Leg', 'legs', [1, 2, 1], [0.5, 1, 0], ['LeftUpperLeg', 'LeftLowerLeg', 'LeftFoot']),
+    ...bodyPart(rig, 'torso', 'Torso', 'upper', d.torso, [0, l.torsoCenter, 0], ['UpperTorso', 'LowerTorso']),
+    ...bodyPart(rig, 'right', 'Right Arm', 'upper', d.rightArm, [l.rightArmX, armY(d.rightArm), 0], ['RightUpperArm', 'RightLowerArm', 'RightHand']),
+    ...bodyPart(rig, 'left', 'Left Arm', 'upper', d.leftArm, [l.leftArmX, armY(d.leftArm), 0], ['LeftUpperArm', 'LeftLowerArm', 'LeftHand']),
+    ...bodyPart(rig, 'right', 'Right Leg', 'legs', d.rightLeg, [l.rightLegX, legY(d.rightLeg), 0], ['RightUpperLeg', 'RightLowerLeg', 'RightFoot']),
+    ...bodyPart(rig, 'left', 'Left Leg', 'legs', d.leftLeg, [l.leftLegX, legY(d.leftLeg), 0], ['LeftUpperLeg', 'LeftLowerLeg', 'LeftFoot']),
   ];
 }

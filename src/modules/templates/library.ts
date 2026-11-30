@@ -379,7 +379,8 @@ const ILLUSION: StarterTemplate[] = [
       ...classicBase(b, 'primary', 'primary', 'sleeve'),
       b.fill(torsoBand(F.y + 82, hemY - (F.y + 82)), 'accent', 'Undershirt'),
       b.gradient(torsoBand(F.y + 82, 10), 'secondary', 'accent', 'Crop shadow', { opacity: 0.45 }),
-      b.pattern(torsoBand(F.y + 74, 8), 'zigzag', 'primary', null, 8, 'Crop edge'),
+      // Points hang down over the undershirt (on the body colour above it they would be invisible).
+      b.pattern(torsoBand(F.y + 82, 8), 'zigzag', 'primary', null, 8, 'Crop edge', { angle: 180 }),
       ...cuffs(b, 'accent', 10, 'Undershirt cuff'),
     ],
   }),

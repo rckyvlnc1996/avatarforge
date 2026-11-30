@@ -82,6 +82,17 @@ export function designCanvas(page: Page): Locator {
 }
 
 /**
+ * Editor ⋯ → Fit design to screen. The editor keeps its view when the canvas area changes size (a banner appears,
+ * the selected-layer toolbar replaces the hint), so refit before turning template points into screen points.
+ */
+export async function refit(page: Page) {
+  await page.getByRole('button', { name: 'Editor options' }).click();
+  const menu = page.getByRole('dialog', { name: 'Editor options' });
+  await menu.getByRole('button', { name: /Fit design to screen/ }).click();
+  await expect(menu).toBeHidden();
+}
+
+/**
  * Screen position of a template point, using the editor's initial "fit" view (src/modules/editor/view.ts fitView,
  * 16 px margin for classic templates). Only valid before the view is zoomed or panned.
  */

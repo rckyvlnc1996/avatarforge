@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { canvasPoint, centerOf, createShirt, designCanvas, expectSaved, storedProject, Touch, TORSO_FRONT, watchErrors, saveNow } from './helpers';
+import { canvasPoint, centerOf, createShirt, designCanvas, expectSaved, storedProject, refit, Touch, TORSO_FRONT, watchErrors, saveNow } from './helpers';
 
 const name = 'E2E touch shirt';
 
@@ -34,6 +34,7 @@ test('Journey B: touch drag, undo/redo and pinch-zoom without scrolling the page
   await expect.poll(() => blockX(page)).toBe(TORSO_FRONT.x);
 
   // One-finger drag on the block moves it.
+  await refit(page); // the selected-layer toolbar changed the canvas height
   const touch = await Touch.attach(page);
   const c = centerOf(TORSO_FRONT);
   const from = await canvasPoint(page, c.x, c.y);

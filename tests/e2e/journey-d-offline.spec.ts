@@ -1,17 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
-import { centerOf, createShirt, designCanvas, expectSaved, storedProject, tapTemplate, TORSO_BACK, TORSO_FRONT, saveNow } from './helpers';
+import { expect, test } from '@playwright/test';
+import { centerOf, createShirt, designCanvas, expectSaved, storedProject, tapTemplate, TORSO_BACK, TORSO_FRONT, refit, saveNow } from './helpers';
 
 // Spec §16 Journey D (device side): after the first visit the service worker serves the app offline, edits made
 // offline are saved on the device and still there after an offline reload and after reconnecting.
 // (Cloud reconciliation on reconnect is covered by src/modules/sync/engine.test.ts.)
 test.use({ serviceWorkers: 'allow' });
 
-/** The offline banner takes space above the editor; refit so template taps land where expected. */
-async function refit(page: Page) {
-  await page.getByRole('button', { name: 'Editor options' }).click();
-  await page.getByRole('dialog', { name: 'Editor options' }).getByRole('button', { name: /Fit design to screen/ }).click();
-  await expect(page.getByRole('dialog', { name: 'Editor options' })).toBeHidden();
-}
 test('Journey D: edit and reload while offline, edits kept when back online', async ({ page, context }) => {
   const name = 'E2E offline shirt';
   await page.goto('/');

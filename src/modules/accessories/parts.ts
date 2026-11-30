@@ -34,7 +34,7 @@ import {
 import { ATTACHMENTS } from './attachments';
 import { AURA_ATTACHMENT, AURA_TONE, buildAuraGeometry } from './aura';
 import { rasterizeCover, type CoverMask } from './coverage';
-import { edgeReport, weld } from './mesh';
+import { edgeReport, HARD_EDGE_ANGLE, splitNormals, weld } from './mesh';
 import { HAIR_GENERATORS, HAIR_TONE, hairShapeOf } from './hair';
 
 /**
@@ -123,7 +123,7 @@ const HAIR_KINDS: Record<HairPartKind, PartKindInfo> = {
   'hair-braid': hairKind('hair-braid', 'Braid', '🪢', { length: L, volume: V, part: 'Swing', tilt: 'Height' }, { length: 0.6, volume: 0.5 }, { label: 'Crossings', range: [3, 12], value: 7 }),
   'hair-twin-braids': hairKind('hair-twin-braids', 'Twin braids', '🪢', { length: L, volume: V, tilt: 'Height' }, { length: 0.5, volume: 0.4 }, { label: 'Crossings', range: [3, 12], value: 6 }),
   'hair-curly': hairKind('hair-curly', 'Curly volume', '☁️', { length: L, volume: V, curl: 'Curl depth' }, { length: 0.3, volume: 0.6, curl: 0.6 }, { label: 'Coil size', range: [2, 12], value: 7 }, 'matte'),
-  'hair-locs': hairKind('hair-locs', 'Locs', '🌿', { length: L, volume: V, curl: 'Wave' }, { length: 0.5, volume: 0.4, curl: 0.2 }, { label: 'Locs', range: [10, 24], value: 16 }, 'matte'),
+  'hair-locs': hairKind('hair-locs', 'Locs', '🌿', { length: L, volume: V, curl: 'Wave', tilt: 'Wraps' }, { length: 0.5, volume: 0.4, curl: 0.2, tilt: 0.35 }, { label: 'Locs', range: [10, 24], value: 16 }, 'matte'),
 };
 
 const auraKind = (
@@ -530,11 +530,37 @@ const GENERATORS: Record<Exclude<AccessoryPartKind, HairPartKind | AuraPartKind>
   },
 };
 
-/** The part's shape in its own space (before its position/rotation/scale). Caller disposes it. */
+/**
+ * Kinds with flat facets, sharp points or blade-like edges. Their normals are split where faces meet at more than
+ * HARD_EDGE_ANGLE, so crystals, stars, spikes, boxes and crowns stay crisp. Every other kind (hair clumps, halos, rings,
+ * horns, tails, domes and other curved shells) keeps smooth welded normals.
+ */
+export const FACETED_KINDS: ReadonlySet<AccessoryPartKind> = new Set<AccessoryPartKind>([
+  'cap',
+  'crown',
+  'cat-ears',
+  'visor',
+  'mask',
+  'wings',
+  'backpack',
+  'shoulder-pads',
+  'aura-crystals',
+  'aura-stars',
+  'aura-spikes',
+  'aura-lightning',
+]);
+
+/** The part's shape in its own space (before its position/rotation/scale), with its final normals. Caller disposes it. */
 export function buildPartGeometry(part: AccessoryPart): BufferGeometry {
-  if (isHairKind(part.kind)) return combine(HAIR_GENERATORS[part.kind](hairShapeOf(part), clampCount(part.kind, part.count)));
-  if (isAuraKind(part.kind)) return combine([buildAuraGeometry(part.kind, part, clampCount(part.kind, part.count))]);
-  return combine(GENERATORS[part.kind](part));
+  const geo = isHairKind(part.kind)
+    ? combine(HAIR_GENERATORS[part.kind](hairShapeOf(part), clampCount(part.kind, part.count)))
+    : isAuraKind(part.kind)
+      ? combine([buildAuraGeometry(part.kind, part, clampCount(part.kind, part.count))])
+      : combine(GENERATORS[part.kind](part));
+  if (!FACETED_KINDS.has(part.kind)) return geo;
+  const split = splitNormals(geo, HARD_EDGE_ANGLE);
+  geo.dispose();
+  return split;
 }
 
 /** Position/rotation/scale of a part relative to the attachment point. */

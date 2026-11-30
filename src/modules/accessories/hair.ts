@@ -593,6 +593,130 @@ function hangingLocks(h: HairShape, n: number, o: { spread: number; drop: number
   return pieces;
 }
 
+// ---------- locs ----------
+
+/** Rows of locs (polar angle of the roots from the crown), crown row first; each row lies on top of the one below. */
+const LOC_ROWS = [0.32, 0.78, 1.22];
+/** Locs sweep aside from the face: none hangs closer to the front centre than this (radians). */
+const LOC_FACE_GAP = 1.0;
+/** Rounded tip: rings at these fractions of the radius past the end of the loc's body, then the cap's centre. */
+const LOC_TIP = [0.55, 0.88];
+const LOC_TRIANGLES = 2450;
+
+/** Radius of each loc (studs): the same along the whole loc; volume makes them thicker. */
+export const locRadius = (h: HairShape) => 0.042 + h.volume * 0.03;
+/** Sides of each loc's round cross-section (6–8: fewer when there are many locs). */
+export const locSides = (n: number) => (n <= 14 ? 8 : n <= 20 ? 7 : 6);
+
+interface LocStrand {
+  /** Centre line of the body (excluding the rounded tip). */
+  path: Vector3[];
+  radius: number;
+  /** Whether this loc gets a wrap (a band painted in the highlight colour). */
+  wrap: boolean;
+  k: number;
+}
+
+/** Spreads `n` locs over the rows in proportion to how much room each row has (rows near the face are shorter). */
+function locLayout(n: number): { h0: number; thetas: number[] }[] {
+  const rows = LOC_ROWS.map((h0) => {
+    // The row runs where the hairline is below it (roots never sit on the forehead).
+    const b = (h0 + 0.12 - 0.95) / 1.1;
+    const thMin = b <= 0 ? 0 : Math.acos(clamp(1 - 2 * b, -1, 1));
+    return { h0, thMin, room: Math.sin(h0) * (1 - thMin / Math.PI) };
+  });
+  const sum = rows.reduce((t, r) => t + r.room, 0);
+  const counts = rows.map((r) => Math.max(2, Math.round((n * r.room) / sum)));
+  counts[0] = Math.max(2, counts[0]! + n - counts.reduce((t, c) => t + c, 0));
+  return rows.map((r, i) => {
+    const m = counts[i]!;
+    const thetas: number[] = [];
+    for (let k = 0; k < m; k++) {
+      if (r.thMin === 0) {
+        // Full circle, mirror-symmetric about the face/back line, never exactly at the front centre.
+        thetas.push(Math.PI + (2 * Math.PI * (m % 2 ? k : k + 0.5)) / m);
+      } else thetas.push(r.thMin + ((k + 0.5) / m) * (2 * Math.PI - 2 * r.thMin));
+    }
+    return { h0: r.h0, thetas };
+  });
+}
+
+/** Centre lines of the locs: rooted in even rows on the scalp cap, lying over the head, then hanging with gravity. */
+export function locStrands(h: HairShape, n: number): LocStrand[] {
+  const rad = locRadius(h);
+  const sides = locSides(n);
+  const wraps = Math.max(0, h.tilt);
+  const wrapped = (k: number) => wraps > 0 && (k * 0.618034) % 1 < wraps * 0.5;
+  // Each wrap is a one-segment band (4 × sides triangles); the locs share what's left of the budget.
+  let wrapTris = 0;
+  for (let k = 0; k < n; k++) if (wrapped(k)) wrapTris += 4 * sides;
+  const seg = clamp(Math.floor((LOC_TRIANGLES - wrapTris) / n / (2 * sides)) - 1 - LOC_TIP.length, 4, 16);
+  const drop = 0.2 + h.length * 1.45;
+  const out: LocStrand[] = [];
+  let k = 0;
+  const layout = locLayout(n);
+  layout.forEach((row, ri) => {
+    // Outer rows (nearer the crown) lie over the rows below them.
+    const r = SCALP_R + 0.025 + rad * (1 + 0.8 * (layout.length - 1 - ri));
+    // Roots sit in the cap, then the loc rises onto its row within the first few tenths of a stud.
+    const rootScale = (SCALP_R + 0.01 + rad * 0.6) / r;
+    for (const raw of row.thetas) {
+      const th0 = Math.atan2(Math.sin(raw), Math.cos(raw));
+      const side = Math.sign(th0) || 1;
+      // Locs over the face sweep aside to a parting at the sides, keeping their order.
+      const th1 = Math.abs(th0) < LOC_FACE_GAP ? side * (LOC_FACE_GAP + Math.abs(th0) * 0.45) : th0;
+      // Small, controlled variation: a few per cent of length, a gentle sideways sway and a soft wave.
+      const j = jitter(k, 3);
+      const len = drop * (1 + 0.04 * jitter(k, 1)) * (1 + 0.12 * back(th1));
+      const path = lockPath(
+        { theta0: th0, theta1: th1, h0: row.h0, h1: HALF + len, r0: r, r1: r, splay: 0.06 + h.volume * 0.06, thetaEase: 0.55, wave: h.curl * 0.045, waves: 1.5 + 0.2 * j, front: Math.cos(th1) > 0.3 },
+        seg,
+      );
+      // Gravity: below the head the loc eases back in a soft curve and sways a touch to one side.
+      const sway = new Vector3(Math.cos(th1), 0, -Math.sin(th1)).multiplyScalar(0.05 * j);
+      let walked = 0;
+      path.forEach((p, i) => {
+        if (i > 0) walked += p.distanceTo(path[i - 1]!);
+        const lift = lerp(rootScale, 1, smooth(0, 0.3, walked));
+        p.sub(C).multiplyScalar(lift).add(C);
+        const below = smooth(-0.6, -0.6 - len, p.y);
+        p.addScaledVector(sway, below * below);
+        p.addScaledVector(radial(p), -0.05 * below * below);
+      });
+      out.push({ path, radius: rad * (1 + 0.04 * jitter(k, 2)), wrap: wrapped(k), k });
+      k++;
+    }
+  });
+  return out;
+}
+
+/** Locs: uniformly thick round tubes with rounded tips, plus an optional wrap band on some of them. */
+function locs(h: HairShape, n: number): BufferGeometry[] {
+  const sides = locSides(n);
+  const pieces: BufferGeometry[] = [];
+  for (const strand of locStrands(h, n)) {
+    const { path: body, radius: rad, k } = strand;
+    const m0 = body.length - 1;
+    const end = body[m0]!;
+    const T = end.clone().sub(body[m0 - 1]!).normalize();
+    const path = [...body, ...LOC_TIP.map((f) => end.clone().addScaledVector(T, rad * f))];
+    const m = path.length - 1;
+    // Constant radius along the body; the tip rings follow a quarter circle (a rounded end).
+    const radii = path.map((_, i) => (i <= m0 ? rad : rad * Math.sqrt(Math.max(0, 1 - LOC_TIP[i - m0 - 1]! ** 2))));
+    const at = (s: number) => radii[Math.round(s * m)]!;
+    pieces.push(tube(path, { ring: sides, width: at, depth: at, tone: (s) => Math.min(1, (s * m) / m0), highlight: hl(k), tipLength: rad * (1 - LOC_TIP[LOC_TIP.length - 1]!) }));
+    if (strand.wrap) {
+      // A short band wrapped around the loc, a little proud of it, painted in the highlight colour.
+      const at0 = Math.round(m0 * (0.45 + 0.15 * jitter(k, 5)));
+      const c = body[at0]!;
+      const d = body[Math.min(m0, at0 + 1)]!.clone().sub(body[Math.max(0, at0 - 1)]!).normalize();
+      const w = rad * 1.16;
+      pieces.push(tube([c.clone().addScaledVector(d, -rad * 0.9), c.clone().addScaledVector(d, rad * 0.9)], { ring: sides, width: () => w, depth: () => w, tone: () => 0.5, highlight: 1 }));
+    }
+  }
+  return pieces;
+}
+
 export const HAIR_GENERATORS: Record<HairPartKind, HairGen> = {
   'hair-cap': (h) => [scalpShell(SCALP_R + 0.03 + h.volume * 0.1, h.length * 0.45, h.volume * 0.06)],
   'hair-buzz': (h) => [scalpShell(SCALP_R + 0.012 + h.volume * 0.03, h.length * 0.3, 0, 18, 6)],
@@ -956,22 +1080,7 @@ export const HAIR_GENERATORS: Record<HairPartKind, HairGen> = {
       ),
     ];
   },
-  'hair-locs': (h, n) => {
-    const seg = segmentsFor(1900, n, 6, 14);
-    const pieces: BufferGeometry[] = [];
-    for (let k = 0; k < n; k++) {
-      const th0 = k * 2.39996 + Math.PI;
-      const phi = 0.1 + 0.85 * Math.sqrt((k + 0.5) / n);
-      const s0 = Math.sin(th0);
-      const frontish = Math.cos(th0) > 0.35;
-      const th1 = frontish ? Math.sign(s0 || 1) * Math.max(Math.abs(Math.atan2(s0, Math.cos(th0))), 1.15) : th0;
-      const r = SCALP_R + 0.06 + (k % 3) * 0.03 + h.volume * 0.06;
-      const path = lockPath({ theta0: th0, theta1: th1, h0: phi, h1: HALF + 0.25 + h.length * 1.6, r0: r, r1: r, wave: h.curl * 0.06, waves: 2, splay: h.volume * 0.1, thetaEase: 0.6, front: frontish }, seg);
-      const rad = 0.05 + h.volume * 0.03;
-      pieces.push(tube(path, { ring: 6, width: (s) => rad * lerp(1, 0.75, s), depth: (s) => rad * lerp(1, 0.75, s), tone: (s) => s, highlight: hl(k) }));
-    }
-    return pieces;
-  },
+  'hair-locs': (h, n) => locs(h, n),
 };
 
 export function hairShapeOf(part: Pick<AccessoryPart, 'hair'>): HairShape {

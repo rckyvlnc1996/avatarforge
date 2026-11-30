@@ -1,7 +1,8 @@
 import type { ClothingType } from '../core/clothing';
 import { newId, type Layer } from '../core/schema';
 import { clearOf, locked, region, SHADE, SHINE, type Builder, type Limb } from './builders';
-import { CLASSIC_TEMPLATE, getRegion, regionAt, type Face, type Rect } from './geometry';
+import { reachesAboveWaist } from './bottoms';
+import { CLASSIC_TEMPLATE, getRegion, PANTS_WAIST_Y, regionAt, type Face, type Rect } from './geometry';
 
 /**
  * Detail kit: depth, folds, stitching and fabric feel for the starter templates. `detailLayers` adds a shading pass on
@@ -332,6 +333,21 @@ function shirtGroups(b: Builder, s: number, h: number): Group[] {
   ];
 }
 
+/**
+ * Pants torso shading: only the waist & belt band (PANTS_WAIST_Y to the hem) and the Down face; nothing above the
+ * waistline, which pants leave transparent for the shirt.
+ */
+function waistGroups(b: Builder, s: number): Group[] {
+  const band = (r: Rect): Rect => ({ x: r.x, y: PANTS_WAIST_Y, w: r.w, h: hemY - PANTS_WAIST_Y });
+  return [
+    { pri: 2, order: 20, layers: [shadeGrad(b, band(TR), 'hips right side', 0, s * 1.2), shadeGrad(b, band(TL), 'hips left side', 180, s * 1.2)] },
+    { pri: 4, order: 20, layers: [shadeGrad(b, band({ ...TF, w: 26 }), 'hips front left edge', 0, s * 0.8), shadeGrad(b, band({ ...TF, x: TF.x + TF.w - 26, w: 26 }), 'hips front right edge', 180, s * 0.8)] },
+    { pri: 5, order: 20, layers: [tint(b, band(TB), SHADE, 'Shading · hips back', s * 0.35)] },
+    { pri: 13, order: 20, layers: [tint(b, TD, SHADE, 'Shading · hips bottom', s * 1.1)] },
+    { pri: 17, order: 20, layers: [shadeGrad(b, band({ ...TB, w: 24 }), 'hips back left edge', 0, s * 0.7), shadeGrad(b, band({ ...TB, x: TB.x + TB.w - 24, w: 24 }), 'hips back right edge', 180, s * 0.7)] },
+  ];
+}
+
 function pantsGroups(b: Builder, s: number, h: number, cut: Cut): Group[] {
   const legs = cut === 'trousers';
   const fold = (x: number, y: number, len: number, angle: number, name: string, clip: string, shine = h) => crease(b, x, y, len, angle, name, s, shine, clip);
@@ -339,13 +355,13 @@ function pantsGroups(b: Builder, s: number, h: number, cut: Cut): Group[] {
   const bx = cxOf(TB);
   const groups: Group[] = [
     { pri: 1, order: 20, layers: LIMBS.map((l) => limbShade(b, l, s * 1.1, 'leg turn')) },
-    ...torsoGroups(b, s, h, 'hips'),
-    { pri: 6, order: 20, layers: [shadeGrad(b, torsoSidesBand(TF.y, 12), 'waist top', 90, s)] },
+    ...waistGroups(b, s),
+    { pri: 6, order: 20, layers: [shadeGrad(b, torsoSidesBand(PANTS_WAIST_Y, 10), 'waist top', 90, s)] },
     { pri: 7, order: 20, layers: [shadeGrad(b, bothLimbsBand(limbTop, 18), 'leg tops', 90, s * 0.9)] },
-    { pri: 8, order: 30, layers: [shineGrad(b, torsoSidesBand(TF.y + 12, 34), 'hips', 90, h * 0.9)] },
+    { pri: 8, order: 30, layers: [shineGrad(b, torsoSidesBand(PANTS_WAIST_Y + 10, 18), 'hips', 90, h * 0.9)] },
     { pri: 10, order: 20, layers: [shadeGrad(b, bothLimbsBand(limbBottom - 20, 20), 'hems', 270, s)] },
     { pri: 12, order: 40, layers: LIMBS.map((l) => seam(b, cxOf(limbFace(l, l === 'right' ? 'R' : 'L')), limbTop, RF.h, 'v', `${l} outer seam`)) },
-    { pri: 15, order: 40, layers: [seam(b, TR.x, TF.y + 10, TB.x + TB.w - TR.x, 'h', 'waistband', 2), seam(b, bothLimbsBand(0, 0).x, limbBottom - 6, bothLimbsBand(0, 0).w, 'h', 'leg hems', 2)] },
+    { pri: 15, order: 40, layers: [seam(b, TR.x, PANTS_WAIST_Y + 10, TB.x + TB.w - TR.x, 'h', 'waistband', 2), seam(b, bothLimbsBand(0, 0).x, limbBottom - 6, bothLimbsBand(0, 0).w, 'h', 'leg hems', 2)] },
     { pri: 18, order: 40, layers: LIMBS.map((l) => seam(b, cxOf(innerFace(l)), limbTop, RF.h, 'v', `${l} inseam`)) },
     {
       pri: 19,
@@ -379,7 +395,7 @@ function pantsGroups(b: Builder, s: number, h: number, cut: Cut): Group[] {
         ];
       }),
     });
-    groups.push({ pri: 20, order: 40, layers: [seam(b, mx + 9, TF.y + 12, 44, 'v', 'fly', 2)] });
+    groups.push({ pri: 20, order: 40, layers: [seam(b, mx + 9, PANTS_WAIST_Y + 12, hemY - PANTS_WAIST_Y - 16, 'v', 'fly', 2)] });
   }
   return groups;
 }
@@ -482,7 +498,10 @@ export function detailLayers(b: Builder, clothing: ClothingType, spec: DetailSpe
   const s = base.shade * spec.strength;
   const h = base.shine * spec.strength;
   const groups = clothing === 'pants' ? pantsGroups(b, s, h, spec.cut) : shirtGroups(b, s, h);
-  const fabric = fabricLayers(b, spec.fabric, clothing, { shade: s, shine: h });
+  // Pants: torso-only fabric touches (sheens, glints) above the waistline are left out.
+  const fabric = fabricLayers(b, spec.fabric, clothing, { shade: s, shine: h }).filter(
+    (l) => clothing !== 'pants' || l.width >= W || !reachesAboveWaist({ x: l.x, y: l.y, w: l.width, h: l.height }),
+  );
   if (fabric.length) groups.push({ pri: 3, order: 10, layers: fabric });
   groups.push(...overlapShadows(b, design, s));
   const group = { id: newId(), name: DETAIL_GROUP_NAME };

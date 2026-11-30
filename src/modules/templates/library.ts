@@ -3,6 +3,7 @@ import { applyPalette, type Palette } from '../core/palette';
 import { createProjectDocument, type Layer, type ProjectDocument } from '../core/schema';
 import { builder, classicBase, limbBand, limbSides, outerFace, region, torsoBand, torsoSides } from './builders';
 import { B, cuffs, cuffY, cx, F, hemY, LF, neckY, RF, sideFaces, t, TEMPLATE_STYLES, U, type StarterTemplate, type TemplateStyle } from './kit';
+import { bottomsOnly } from './bottoms';
 import { detailLayers, inferDetail } from './detailKit';
 import { ANIME_PANTS, ANIME_SHIRTS, ANIME_TSHIRTS, MORE_ILLUSION, MORE_PANTS, MORE_SHIRTS, MORE_TSHIRTS, VARIETY_TEMPLATES } from './starters';
 
@@ -473,7 +474,8 @@ export function styleLabel(style: TemplateStyle): string {
  */
 export function templateLayers(tpl: StarterTemplate): Layer[] {
   const b = builder(tpl.palette);
-  const design = tpl.build(b);
+  // Pants are bottoms only: nothing above the waistline (see bottoms.ts).
+  const design = tpl.clothingType === 'pants' ? bottomsOnly(tpl.build(b)) : tpl.build(b);
   return [...design, ...detailLayers(b, tpl.clothingType, { ...inferDetail(tpl), ...tpl.detail }, design)];
 }
 
@@ -487,8 +489,9 @@ export function instantiateTemplate(tpl: StarterTemplate, palette?: Partial<Pale
   return {
     ...doc,
     description: tpl.description,
-    // T-shirts stay transparent; Shirts/Pants are fully covered by their base colour layers.
-    canvas: { ...doc.canvas, background: tpl.clothingType === 'tshirt' ? null : doc.canvas.background },
+    // T-shirts stay transparent, and so does the torso of Pants above the waistline (the shirt or skin shows there).
+    // Shirts are fully covered by their base colour layers.
+    canvas: { ...doc.canvas, background: tpl.clothingType === 'shirt' ? doc.canvas.background : null },
     layers,
     metadata: { ...doc.metadata, tags: [`template:${tpl.id}`, tpl.style] },
   };

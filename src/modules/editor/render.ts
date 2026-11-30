@@ -1,7 +1,9 @@
 import type { ClothingType } from '../core/clothing';
-import type { GradientLayer, ImageAdjust, ImageLayer, Layer, PatternKind, PatternLayer, ProjectDocument, ShapeKind } from '../core/schema';
+import { isTextureKind, MAX_BLUR, type GradientLayer, type GradientStop, type ImageAdjust, type ImageLayer, type Layer, type PatternKind, type PatternLayer, type ProjectDocument, type ShapeKind, type ShapeLayer } from '../core/schema';
 import { CANVAS_REGION_ID, CLASSIC_TEMPLATE, faceShortLabel, getRegion, partLabel, usesClassicTemplate, type Rect } from '../templates/geometry';
+import { adaptiveScale, compositeOp, intersect, layerBounds } from './layerFx';
 import { fontCss, layerCenter } from './layers';
+import { textureTile } from './textures';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -107,7 +109,8 @@ function drawPattern(ctx: Ctx, l: PatternLayer) {
     ctx.fillStyle = l.background;
     ctx.fillRect(-w / 2, -h / 2, w, h);
   }
-  const pattern = ctx.createPattern(patternTile(l.pattern, l.size, l.color), 'repeat');
+  const tile = isTextureKind(l.pattern) ? textureTile(l.pattern, l.size, l.seed ?? 1, l.color) : patternTile(l.pattern, l.size, l.color);
+  const pattern = tile && ctx.createPattern(tile, 'repeat');
   if (!pattern) return;
   const reach = Math.hypot(w, h) / 2 + l.size * 2;
   ctx.rotate(rad(l.angle));
@@ -117,10 +120,35 @@ function drawPattern(ctx: Ctx, l: PatternLayer) {
   ctx.fillRect(-reach + w / 2, -reach + h / 2, reach * 2, reach * 2);
 }
 
+/** All colour stops of a gradient, from (0) through the extra stops to to (1). */
+export function gradientStops(l: Pick<GradientLayer, 'from' | 'to' | 'stops'>): GradientStop[] {
+  return [{ at: 0, color: l.from }, ...(l.stops ?? []), { at: 1, color: l.to }];
+}
+
+function addStops(g: CanvasGradient, l: GradientLayer) {
+  for (const s of gradientStops(l)) {
+    try {
+      g.addColorStop(Math.min(1, Math.max(0, s.at)), s.color);
+    } catch {
+      /* an unparseable colour is skipped rather than breaking the whole design */
+    }
+  }
+}
+
 function drawGradient(ctx: Ctx, l: GradientLayer) {
   const w = l.width;
   const h = l.height;
   let g: CanvasGradient;
+  if (l.kind === 'elliptical') {
+    // A unit-circle gradient stretched to the box: centre colour in the middle, end colour at the box edges.
+    if (!w || !h) return;
+    ctx.scale(w / 2, h / 2);
+    g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    addStops(g, l);
+    ctx.fillStyle = g;
+    ctx.fillRect(-1, -1, 2, 2);
+    return;
+  }
   if (l.kind === 'radial') {
     g = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.hypot(w, h) / 2);
   } else {
@@ -129,8 +157,7 @@ function drawGradient(ctx: Ctx, l: GradientLayer) {
     const half = Math.abs((w / 2) * dx) + Math.abs((h / 2) * dy);
     g = ctx.createLinearGradient(-dx * half, -dy * half, dx * half, dy * half);
   }
-  g.addColorStop(0, l.from);
-  g.addColorStop(1, l.to);
+  addStops(g, l);
   ctx.fillStyle = g;
   ctx.fillRect(-w / 2, -h / 2, w, h);
 }
@@ -160,7 +187,7 @@ function drawImageLayer(ctx: Ctx, l: ImageLayer, src: CanvasImageSource) {
   const sy = crop.top * sh;
   const cw = Math.max(1, (1 - crop.left - crop.right) * sw);
   const ch = Math.max(1, (1 - crop.top - crop.bottom) * sh);
-  const filter = adjustFilter(l.adjust);
+  const filter = withBlur(adjustFilter(l.adjust), l);
   // Canvas filters are supported by Chrome on Android; elsewhere the image is drawn unadjusted.
   if (filter !== 'none' && 'filter' in ctx) ctx.filter = filter;
   ctx.drawImage(src, sx, sy, cw, ch, -l.width / 2, -l.height / 2, l.width, l.height);
@@ -224,27 +251,50 @@ export function clipRect(l: Layer, canvas: { width: number; height: number }): R
 
 // ---------- layers ----------
 
-export function drawLayer(ctx: Ctx, l: Layer, source: SourceLookup, canvas?: { width: number; height: number }) {
-  if (!l.visible || l.opacity <= 0) return;
-  ctx.save();
-  ctx.globalAlpha = l.opacity;
-  const clip = canvas ? clipRect(l, canvas) : null;
-  if (clip) {
-    ctx.beginPath();
-    ctx.rect(clip.x, clip.y, clip.w, clip.h);
-    ctx.clip();
+/** Stroke dash for a shape layer (stitching); solid when it has none. */
+export function lineDash(l: Pick<ShapeLayer, 'dash'>): number[] {
+  return l.dash ? [l.dash.on, l.dash.off] : [];
+}
+
+function applyStroke(ctx: Ctx, l: ShapeLayer) {
+  ctx.strokeStyle = l.stroke!;
+  ctx.lineWidth = l.strokeWidth;
+  if (l.dash) {
+    ctx.setLineDash(lineDash(l));
+    ctx.lineCap = 'butt';
   }
+}
+
+let filterSupport: boolean | null = null;
+/** True when canvas `ctx.filter` works (Chrome/Android, Firefox); older Safari ignores it. */
+export function canvasFilterSupported(): boolean {
+  if (filterSupport === null) filterSupport = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
+  return filterSupport;
+}
+/** Test hook. */
+export function setCanvasFilterSupport(v: boolean | null) {
+  filterSupport = v;
+}
+
+const blurOf = (l: Layer) => Math.min(MAX_BLUR, Math.max(0, l.blur ?? 0));
+
+function withBlur(filter: string, l: Layer): string {
+  const b = blurOf(l);
+  if (!b || !canvasFilterSupported()) return filter;
+  return filter === 'none' ? `blur(${b}px)` : `${filter} blur(${b}px)`;
+}
+
+/** Draws the layer's own pixels (no opacity, blend or clipping), in canvas coordinates. */
+function drawContent(ctx: Ctx, l: Layer, source: SourceLookup) {
   if (l.type === 'shape' && l.shape === 'line') {
     if (l.stroke && l.strokeWidth > 0) {
-      ctx.strokeStyle = l.stroke;
-      ctx.lineWidth = l.strokeWidth;
       ctx.lineCap = 'round';
+      applyStroke(ctx, l);
       ctx.beginPath();
       ctx.moveTo(l.x, l.y);
       ctx.lineTo(l.x + l.width, l.y + l.height);
       ctx.stroke();
     }
-    ctx.restore();
     return;
   }
   const c = layerCenter(l);
@@ -264,7 +314,11 @@ export function drawLayer(ctx: Ctx, l: Layer, source: SourceLookup, canvas?: { w
     }
     case 'paint': {
       const src = source(l);
-      if (src) ctx.drawImage(src, -w / 2, -h / 2, w, h);
+      if (src) {
+        const f = withBlur('none', l);
+        if (f !== 'none') ctx.filter = f;
+        ctx.drawImage(src, -w / 2, -h / 2, w, h);
+      }
       break;
     }
     case 'text': {
@@ -284,8 +338,7 @@ export function drawLayer(ctx: Ctx, l: Layer, source: SourceLookup, canvas?: { w
         ctx.fill();
       }
       if (l.stroke && l.strokeWidth > 0) {
-        ctx.strokeStyle = l.stroke;
-        ctx.lineWidth = l.strokeWidth;
+        applyStroke(ctx, l);
         ctx.stroke();
       }
       break;
@@ -297,6 +350,95 @@ export function drawLayer(ctx: Ctx, l: Layer, source: SourceLookup, canvas?: { w
       drawGradient(ctx, l);
       break;
   }
+}
+
+// Blurred vector layers are rasterised once and reused (keyed by the immutable layer object), so a soft fold costs
+// one drawImage per frame instead of a blur filter pass.
+interface BlurRaster {
+  canvas: HTMLCanvasElement;
+  x: number;
+  y: number;
+}
+const blurCache = new Map<Layer, BlurRaster>();
+const MAX_BLUR_CACHE_PIXELS = 6_000_000;
+let blurCachePixels = 0;
+
+function rememberBlur(l: Layer, r: BlurRaster) {
+  blurCache.set(l, r);
+  blurCachePixels += r.canvas.width * r.canvas.height;
+  for (const [k, v] of blurCache) {
+    if (blurCachePixels <= MAX_BLUR_CACHE_PIXELS || blurCache.size <= 1) break;
+    blurCache.delete(k);
+    blurCachePixels -= v.canvas.width * v.canvas.height;
+  }
+}
+
+/** Test hook. */
+export function clearRenderCaches() {
+  blurCache.clear();
+  blurCachePixels = 0;
+}
+
+function blurRaster(l: Layer, canvas: { width: number; height: number } | undefined, source: SourceLookup): BlurRaster | null {
+  const hit = blurCache.get(l);
+  if (hit) {
+    // Refresh its place in the LRU order.
+    blurCache.delete(l);
+    blurCache.set(l, hit);
+    return hit;
+  }
+  const radius = blurOf(l);
+  let b = layerBounds(l);
+  if (canvas) {
+    const pad = Math.ceil(radius * 3);
+    b = intersect(b, { x: -pad, y: -pad, w: canvas.width + pad * 2, h: canvas.height + pad * 2 }) ?? { x: 0, y: 0, w: 1, h: 1 };
+  }
+  const out = createCanvas(b.w, b.h);
+  const octx = out.getContext('2d');
+  if (!octx) return null;
+  if (canvasFilterSupported()) {
+    octx.filter = `blur(${radius}px)`;
+    octx.translate(-b.x, -b.y);
+    drawContent(octx, l, source);
+  } else {
+    // Fallback: draw at reduced size and scale back up with smoothing (a cheap, soft blur).
+    const k = Math.max(1, radius / 2);
+    const small = createCanvas(Math.ceil(b.w / k), Math.ceil(b.h / k));
+    const sctx = small.getContext('2d');
+    if (!sctx) return null;
+    sctx.scale(small.width / b.w, small.height / b.h);
+    sctx.translate(-b.x, -b.y);
+    drawContent(sctx, l, source);
+    octx.imageSmoothingEnabled = true;
+    octx.drawImage(small, 0, 0, b.w, b.h);
+  }
+  const r = { canvas: out, x: b.x, y: b.y };
+  rememberBlur(l, r);
+  return r;
+}
+
+export interface DrawOptions {
+  /** Multiplies the layer's opacity (adaptive shading). */
+  alpha?: number;
+  /** Overrides the layer's own blend (used while compositing clipped layers). */
+  op?: GlobalCompositeOperation;
+}
+
+export function drawLayer(ctx: Ctx, l: Layer, source: SourceLookup, canvas?: { width: number; height: number }, opts: DrawOptions = {}) {
+  if (!l.visible || l.opacity <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, l.opacity * (opts.alpha ?? 1));
+  const op = opts.op ?? compositeOp(l.blend);
+  if (op !== 'source-over') ctx.globalCompositeOperation = op;
+  const clip = canvas ? clipRect(l, canvas) : null;
+  if (clip) {
+    ctx.beginPath();
+    ctx.rect(clip.x, clip.y, clip.w, clip.h);
+    ctx.clip();
+  }
+  const raster = blurOf(l) > 0 && l.type !== 'image' && l.type !== 'paint' ? blurRaster(l, canvas, source) : null;
+  if (raster) ctx.drawImage(raster.canvas, raster.x, raster.y);
+  else drawContent(ctx, l, source);
   ctx.restore();
 }
 
@@ -309,12 +451,55 @@ export interface CompositeOptions {
   skipBackground?: boolean;
 }
 
+// Two reusable offscreen canvases for clipping masks (never allocated for designs that don't clip).
+const offscreen: { mask: HTMLCanvasElement | null; work: HTMLCanvasElement | null } = { mask: null, work: null };
+function scratch(which: 'mask' | 'work', w: number, h: number): CanvasRenderingContext2D | null {
+  let c = offscreen[which];
+  if (!c || c.width !== w || c.height !== h) {
+    c = createCanvas(w, h);
+    offscreen[which] = c;
+  }
+  return c.getContext('2d');
+}
+
+/**
+ * Draws a clipped layer: into a scratch canvas, masked by `mask` (destination-in), then onto the design with the
+ * layer's blend. Only the layer's own bounds are touched, so small details stay cheap.
+ */
+function drawClipped(ctx: Ctx, l: Layer, mask: CanvasImageSource, lookup: SourceLookup, canvas: { width: number; height: number }, alpha: number) {
+  let b = intersect(layerBounds(l), { x: 0, y: 0, w: canvas.width, h: canvas.height });
+  const region = clipRect(l, canvas);
+  if (b && region) b = intersect(b, { x: Math.floor(region.x), y: Math.floor(region.y), w: Math.ceil(region.w) + 1, h: Math.ceil(region.h) + 1 });
+  if (!b) return;
+  const w = scratch('work', canvas.width, canvas.height);
+  if (!w) return;
+  w.save();
+  w.clearRect(b.x, b.y, b.w, b.h);
+  w.beginPath();
+  w.rect(b.x, b.y, b.w, b.h);
+  w.clip();
+  drawLayer(w, l, lookup, canvas, { alpha, op: 'source-over' });
+  w.globalCompositeOperation = 'destination-in';
+  w.drawImage(mask, b.x, b.y, b.w, b.h, b.x, b.y, b.w, b.h);
+  w.restore();
+  ctx.save();
+  const op = compositeOp(l.blend);
+  if (op !== 'source-over') ctx.globalCompositeOperation = op;
+  ctx.drawImage(w.canvas, b.x, b.y, b.w, b.h, b.x, b.y, b.w, b.h);
+  ctx.restore();
+}
+
 /** Draws the full design at canvas resolution (the same pixels an export would contain). */
 export function renderDesign(ctx: Ctx, doc: ProjectDocument, source: SourceLookup, opts: CompositeOptions = {}) {
   const { width, height } = doc.canvas;
+  const { layers } = doc;
   ctx.clearRect(0, 0, width, height);
-  if (doc.canvas.background && !opts.skipBackground) {
-    ctx.fillStyle = doc.canvas.background;
+  const background = doc.canvas.background && !opts.skipBackground ? doc.canvas.background : null;
+  // "Clip to the design" masks with what's drawn so far, so the background must not be part of it: it goes in last,
+  // behind everything (destination-over). Designs without such layers keep the original order exactly.
+  const deferBackground = layers.some((l) => l.visible && l.clip === 'design');
+  if (background && !deferBackground) {
+    ctx.fillStyle = background;
     ctx.fillRect(0, 0, width, height);
   }
   const lookup: SourceLookup = (l) => opts.overrides?.get(l.id) ?? source(l);
@@ -322,15 +507,49 @@ export function renderDesign(ctx: Ctx, doc: ProjectDocument, source: SourceLooku
     if (opts.pending) ctx.drawImage(opts.pending.source, 0, 0, width, height);
   };
   let pendingDrawn = false;
-  for (const l of doc.layers) {
-    drawLayer(ctx, l, lookup, doc.canvas);
+  /** Index of the nearest unclipped layer (base of 'layer' clipping masks) and whether its mask is rendered. */
+  let baseIndex = -1;
+  let maskReady = -1;
+  layers.forEach((l, i) => {
+    const alpha = adaptiveScale(layers, i, doc.canvas.background);
+    if (!l.clip) {
+      drawLayer(ctx, l, lookup, doc.canvas, { alpha });
+      baseIndex = i;
+    } else if (l.visible && l.opacity > 0) {
+      if (l.clip === 'design') {
+        if (compositeOp(l.blend) === 'source-over') drawLayer(ctx, l, lookup, doc.canvas, { alpha, op: 'source-atop' });
+        else if (ctx.canvas) drawClipped(ctx, l, ctx.canvas, lookup, doc.canvas, alpha);
+        else drawLayer(ctx, l, lookup, doc.canvas, { alpha });
+      } else {
+        const base = layers[baseIndex];
+        if (!base) drawLayer(ctx, l, lookup, doc.canvas, { alpha });
+        else if (base.visible && base.opacity > 0) {
+          const m = scratch('mask', width, height);
+          if (m && maskReady !== baseIndex) {
+            m.save();
+            m.clearRect(0, 0, width, height);
+            drawLayer(m, base, lookup, doc.canvas, { alpha: adaptiveScale(layers, baseIndex, doc.canvas.background), op: 'source-over' });
+            m.restore();
+            maskReady = baseIndex;
+          }
+          if (m) drawClipped(ctx, l, m.canvas, lookup, doc.canvas, alpha);
+        }
+      }
+    }
     if (opts.pending && opts.pending.aboveId === l.id) {
       drawPending();
       pendingDrawn = true;
     }
-  }
+  });
   // No anchor (or it was removed): the new drawing goes on top.
   if (!pendingDrawn) drawPending();
+  if (background && deferBackground) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
 }
 
 // ---------- editor overlays (never part of exports) ----------

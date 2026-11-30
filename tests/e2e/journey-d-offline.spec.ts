@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { centerOf, createShirt, designCanvas, expectSaved, storedProject, tapTemplate, TORSO_BACK, TORSO_FRONT } from './helpers';
+import { centerOf, createShirt, designCanvas, expectSaved, storedProject, tapTemplate, TORSO_BACK, TORSO_FRONT, saveNow } from './helpers';
 
 // Spec §16 Journey D (device side): after the first visit the service worker serves the app offline, edits made
 // offline are saved on the device and still there after an offline reload and after reconnecting.
@@ -23,8 +23,7 @@ test('Journey D: edit and reload while offline, edits kept when back online', as
     expect(await page.evaluate(() => navigator.onLine)).toBe(false);
     const front = centerOf(TORSO_FRONT);
     await tapTemplate(page, front.x, front.y);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expectSaved(page);
+    await saveNow(page);
     await expect.poll(async () => (await storedProject(page, name))?.layers.filter((l) => l.type === 'fill').length).toBe(1);
 
     // Reload with no network: the service worker serves the app shell and every lazy screen.
@@ -36,8 +35,7 @@ test('Journey D: edit and reload while offline, edits kept when back online', as
     // A second offline edit after the offline reload.
     const back = centerOf(TORSO_BACK);
     await tapTemplate(page, back.x, back.y);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expectSaved(page);
+    await saveNow(page);
     await expect.poll(async () => (await storedProject(page, name))?.layers.length).toBe(2);
   } finally {
     await context.setOffline(false);

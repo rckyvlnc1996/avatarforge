@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { centerOf, createShirt, expectSaved, tapTemplate, TEMPLATE, TORSO_FRONT, watchErrors } from './helpers';
+import { centerOf, createShirt, tapTemplate, TEMPLATE, TORSO_FRONT, watchErrors, saveNow } from './helpers';
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -11,8 +11,7 @@ test('Journey C: export a shirt as a 585 × 559 PNG', async ({ page }) => {
   await createShirt(page, name);
   const front = centerOf(TORSO_FRONT);
   await tapTemplate(page, front.x, front.y); // Fill → Whole part (the default) colours the front
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expectSaved(page);
+  await saveNow(page);
 
   // Reopen the project from the Library, then Export.
   await page.getByRole('button', { name: 'Close editor' }).click();

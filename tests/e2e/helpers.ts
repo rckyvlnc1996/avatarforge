@@ -156,3 +156,12 @@ export class Touch {
     await this.send('touchEnd', []);
   }
 }
+
+/** Taps the editor's Save button and waits for "Saved". */
+export async function saveNow(page: Page) {
+  const status = page.locator('.af-editor-title').getByRole('status');
+  const save = page.locator('.af-editor-header').getByRole('button', { name: 'Save', exact: true });
+  await expect(save, `Save button usable (save state: ${await status.textContent()})`).toBeEnabled();
+  await save.click();
+  await expectSaved(page);
+}

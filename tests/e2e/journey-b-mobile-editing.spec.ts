@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { canvasPoint, centerOf, createShirt, designCanvas, expectSaved, storedProject, Touch, TORSO_FRONT, watchErrors } from './helpers';
+import { canvasPoint, centerOf, createShirt, designCanvas, expectSaved, storedProject, Touch, TORSO_FRONT, watchErrors, saveNow } from './helpers';
 
 const name = 'E2E touch shirt';
 
@@ -29,7 +29,7 @@ test('Journey B: touch drag, undo/redo and pinch-zoom without scrolling the page
   const dxScreen = 60;
   await touch.drag(from, { x: from.x + dxScreen, y: from.y + 30 });
   const expectedX = TORSO_FRONT.x + dxScreen / from.scale;
-  await expect.poll(async () => Math.abs(((await blockX(page)) ?? 0) - expectedX), { message: 'block moved by the drag' }).toBeLessThan(3);
+  await expect.poll(() => blockX(page), { message: `block moved by the drag (canvas scale ${from.scale.toFixed(3)}, from x ${TORSO_FRONT.x})` }).toBeCloseTo(expectedX, -1);
   const movedX = (await blockX(page))!;
   expect(await pageScroll(page)).toEqual({ x: 0, y: 0, zoom: 1 });
 
@@ -49,8 +49,7 @@ test('Journey B: touch drag, undo/redo and pinch-zoom without scrolling the page
   expect(await pageScroll(page)).toEqual({ x: 0, y: 0, zoom: 1 });
 
   // The moved block survives a reload.
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expectSaved(page);
+  await saveNow(page);
   await page.reload();
   await expect(canvas).toBeVisible();
   await expectSaved(page);

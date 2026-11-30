@@ -24,6 +24,9 @@ export default defineConfig({
     hasTouch: true,
     isMobile: true,
     acceptDownloads: true,
+    // Short action timeouts keep CI error annotations readable (the call log instead of browser launch logs).
+    actionTimeout: 10_000,
+    navigationTimeout: 15_000,
     serviceWorkers: 'allow',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

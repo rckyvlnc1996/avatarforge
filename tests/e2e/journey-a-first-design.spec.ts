@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { centerOf, createShirt, expectSaved, setColour, storedProject, tapTemplate, TORSO_BACK, TORSO_FRONT, watchErrors } from './helpers';
+import { centerOf, createShirt, expectSaved, setColour, storedProject, tapTemplate, TORSO_BACK, TORSO_FRONT, watchErrors, saveNow } from './helpers';
 
 // Spec §16 Journey A: create a shirt → colours → add something → save → reopen unchanged.
 test('Journey A: first shirt keeps its colours and text after a reload', async ({ page }) => {
@@ -25,8 +25,7 @@ test('Journey A: first shirt keeps its colours and text after a reload', async (
   await textDialog.getByRole('button', { name: 'Add' }).click();
   await expect(textDialog).toBeHidden();
 
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expectSaved(page);
+  await saveNow(page);
 
   await expect
     .poll(async () => (await storedProject(page, name))?.layers.length ?? 0, { message: 'all three layers stored in IndexedDB' })

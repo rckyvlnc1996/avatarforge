@@ -458,3 +458,27 @@ button.af-card:active { transform: scale(0.99); }
   color: #d8b4fe;
 }
 .af-list-icon svg { width: 22px; height: 22px; }
+
+/*
+ * Full-screen views (3D preview route, Body Morph Studio, …). App banners (offline, "works offline", update, sync
+ * conflict) are sticky at the top of .af-app with z-index 20; over a `position: fixed` view they covered its header.
+ * Add `af-fullscreen` to the view's root: while it is on screen the app becomes a full-height column, the banners take
+ * their own space and the view fills the rest (scrolling inside itself). Same pattern as the editor (editor.css).
+ * Views portalled to <body> (e.g. the preview opened from the editor) stay a fixed modal above everything.
+ */
+.af-app:has(> .af-fullscreen) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+.af-app > .af-fullscreen {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  flex: 1;
+  min-height: 0;
+}
+.af-app > .af-fullscreen--scroll { overflow-y: auto; overscroll-behavior: contain; }

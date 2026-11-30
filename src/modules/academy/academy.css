@@ -39,3 +39,11 @@
 .af-tutorial-text { flex: 1 1 auto; min-width: 0; }
 .af-tutorial-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin-top: var(--space-2); }
 .af-tutorial-bar span { display: block; height: 100%; background: var(--gradient); }
+
+/*
+ * The app banners (offline, update, sync conflict) sit at the top of the screen with their own buttons. A coach card
+ * placed at the top moves below them so it never covers Update / Later / Review, and stays above them (z-index 71 > 20)
+ * so its own buttons are never covered either. About 64px per banner (text + a 44px button row).
+ */
+body:has(.af-app > .af-banner) .af-coach--top { top: calc(env(safe-area-inset-top, 0px) + var(--space-2) + 64px); }
+body:has(.af-app > .af-banner + .af-banner) .af-coach--top { top: calc(env(safe-area-inset-top, 0px) + var(--space-2) + 128px); }

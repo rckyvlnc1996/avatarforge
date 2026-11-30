@@ -37,5 +37,5 @@ export function PreviewScreen({ id, withId }: { id: string; withId?: string }) {
       </main>
     );
   }
-  return <AvatarPreview doc={state.doc} onClose={close} initialPairId={withId} />;
+  return <AvatarPreview doc={state.doc} onClose={close} initialPairId={withId} inline />;
 }

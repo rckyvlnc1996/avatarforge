@@ -69,10 +69,15 @@ export interface AvatarPreviewProps {
   onClose: () => void;
   /** Another project to wear at the same time (e.g. the matching pants of an outfit set). */
   initialPairId?: string;
+  /**
+   * Render in place as a full-screen route (`#/preview/<id>`) instead of a modal portalled to <body>: app banners then
+   * take their own space above it instead of being hidden (see .af-fullscreen in styles/ui.css).
+   */
+  inline?: boolean;
 }
 
 /** Full-screen 3D preview of a clothing project on a blocky avatar (Three.js loads only when this opens). */
-export function AvatarPreview({ doc, liveDesign, onClose, initialPairId }: AvatarPreviewProps) {
+export function AvatarPreview({ doc, liveDesign, onClose, initialPairId, inline = false }: AvatarPreviewProps) {
   const toast = useToast();
   const [status, setStatus] = useState<Status>(() => (hasWebGL() ? { kind: 'loading' } : { kind: 'nogl' }));
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
@@ -248,8 +253,8 @@ export function AvatarPreview({ doc, liveDesign, onClose, initialPairId }: Avata
   const candidates = projects.status === 'ready' ? projects.data.filter((p) => p.id !== doc.id && p.clothingType !== doc.clothingType && !p.metadata.archived) : [];
   const ready = status.kind === 'ready';
 
-  return createPortal(
-    <div className="af-preview" role="dialog" aria-modal="true" aria-labelledby="af-preview-title">
+  const view = (
+    <div className={inline ? 'af-preview af-fullscreen' : 'af-preview'} role="dialog" aria-modal="true" aria-labelledby="af-preview-title">
       <header className="af-preview-header">
         <Button variant="ghost" icon aria-label="Close 3D preview" onClick={onClose}>
           ←
@@ -364,7 +369,7 @@ export function AvatarPreview({ doc, liveDesign, onClose, initialPairId }: Avata
           {busy ? 'Saving…' : 'Save screenshot'}
         </Button>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+  return inline ? view : createPortal(view, document.body);
 }

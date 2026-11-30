@@ -113,6 +113,11 @@ export const PATTERN_NAMES: Record<PatternKind, string> = {
   zigzag: 'Zigzag',
   hearts: 'Hearts',
   grid: 'Grid',
+  noise: 'Fine noise',
+  twill: 'Denim twill',
+  rib: 'Knit ribs',
+  weave: 'Canvas weave',
+  grain: 'Leather grain',
 };
 
 export function makePattern(pattern: PatternKind, box: Box, color: string, background: string | null): PatternLayer {

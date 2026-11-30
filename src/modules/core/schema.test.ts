@@ -159,7 +159,7 @@ describe('3D accessory projects (schema v6)', () => {
     const v5 = { ...JSON.parse(JSON.stringify(createProjectDocument('shirt', 'Old'))), schemaVersion: 5 } as Record<string, unknown>;
     delete v5.accessory;
     const doc = migrateProject(v5);
-    expect(CURRENT_SCHEMA_VERSION).toBe(8);
+    expect(CURRENT_SCHEMA_VERSION).toBe(9);
     expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(doc.projectType).toBe('classic-clothing');
     expect(doc.accessory).toBeNull();
@@ -254,7 +254,7 @@ describe('3D accessory projects (schema v6)', () => {
       ],
     };
     const doc = migrateProject(raw);
-    expect(doc.schemaVersion).toBe(8);
+    expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     const [aura, cap] = doc.accessory!.parts;
     expect(aura).toMatchObject({ kind: 'aura-crescent', count: 0, material: 'emissive', aura: { spread: 1, height: 0, twist: 0.25, taper: DEFAULT_AURA_SHAPE.taper } });
     expect(cap).not.toHaveProperty('aura');
@@ -267,5 +267,48 @@ describe('3D accessory projects (schema v6)', () => {
     expect(migrateProject(raw).accessory!.glowColor).toEqual({ core: '#abcdef', edge: null });
     (raw.accessory as Record<string, unknown>).glowColor = { core: 'x', edge: 'nope' };
     expect(migrateProject(raw).accessory!.glowColor).toEqual({ core: DEFAULT_GLOW_COLOR.core, edge: null });
+  });
+});
+
+describe('renderer detail options (schema v9)', () => {
+  const v8Layers = [
+    { id: 'f', type: 'fill', name: 'Base', x: 0, y: 0, width: 10, height: 10, color: '#ff0000', regionId: null },
+    { id: 'g', type: 'gradient', name: 'G', kind: 'radial', from: '#000000', to: '#ffffff', angle: 90 },
+    { id: 's', type: 'shape', name: 'S', shape: 'line', fill: null, stroke: '#000000', strokeWidth: 2 },
+    { id: 'p', type: 'pattern', name: 'P', pattern: 'dots', color: '#000000', background: null, size: 10, angle: 0 },
+  ];
+
+  it('opens v8 projects unchanged: normal blend, no clip, no blur, no groups', () => {
+    const raw = { ...JSON.parse(JSON.stringify(createProjectDocument('shirt', 'Old'))), schemaVersion: 8, layers: v8Layers };
+    const doc = migrateProject(raw);
+    expect(doc.schemaVersion).toBe(9);
+    for (const l of doc.layers) {
+      for (const key of ['blend', 'clip', 'blur', 'adaptive', 'group', 'stops', 'dash', 'seed']) expect(l, `${l.id} ${key}`).not.toHaveProperty(key);
+    }
+    const again = migrateProject(JSON.parse(JSON.stringify(doc)));
+    expect(again.layers).toEqual(doc.layers);
+  });
+
+  it('keeps valid options and clamps or drops bad ones', () => {
+    const raw = {
+      ...JSON.parse(JSON.stringify(createProjectDocument('shirt', 'New'))),
+      layers: [
+        { ...v8Layers[0], blend: 'multiply', clip: 'design', blur: 99, adaptive: true, group: { id: 'grp', name: 'Shading & details' } },
+        { ...v8Layers[1], kind: 'elliptical', stops: [{ at: 0.7, color: '#FF0000' }, { at: -2, color: '#00ff00' }, { at: 0.5, color: 'red; x' }, { color: '#123' }] },
+        { ...v8Layers[2], dash: { on: 0, off: 500 }, blend: 'normal', clip: 'nope', blur: -3 },
+        { ...v8Layers[3], pattern: 'twill', seed: 12.7 },
+        { ...v8Layers[3], id: 'p2', seed: 5 },
+      ],
+    };
+    const [fill, grad, line, tex, dots] = migrateProject(raw).layers;
+    expect(fill).toMatchObject({ blend: 'multiply', clip: 'design', blur: 16, adaptive: true, group: { id: 'grp', name: 'Shading & details' } });
+    expect(grad).toMatchObject({ kind: 'elliptical', stops: [{ at: 0, color: '#00ff00' }, { at: 0.5, color: '#123' }, { at: 0.7, color: '#ff0000' }] });
+    expect(line).toMatchObject({ dash: { on: 0.5, off: 64 } });
+    expect(line).not.toHaveProperty('blend');
+    expect(line).not.toHaveProperty('clip');
+    expect(line).not.toHaveProperty('blur');
+    expect(tex).toMatchObject({ pattern: 'twill', seed: 12 });
+    // Seeds only matter for textures.
+    expect(dots).not.toHaveProperty('seed');
   });
 });

@@ -5,7 +5,7 @@ import type { PlacementTarget } from '../templates/geometry';
 import { cropPatch, FONT_CHOICES } from './layers';
 import { normalizeHex, PALETTE } from './tools';
 
-const PATTERN_ICONS: Record<PatternKind, string> = { stripes: '〰️', checks: '🏁', dots: '⚪', stars: '⭐', zigzag: '🔥', hearts: '💗', grid: '#️⃣' };
+const PATTERN_ICONS: Record<PatternKind, string> = { stripes: '〰️', checks: '🏁', dots: '⚪', stars: '⭐', zigzag: '🔥', hearts: '💗', grid: '#️⃣', noise: '🌫️', twill: '👖', rib: '🧶', weave: '🧺', grain: '👞' };
 
 // ---------- colour ----------
 

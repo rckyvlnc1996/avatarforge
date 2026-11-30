@@ -6,7 +6,7 @@ import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type Clothing
  *
  * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
  */
-export const CURRENT_SCHEMA_VERSION = 8;
+export const CURRENT_SCHEMA_VERSION = 9;
 
 /** 'accessory' (schema v6) = a 3D accessory built in the Accessory Studio (src/modules/accessories). */
 export const PROJECT_TYPES = ['classic-clothing', 'accessory'] as const;
@@ -299,6 +299,38 @@ export const COLOR_PROPS = ['color', 'background', 'from', 'to', 'fill', 'stroke
 export type ColorProp = (typeof COLOR_PROPS)[number];
 export type ColorRoles = Partial<Record<ColorProp, ColorRole>>;
 
+// ---------- layer rendering options (schema v9) ----------
+
+/** How a layer mixes with what's below it (canvas globalCompositeOperation names). Absent = 'normal'. */
+export const BLEND_MODES = ['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'darken', 'lighten'] as const;
+export type BlendMode = (typeof BLEND_MODES)[number];
+/**
+ * Clipping mask. 'layer' = only where the nearest unclipped layer below has pixels (like a clipping mask in
+ * Photoshop); 'design' = only where anything below has pixels (the clothing colour, prints and all, not the
+ * background). Absent = not clipped.
+ */
+export const CLIP_MODES = ['layer', 'design'] as const;
+export type ClipMode = (typeof CLIP_MODES)[number];
+/** Largest soft-edge blur in canvas pixels (kept small so it stays fast on low-end phones). */
+export const MAX_BLUR = 16;
+/** Layers in one group share a group id and name; the layers panel collapses them into one row. */
+export interface LayerGroupRef {
+  id: string;
+  name: string;
+}
+/** Dashed outline/line (e.g. stitching), in canvas pixels. */
+export interface StrokeDash {
+  on: number;
+  off: number;
+}
+/** A gradient colour stop between `from` (0) and `to` (1). */
+export interface GradientStop {
+  at: number;
+  color: string;
+}
+/** Most extra stops a gradient may have (between from and to). */
+export const MAX_GRADIENT_STOPS = 6;
+
 interface LayerBase {
   id: string;
   name: string;
@@ -321,6 +353,19 @@ interface LayerBase {
   clipRegionId?: string | null;
   /** How an image placed into a part was fitted, kept so "Replace image" re-fits the same way. */
   fitMode?: FitMode;
+  /** Schema v9. Absent = 'normal'. */
+  blend?: BlendMode;
+  /** Schema v9: clipping mask (see CLIP_MODES). Absent = not clipped. */
+  clip?: ClipMode;
+  /** Schema v9: soft-edge blur radius in canvas px (0..MAX_BLUR). Absent = sharp. */
+  blur?: number;
+  /**
+   * Schema v9 adaptive shading: the layer's strength follows the colour actually under it at render time (stronger on
+   * dark fabric, softer on light), so recolouring keeps good depth. Absent = fixed opacity.
+   */
+  adaptive?: boolean;
+  /** Schema v9: layer group (collapsed into one row in the layers panel). */
+  group?: LayerGroupRef;
 }
 export type FitMode = 'fit' | 'fill';
 
@@ -330,8 +375,12 @@ export interface FillLayer extends LayerBase {
   color: string;
   regionId: string | null;
 }
-export const PATTERN_KINDS = ['stripes', 'checks', 'dots', 'stars', 'zigzag', 'hearts', 'grid'] as const;
+/** 'noise' … 'grain' (schema v9) are seeded procedural fabric textures (see editor/textures.ts). */
+export const PATTERN_KINDS = ['stripes', 'checks', 'dots', 'stars', 'zigzag', 'hearts', 'grid', 'noise', 'twill', 'rib', 'weave', 'grain'] as const;
 export type PatternKind = (typeof PATTERN_KINDS)[number];
+export const TEXTURE_KINDS = ['noise', 'twill', 'rib', 'weave', 'grain'] as const satisfies readonly PatternKind[];
+export type TextureKind = (typeof TEXTURE_KINDS)[number];
+export const isTextureKind = (k: PatternKind): k is TextureKind => (TEXTURE_KINDS as readonly string[]).includes(k);
 /** Procedural, original pattern drawn inside the layer box (fully editable: colours, size, angle). */
 export interface PatternLayer extends LayerBase {
   type: 'pattern';
@@ -343,12 +392,17 @@ export interface PatternLayer extends LayerBase {
   size: number;
   /** Pattern angle in degrees (independent of the layer rotation). */
   angle: number;
+  /** Texture kinds only (schema v9): random seed, so the same seed always gives the same grain. Absent = 1. */
+  seed?: number;
 }
 export interface GradientLayer extends LayerBase {
   type: 'gradient';
-  kind: 'linear' | 'radial';
+  /** 'elliptical' (schema v9) = a radial gradient stretched to fill the layer box. */
+  kind: 'linear' | 'radial' | 'elliptical';
   from: string;
   to: string;
+  /** Schema v9: extra colour stops between from and to, sorted by `at`. Absent = two-colour gradient. */
+  stops?: GradientStop[];
   /** Direction of a linear gradient in degrees (0 = left→right, 90 = top→bottom). */
   angle: number;
 }
@@ -399,6 +453,8 @@ export interface ShapeLayer extends LayerBase {
   fill: string | null;
   stroke: string | null;
   strokeWidth: number;
+  /** Schema v9: dashed line/outline. Absent = solid. */
+  dash?: StrokeDash;
 }
 
 export type Layer = FillLayer | ImageLayer | PaintLayer | TextLayer | ShapeLayer | PatternLayer | GradientLayer;
@@ -491,6 +547,11 @@ export const MIGRATIONS: Record<number, Migration> = {
   // 7 → 8 (auras): aura part kinds with an `aura` shape and the design's `glowColor`. Nothing to convert
   // (normalize() fills the default glow); bumped so older app versions refuse auras instead of dropping them.
   7: (doc) => doc,
+  // 8 → 9 (renderer detail features): optional layer fields blend / clip / blur / adaptive / group, gradient `stops`
+  // and the 'elliptical' kind, shape `dash`, the seeded texture patterns (noise, twill, rib, weave, grain) with `seed`.
+  // Absent fields mean the old behaviour (normal blend, unclipped, sharp), so older projects render the same; bumped
+  // so older app versions refuse v9 files instead of dropping these.
+  8: (doc) => doc,
 };
 
 export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {
@@ -515,6 +576,36 @@ const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.i
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T): T => (options.includes(v as T) ? (v as T) : fallback);
+
+const STOP_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/** Valid gradient stops: hex colours only (addColorStop throws on bad colours), `at` clamped to 0..1, sorted, capped. */
+export function normalizeStops(raw: unknown): GradientStop[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isObj)
+    .filter((s) => typeof s.color === 'string' && STOP_COLOR.test(s.color))
+    .map((s) => ({ at: clamp01(num(s.at, 0.5)), color: (s.color as string).toLowerCase() }))
+    .sort((a, b) => a.at - b.at)
+    .slice(0, MAX_GRADIENT_STOPS);
+}
+
+export function normalizeDash(raw: unknown): StrokeDash | undefined {
+  if (!isObj(raw)) return undefined;
+  const len = (v: unknown, d: number) => Math.min(64, Math.max(0.5, num(v, d)));
+  return { on: len(raw.on, 3), off: len(raw.off, 3) };
+}
+
+/** Copies the schema v9 options onto a layer base, leaving defaults absent (so older projects stay byte-identical). */
+function renderOptions(raw: Json, base: LayerBase) {
+  if (BLEND_MODES.includes(raw.blend as BlendMode) && raw.blend !== 'normal') base.blend = raw.blend as BlendMode;
+  if (CLIP_MODES.includes(raw.clip as ClipMode)) base.clip = raw.clip as ClipMode;
+  const blur = Math.min(MAX_BLUR, Math.max(0, num(raw.blur, 0)));
+  if (blur > 0) base.blur = blur;
+  if (raw.adaptive === true) base.adaptive = true;
+  const g = raw.group;
+  if (isObj(g) && typeof g.id === 'string' && g.id) base.group = { id: g.id.slice(0, 100), name: str(g.name, 'Group').slice(0, 40) || 'Group' };
+}
 
 /** Clamps a crop so each edge is 0..1 and each axis keeps at least 10% of the image. */
 export function normalizeCrop(raw: unknown): ImageCrop {
@@ -565,28 +656,36 @@ function normalizeLayer(raw: unknown, canvasW: number, canvasH: number): Layer |
   if (roles) base.colorRoles = roles;
   if (typeof raw.clipRegionId === 'string' && raw.clipRegionId) base.clipRegionId = raw.clipRegionId;
   if (raw.fitMode === 'fit' || raw.fitMode === 'fill') base.fitMode = raw.fitMode;
+  renderOptions(raw, base);
   switch (raw.type) {
     case 'fill':
       return { ...base, type: 'fill', color: str(raw.color, '#ffffff'), regionId: typeof raw.regionId === 'string' ? raw.regionId : null };
-    case 'pattern':
+    case 'pattern': {
+      const pattern = oneOf(raw.pattern, PATTERN_KINDS, 'stripes');
+      const seed = num(raw.seed, NaN);
       return {
         ...base,
         type: 'pattern',
-        pattern: oneOf(raw.pattern, PATTERN_KINDS, 'stripes'),
+        pattern,
         color: str(raw.color, '#000000'),
         background: typeof raw.background === 'string' ? raw.background : null,
         size: Math.min(256, Math.max(4, num(raw.size, 32))),
         angle: num(raw.angle, 0),
+        ...(isTextureKind(pattern) && Number.isFinite(seed) ? { seed: Math.abs(Math.floor(seed)) % 1_000_000 } : {}),
       };
-    case 'gradient':
+    }
+    case 'gradient': {
+      const stops = normalizeStops(raw.stops);
       return {
         ...base,
         type: 'gradient',
-        kind: raw.kind === 'radial' ? 'radial' : 'linear',
+        kind: raw.kind === 'radial' || raw.kind === 'elliptical' ? raw.kind : 'linear',
         from: str(raw.from, '#000000'),
         to: str(raw.to, '#ffffff'),
         angle: num(raw.angle, 90),
+        ...(stops.length ? { stops } : {}),
       };
+    }
     case 'image': {
       if (typeof raw.assetId !== 'string') return null;
       return { ...base, type: 'image', assetId: raw.assetId, crop: normalizeCrop(raw.crop), adjust: normalizeAdjust(raw.adjust) };
@@ -616,6 +715,7 @@ function normalizeLayer(raw: unknown, canvasW: number, canvasH: number): Layer |
         fill: typeof raw.fill === 'string' ? raw.fill : null,
         stroke: typeof raw.stroke === 'string' ? raw.stroke : null,
         strokeWidth: num(raw.strokeWidth, 4),
+        ...(normalizeDash(raw.dash) ? { dash: normalizeDash(raw.dash) } : {}),
       };
     }
     default:

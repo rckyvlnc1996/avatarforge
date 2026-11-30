@@ -236,7 +236,7 @@ export const HAIR_PRESETS: AccessoryPreset[] = [
   // ----- women's picks -----
   hairPreset('hair-long-sleek', { name: 'Long and sleek', description: 'Straight hair past the shoulders with curtain bangs.', icon: '💇‍♀️', styles: ['Long'], pick: 'women' }, hc('#1b1712'), [
     ['hair-cap', { hair: { length: 0.4 } }],
-    ['hair-long', { count: 14, hair: { length: 0.75, volume: 0.4, curl: 0.05 } }],
+    ['hair-long', { count: 14, hair: { length: 0.7, volume: 0.4, curl: 0.05 } }],
     ['hair-curtain', { count: 6, hair: { length: 0.45 } }],
   ]),
   hairPreset('hair-beach-waves', { name: 'Beach waves', description: 'Long loose waves, brown fading to blonde.', icon: '🌊', styles: ['Long'], pick: 'women' }, hc('#3b2416', '#d8b26e'), [

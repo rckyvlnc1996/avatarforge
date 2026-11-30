@@ -23,11 +23,17 @@ export const STYLE_BUDGET = 2600;
 
 /** Head centre relative to HairAttachment (top centre of the head). */
 const C = new Vector3(0, -0.6, 0);
-/** The scalp is a rounded box (superellipsoid) around the blocky head. */
-const EXP = 6;
-/** Smallest radius that still covers the head's corners (0.6 × 3^(1/6) ≈ 0.72). */
-export const SCALP_R = 0.73;
-const INNER_R = 0.62;
+/**
+ * The scalp is a rounded box (superellipsoid, exponent 10) that hugs the blocky head: at SCALP_R it clears the head's
+ * corners (0.6 studs from the centre on each axis: 0.896 × 0.68 ≈ 0.609) and sits only 0.08 off its faces, so caps and
+ * locks rest on the head instead of floating around it.
+ */
+const EXP = 10;
+export const SCALP_R = 0.68;
+/** Inner surface of shells (inside the head, hidden). */
+const INNER_R = 0.56;
+/** Outer surface of a default scalp base: style locks start here so they grow out of the cap. */
+const CAP_R = SCALP_R + 0.06;
 const HALF = Math.PI / 2;
 const BOX = ATTACHMENTS.HairAttachment.box;
 const MARGIN = 0.03;
@@ -78,9 +84,10 @@ class Solid {
   private idx: number[] = [];
   private n = 0;
 
-  v(p: Vector3, t: number, h: number): number {
+  /** A vertex at roots → tips `t`, streak flag `h` and across-the-clump `shade` (0 underneath … 1 on top). */
+  v(p: Vector3, t: number, h: number, shade = 0.6): number {
     this.pos.push(p.x, p.y, p.z);
-    this.tone.push(clamp(t, 0, 1), 0.6, h);
+    this.tone.push(clamp(t, 0, 1), clamp(shade, 0, 1), h);
     return this.n++;
   }
 
@@ -139,6 +146,7 @@ class Solid {
 }
 
 type Tone = (i: number, j: number) => [number, number];
+const ridge = (i: number) => (i % 2 === 0 ? 0.9 : 0.5);
 
 /**
  * Closed slab between an outer and an inner grid (i across, j along), with rims on the open borders. The outer
@@ -162,8 +170,9 @@ function slab(nu: number, nv: number, wrap: boolean, outer: (i: number, j: numbe
       const b = inner(i, j);
       op[i]!.push(a);
       ip[i]!.push(b);
-      O[i]!.push(s.v(a, t, h));
-      In[i]!.push(s.v(b, t, h));
+      // Alternate columns shade lighter/darker: soft strand ridges painted into the texture.
+      O[i]!.push(s.v(a, t, h, ridge(i)));
+      In[i]!.push(s.v(b, t, h, 0.15));
     }
   }
   const col = (i: number) => (wrap ? i % nu : i);
@@ -179,7 +188,7 @@ function slab(nu: number, nv: number, wrap: boolean, outer: (i: number, j: numbe
   }
   const rv = (p: Vector3, i: number, j: number) => {
     const [t, h] = tone(i, j);
-    return s.v(p, t, h);
+    return s.v(p, t, h, 0.35);
   };
   // Rims along j = 0 and j = nv.
   for (let i = 0; i < nu; i++) {
@@ -218,7 +227,7 @@ function blob(nu: number, nv: number, point: (i: number, j: number) => Vector3, 
     V.push([]);
     for (let j = 0; j <= nv; j++) {
       const [t, h] = tone(i, j);
-      V[i]!.push(s.v(point(i, j), t, h));
+      V[i]!.push(s.v(point(i, j), t, h, ridge(i)));
     }
   }
   for (let i = 0; i < nu; i++) {
@@ -242,6 +251,10 @@ interface TubeOpts {
   /** Strand ridges on the surface. */
   ridges?: number;
   ridgeAmp?: number;
+  /** Custom cross-section: [across (× width), out (× depth), shade] per point, instead of an ellipse. */
+  section?: [number, number, number][];
+  /** The tip cap's centre sits this far past the path's end: a soft point instead of a flat end. */
+  tipLength?: number;
 }
 
 /** Tapered tube along `path` with both ends capped (a closed lock, spike, tail or braid strand). */
@@ -272,25 +285,32 @@ function tube(path: Vector3[], o: TubeOpts): BufferGeometry {
     const d = o.depth(sj);
     const t = o.tone(sj);
     const ring: number[] = [];
-    for (let k = 0; k < o.ring; k++) {
-      const a = (k / o.ring) * Math.PI * 2;
-      const rm = 1 + (o.ridges ? (o.ridgeAmp ?? 0.1) * Math.cos(a * o.ridges) : 0);
-      ring.push(s.v(p.clone().addScaledVector(N, Math.cos(a) * d * rm).addScaledVector(B, Math.sin(a) * w * rm), t, o.highlight));
+    if (o.section) {
+      for (const [across, out, shade] of o.section) ring.push(s.v(p.clone().addScaledVector(N, out * d).addScaledVector(B, across * w), t, o.highlight, shade));
+    } else {
+      for (let k = 0; k < o.ring; k++) {
+        const a = (k / o.ring) * Math.PI * 2;
+        const rm = 1 + (o.ridges ? (o.ridgeAmp ?? 0.1) * Math.cos(a * o.ridges) : 0);
+        ring.push(s.v(p.clone().addScaledVector(N, Math.cos(a) * d * rm).addScaledVector(B, Math.sin(a) * w * rm), t, o.highlight, 0.5 + 0.5 * Math.cos(a)));
+      }
     }
     rings.push(ring);
   }
+  const R = rings[0]!.length;
   for (let j = 0; j < m; j++) {
     const A = rings[j]!;
     const B = rings[j + 1]!;
-    for (let k = 0; k < o.ring; k++) s.quad(A[k]!, A[(k + 1) % o.ring]!, B[(k + 1) % o.ring]!, B[k]!);
+    for (let k = 0; k < R; k++) s.quad(A[k]!, A[(k + 1) % R]!, B[(k + 1) % R]!, B[k]!);
   }
-  const c0 = s.v(path[0]!, o.tone(0), o.highlight);
-  const c1 = s.v(path[m]!, o.tone(1), o.highlight);
+  const end = path[m]!.clone();
+  if (o.tipLength) end.addScaledVector(path[m]!.clone().sub(path[m - 1]!).normalize(), o.tipLength);
+  const c0 = s.v(path[0]!, o.tone(0), o.highlight, 0.5);
+  const c1 = s.v(end, o.tone(1), o.highlight, 0.6);
   const first = rings[0]!;
   const last = rings[m]!;
-  for (let k = 0; k < o.ring; k++) {
-    s.tri(c0, first[(k + 1) % o.ring]!, first[k]!);
-    s.tri(c1, last[k]!, last[(k + 1) % o.ring]!);
+  for (let k = 0; k < R; k++) {
+    s.tri(c0, first[(k + 1) % R]!, first[k]!);
+    s.tri(c1, last[k]!, last[(k + 1) % R]!);
   }
   return s.geometry();
 }
@@ -391,15 +411,34 @@ function bezier(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, segments: nu
 const hl = (k: number) => (k % 3 === 1 ? 1 : 0);
 const stripe = (i: number) => ((i + 2) % 5 === 0 ? 1 : 0);
 
-/** A flat lock (wide across, thin through) with a tapered tip. */
-function flatLock(path: Vector3[], width: number, depth: number, k: number, taper = 0.18, ring = 6, t0 = 0): BufferGeometry {
+/**
+ * Lens-shaped cross-section of a hair clump: a raised ridge on top (facing away from the head), thin side edges and a
+ * flatter underside. The third value is the shade painted across the clump (the top ridge gets the light band).
+ */
+const LENS: [number, number, number][] = [
+  [0, 1, 1],
+  [0.7, 0.5, 0.8],
+  [1, -0.05, 0.45],
+  [0, -0.6, 0.05],
+  [-1, -0.05, 0.45],
+  [-0.7, 0.5, 0.8],
+];
+
+/**
+ * A hair clump: a thick, lofted lock with a lens cross-section, slightly narrower at the root, swelling, then
+ * tapering smoothly to a soft point (or, with `taper` ≥ 0.9, cut blunt as in a hime cut). `width` is the half-width.
+ */
+function flatLock(path: Vector3[], width: number, depth: number, k: number, taper = 0.18, _ring = 6, t0 = 0): BufferGeometry {
+  const blunt = taper >= 0.9;
   return tube(path, {
-    ring,
-    width: (s) => width * lerp(1, taper, s ** 1.3) * (0.75 + 0.25 * smooth(0, 0.15, s)),
-    depth: (s) => depth * lerp(1, Math.max(taper, 0.3), s),
+    ring: LENS.length,
+    section: LENS,
+    width: (s) => width * (0.8 + 0.2 * smooth(0, 0.2, s)) * (blunt ? 1 : Math.max(0.05, (1 - s * s) ** 0.65)),
+    depth: (s) => depth * (blunt ? 1 : Math.max(0.15, (1 - s ** 2.4) ** 0.5)),
     hint: radial,
     tone: (s) => lerp(t0, 1, s),
     highlight: hl(k),
+    ...(blunt ? {} : { tipLength: width * 0.3 }),
   });
 }
 
@@ -506,25 +545,51 @@ function scalpShell(rOuter: number, length: number, lift: number, nu = 20, nv = 
 }
 
 /** Thin all-over base used under undercuts, mohawks and side shaves. */
-const shortBase = (h: HairShape) => scalpShell(SCALP_R + 0.02 + h.volume * 0.02, 0.15, 0);
-const baseR = (h: HairShape) => SCALP_R + 0.06 + h.volume * 0.1;
+const shortBase = (h: HairShape) => scalpShell(SCALP_R + 0.03 + h.volume * 0.02, 0.15, 0);
+/** Where a style's locks run over the scalp: just on the cap's surface (a little more with volume). */
+const baseR = (h: HairShape) => CAP_R + 0.02 + h.volume * 0.06;
+/** Small, deterministic variation per lock (no random outliers). */
+const jitter = (k: number, salt = 0) => {
+  const x = Math.sin(k * 127.1 + salt * 311.7) * 43758.5453;
+  return x - Math.floor(x) - 0.5;
+};
 
 // ---------- the styles ----------
 
 type HairGen = (h: HairShape, count: number) => BufferGeometry[];
 
+/** Rows of hanging clumps, outermost first: crown, mid and under-layer, overlapping like roof tiles. */
+const ROWS = [
+  { h0: 0.1, lift: 0.06, len: 0.92 },
+  { h0: 0.55, lift: 0.03, len: 0.97 },
+  { h0: 1.0, lift: 0, len: 1 },
+];
+
 function hangingLocks(h: HairShape, n: number, o: { spread: number; drop: number; wave: number; waves: number; splay: number; budget?: number }): BufferGeometry[] {
-  const seg = segmentsFor(o.budget ?? STYLE_BUDGET, n, 6);
-  const arc = 2 * o.spread * 0.75;
-  const width = clamp((arc / n) * 0.85 + 0.05 + h.volume * 0.05, 0.12, 0.45);
+  const seg = segmentsFor(o.budget ?? STYLE_BUDGET, n, LENS.length, 12);
+  const rows = n >= 10 ? ROWS : [ROWS[0]!, ROWS[2]!];
+  const shares = rows.length === 3 ? [0.38, 0.34, 0.28] : [0.55, 0.45];
+  const counts = shares.map((x) => Math.max(2, Math.round(n * x)));
+  counts[0] = Math.max(2, n - counts.slice(1).reduce((a, b) => a + b, 0));
+  const depth = 0.07 + h.volume * 0.04;
   const pieces: BufferGeometry[] = [];
-  for (let k = 0; k < n; k++) {
-    const th = Math.PI + (n === 1 ? 0 : (k / (n - 1) - 0.5) * 2 * o.spread) + h.part * 0.15;
-    const r = baseR(h) + (k % 2) * 0.03;
-    const len = o.drop * (1 - 0.06 * Math.abs(Math.cos(th)) * (k % 2));
-    const path = lockPath({ theta0: th, theta1: th, h0: 0.12, h1: HALF + len, r0: r, r1: r + h.volume * 0.04, splay: o.splay, wave: o.wave, waves: o.waves }, seg);
-    pieces.push(flatLock(path, width, 0.06 + h.volume * 0.03, k, 0.3));
-  }
+  let idx = 0;
+  rows.forEach((row, r) => {
+    const m = counts[r]!;
+    // Overlapping clumps: each is about 1.4× as wide as its share of the arc, so no gaps open up.
+    const width = clamp(((2 * o.spread * 0.75) / m) * 0.7 + h.volume * 0.03, 0.1, 0.42);
+    for (let k = 0; k < m; k++) {
+      // Every other row sits half a step over, so its clumps cover the seams of the row above.
+      const f = r % 2 ? (k + 0.5) / m : m === 1 ? 0.5 : k / (m - 1);
+      const th = Math.PI + (f - 0.5) * 2 * o.spread + h.part * 0.15;
+      const len = o.drop * row.len * (1 + 0.05 * jitter(idx));
+      const r0 = baseR(h) + row.lift;
+      // Below the ears the hair settles in against the head instead of hanging off it.
+      const r1 = SCALP_R + 0.04 + depth * 0.6 + row.lift * 0.5 + h.volume * 0.04;
+      const path = lockPath({ theta0: th, theta1: th, h0: row.h0, h1: HALF + len, r0, r1, splay: o.splay, wave: o.wave, waves: o.waves }, seg);
+      pieces.push(flatLock(path, width, depth, idx++, 0.3));
+    }
+  });
   return pieces;
 }
 
@@ -552,7 +617,7 @@ export const HAIR_GENERATORS: Record<HairPartKind, HairGen> = {
     return pieces;
   },
   'hair-spikes': (h, n) => {
-    const seg = segmentsFor(STYLE_BUDGET, n, 4, 6);
+    const seg = segmentsFor(STYLE_BUDGET - 700, n, LENS.length, 6);
     const pieces: BufferGeometry[] = [];
     for (let k = 0; k < n; k++) {
       const phi = 0.2 + 1.05 * ((k + 0.5) / n) ** 0.8;
@@ -568,15 +633,18 @@ export const HAIR_GENERATORS: Record<HairPartKind, HairGen> = {
         const s = j / seg;
         path.push(root.clone().addScaledVector(D, L * s).add(new Vector3(0, -0.35 * h.curl * L * s * s, 0)));
       }
-      const w = 0.16 + h.volume * 0.08;
+      // A chunky lens-shaped spike: wide at the root, straight sides, a sharp tip.
+      const w = 0.17 + h.volume * 0.09;
       pieces.push(
         tube(path, {
-          ring: 4,
-          width: (s) => w * lerp(1, 0.06, s),
-          depth: (s) => (0.07 + h.volume * 0.03) * lerp(1, 0.2, s),
+          ring: LENS.length,
+          section: LENS,
+          width: (s) => w * Math.max(0.04, 1 - s ** 1.15),
+          depth: (s) => (0.08 + h.volume * 0.04) * Math.max(0.15, 1 - s * 0.85),
           hint: outward,
           tone: (s) => s,
           highlight: hl(k),
+          tipLength: w * 0.15,
         }),
       );
     }
@@ -682,9 +750,9 @@ export const HAIR_GENERATORS: Record<HairPartKind, HairGen> = {
     }
     return pieces;
   },
-  'hair-wavy': (h, n) => hangingLocks(h, n, { spread: 2.3, drop: 0.3 + h.length * 1.1, wave: 0.05 + h.curl * 0.12, waves: 2.5, splay: h.volume * 0.15, budget: 1700 }),
+  'hair-wavy': (h, n) => hangingLocks(h, n, { spread: 2.3, drop: 0.3 + h.length * 1.1, wave: 0.03 + h.curl * 0.07, waves: 2, splay: h.volume * 0.15, budget: 1700 }),
   'hair-long': (h, n) => hangingLocks(h, n, { spread: 2.2, drop: 0.8 + h.length * 1.5, wave: h.curl * 0.05, waves: 1.3, splay: h.volume * 0.08, budget: 1700 }),
-  'hair-long-wavy': (h, n) => hangingLocks(h, n, { spread: 2.2, drop: 0.8 + h.length * 1.5, wave: 0.07 + h.curl * 0.12, waves: 2.5, splay: h.volume * 0.12, budget: 1900 }),
+  'hair-long-wavy': (h, n) => hangingLocks(h, n, { spread: 2.2, drop: 0.8 + h.length * 1.5, wave: 0.04 + h.curl * 0.07, waves: 2, splay: h.volume * 0.12, budget: 1900 }),
   'hair-bob': (h, n) => {
     const nu = 22;
     const nv = 12;

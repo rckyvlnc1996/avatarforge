@@ -27,4 +27,23 @@ describe('Templates screen', () => {
     expect(doc?.clothingType).toBe('pants');
     expect(doc?.layers.some((l) => l.name === 'Right side stripe')).toBe(true);
   }, 30_000);
+
+  it('has Shirts, Pants, Sets and T-shirt graphics tabs; a set creates linked shirt + pants and opens the shirt', async () => {
+    render(<App />);
+    await go('#/templates');
+    const tabs = await screen.findByRole('group', { name: 'Clothing type' }, { timeout: 10000 });
+    expect(within(tabs).getAllByRole('button').map((b) => b.textContent)).toEqual(['Shirts', 'Pants', 'Sets', 'T-shirt graphics']);
+    // Shirts is the default tab.
+    expect(await screen.findByRole('button', { name: /Midnight Flames/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Track Stripes/ })).toBeNull();
+    fireEvent.click(within(tabs).getByRole('button', { name: 'Sets' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Midnight Flames set: Midnight Flames shirt \+ Cargo Street pants/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Midnight Flames set' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Use this set' }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/edit\//), { timeout: 10000 });
+    expect(await screen.findByText('Set created: shirt + pants')).toBeTruthy();
+    const doc = await getProject(window.location.hash.split('/')[2]!);
+    expect(doc?.clothingType).toBe('shirt');
+    expect(doc?.product.outfitId).toBeTruthy();
+  }, 30_000);
 });

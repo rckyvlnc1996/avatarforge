@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ProjectDocument } from '../core/schema';
-import { getAvatarThumbBlob, getShowcaseBlob } from './avatarThumbs';
+import { getAvatarThumbBlob, getSetBlob, getShowcaseBlob } from './avatarThumbs';
 
-type Source = { kind: 'design'; doc: ProjectDocument } | { kind: 'showcase' };
+type Source = { kind: 'design'; doc: ProjectDocument } | { kind: 'showcase' } | { kind: 'set'; setId: string };
 
 function sourceId(s: Source) {
-  return s.kind === 'design' ? `${s.doc.id}:${s.doc.updatedAt}` : 'showcase';
+  return s.kind === 'design' ? `${s.doc.id}:${s.doc.updatedAt}` : s.kind === 'set' ? `set:${s.setId}` : 'showcase';
 }
 
 /** Object URL for the avatar picture once the element scrolls into view; 'none' when it can't be made. */
@@ -23,7 +23,7 @@ function useAvatarPicture(source: Source, ref: React.RefObject<HTMLElement | nul
     let url: string | null = null;
     const start = () => {
       const s = sourceRef.current;
-      const p = s.kind === 'design' ? getAvatarThumbBlob(s.doc) : getShowcaseBlob();
+      const p = s.kind === 'design' ? getAvatarThumbBlob(s.doc) : s.kind === 'set' ? getSetBlob(s.setId) : getShowcaseBlob();
       p.then((blob) => {
         if (!alive) return;
         url = blob ? URL.createObjectURL(blob) : null;
@@ -77,6 +77,17 @@ export function ShowcaseAvatar({ className }: { className?: string }) {
   return (
     <div ref={ref} className={className} aria-hidden="true">
       {pic?.url && <img src={pic.url} alt="" draggable={false} />}
+    </div>
+  );
+}
+
+/** A template set (shirt + pants) worn by the 3D avatar, with `fallback` (the two flat previews) until ready or without 3D. */
+export function SetAvatarThumb({ setId, fallback, className }: { setId: string; fallback: ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pic = useAvatarPicture({ kind: 'set', setId }, ref);
+  return (
+    <div ref={ref} className={['af-avatar-thumb', className].filter(Boolean).join(' ')} aria-hidden="true">
+      {pic?.url ? <img src={pic.url} alt="" draggable={false} /> : <div className="af-avatar-thumb-fallback">{fallback}</div>}
     </div>
   );
 }

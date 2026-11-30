@@ -436,3 +436,19 @@ Advanced mode → layer sheet → "Blend and effects", plus gradient middle colo
 The detail kit now uses clipped adaptive Multiply shading / Screen highlights, blurred folds, real dashed stitching
 and texture fabrics, all in one "Shading & details" group (template preview cache v5).
 Not done: polyline/path shape, texture offset/phase.
+
+### Shirts, Pants and Sets (done)
+- Owner feedback "shirt has no pattern" = an empty T-shirt (square decal) looked like a broken shirt. Create and
+  Guided now offer Shirt / Pants / Set (Shirt + Pants) first; the T-shirt is a secondary "T-shirt graphic" with a mini
+  illustration, and its editor shows a faint torso silhouette + "This square is shown on the front of the torso".
+- Renderer checked with real pixels (`tests/miniCanvas.ts`, a tiny software 2D canvas): every Shirt template's patterns
+  and graphics are visible in the editor/export/preview renderer and on the 3D texture (`shirtPixels.test.ts`).
+  Only bug found: Cropped Layer Look's crop edge was body colour on body colour (fixed).
+- Pants are bottoms only (`templates/bottoms.ts`): torso limited to the waist & belt band (lower 32% of the side faces,
+  `PANTS_WAIST_Y`) + Down face; above is transparent (pants have no background). The pants guide hatches the torso
+  above the waistline; Fill > Whole part fills only up to it unless "Whole face" is on.
+- Templates tabs: Shirts, Pants, Sets, T-shirt graphics (style chips within each). `templates/sets.ts` derives SETS
+  (every shirt + exact `matches` partner, else a same-style pants from `SET_PARTNERS`); 3 new partner pants (Starry
+  Flares, Bow Pleat Skirt, Clean Chinos). Set cards show the avatar wearing both (flat pair fallback); "Use this set"
+  creates both projects in the shirt's colours, links them and opens the shirt; the editor header has "Switch to
+  pants/shirt". Home recommends 2 sets. Preview cache v7.

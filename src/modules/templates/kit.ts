@@ -28,7 +28,7 @@ export const TEMPLATE_CREATOR = 'AvatarForge';
  * Bump when existing templates change how they look, so cached previews are rebuilt. A template can also carry its
  * own `version` for a one-off change.
  */
-export const TEMPLATE_LIBRARY_VERSION = 6;
+export const TEMPLATE_LIBRARY_VERSION = 7;
 
 export interface StarterTemplate {
   id: string;

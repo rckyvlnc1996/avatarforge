@@ -5,6 +5,7 @@ import { builder, classicBase, limbBand, limbSides, outerFace, region, torsoBand
 import { B, cuffs, cuffY, cx, F, hemY, LF, neckY, RF, sideFaces, t, TEMPLATE_STYLES, U, type StarterTemplate, type TemplateStyle } from './kit';
 import { bottomsOnly } from './bottoms';
 import { detailLayers, inferDetail } from './detailKit';
+import { SET_PANTS } from './startersSetPants';
 import { ANIME_PANTS, ANIME_SHIRTS, ANIME_TSHIRTS, MORE_ILLUSION, MORE_PANTS, MORE_SHIRTS, MORE_TSHIRTS, VARIETY_TEMPLATES } from './starters';
 
 export { TEMPLATE_CREATOR, TEMPLATE_LIBRARY_VERSION, TEMPLATE_LICENSE, TEMPLATE_STYLES, type StarterTemplate, type TemplateStyle } from './kit';
@@ -39,6 +40,7 @@ const SHIRTS: StarterTemplate[] = [
   }),
   t({
     id: 'shirt-star-baby',
+    matches: 'pants-starry-flares',
     name: 'Star Baby',
     style: 'y2k',
     clothingType: 'shirt',
@@ -55,6 +57,7 @@ const SHIRTS: StarterTemplate[] = [
   }),
   t({
     id: 'shirt-cozy-hearts',
+    matches: 'pants-bow-pleat-skirt',
     name: 'Cozy Hearts',
     style: 'cute',
     clothingType: 'shirt',
@@ -73,6 +76,7 @@ const SHIRTS: StarterTemplate[] = [
   }),
   t({
     id: 'shirt-clean-line',
+    matches: 'pants-clean-chinos',
     name: 'Clean Line',
     style: 'minimalist',
     clothingType: 'shirt',
@@ -439,6 +443,7 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
   ...PANTS,
   ...MORE_PANTS,
   ...ANIME_PANTS,
+  ...SET_PANTS,
   ...TSHIRTS,
   ...MORE_TSHIRTS,
   ...ANIME_TSHIRTS,

@@ -71,7 +71,7 @@ export const SHOWCASE_ID = 'showcase';
  * library on the avatar. Cached like a design.
  */
 export async function getShowcaseBlob(): Promise<Blob | null> {
-  const key = `${STYLE_VERSION}:showcase-1`;
+  const key = `${STYLE_VERSION}:showcase-2`;
   const cached = await getAvatarThumb(SHOWCASE_ID).catch(() => null);
   if (cached && cached.sourceKey === key) return cached.blob;
   return enqueue(async () => {
@@ -94,4 +94,38 @@ export async function getShowcaseBlob(): Promise<Blob | null> {
     if (blob) await putAvatarThumb({ projectId: SHOWCASE_ID, sourceKey: key, blob, createdAt: new Date().toISOString() });
     return blob ?? null;
   });
+}
+
+/**
+ * A template outfit set (shirt + its partner pants, in the shirt's colours) worn by the avatar, for Set cards.
+ * Cached like a design; null without WebGL (cards then show the two flat previews side by side).
+ */
+export async function getSetBlob(setId: string): Promise<Blob | null> {
+  const [{ getSet, setTemplates }, { TEMPLATE_LIBRARY_VERSION }] = await Promise.all([import('../templates/sets'), import('../templates/kit')]);
+  const set = getSet(setId);
+  const parts = set ? setTemplates(set) : undefined;
+  if (!parts) return null;
+  const key = `${STYLE_VERSION}:set:${parts.shirt.id}+${parts.pants.id}:v${TEMPLATE_LIBRARY_VERSION}.${parts.shirt.version ?? 1}.${parts.pants.version ?? 1}`;
+  const cacheId = `set:${setId}`;
+  const cached = await getAvatarThumb(cacheId).catch(() => null);
+  if (cached && cached.sourceKey === key) return cached.blob;
+  const flight = inFlight.get(`${cacheId}|${key}`);
+  if (flight) return flight;
+  const job = enqueue(async () => {
+    const { hasWebGL } = await import('./flatten');
+    if (!hasWebGL()) return null;
+    const [{ instantiateTemplate }, { renderVectorDesign }, { renderOutfitPictures }] = await Promise.all([
+      import('../templates/library'),
+      import('../templates/preview'),
+      import('./thumbnail'),
+    ]);
+    const shirt = renderVectorDesign(instantiateTemplate(parts.shirt));
+    const pants = renderVectorDesign(instantiateTemplate(parts.pants, parts.shirt.palette));
+    if (!shirt || !pants) return null;
+    const [blob] = await renderOutfitPictures({ shirt, pants }, { size: AVATAR_THUMB_SIZE, views: ['hero'], background: null }).catch(() => [] as Blob[]);
+    if (blob) await putAvatarThumb({ projectId: cacheId, sourceKey: key, blob, createdAt: new Date().toISOString() });
+    return blob ?? null;
+  }).finally(() => inFlight.delete(`${cacheId}|${key}`));
+  inFlight.set(`${cacheId}|${key}`, job);
+  return job;
 }

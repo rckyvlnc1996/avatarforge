@@ -5,6 +5,7 @@ import { linkOutfit } from '../core/product';
 import { getProject, updateProject } from '../core/projects';
 import { COLOR_ROLES, type ProjectDocument } from '../core/schema';
 import { getTemplate, matchingTemplateFor, STARTER_TEMPLATES, TEMPLATE_STYLES, type StarterTemplate, type TemplateStyle } from '../templates/library';
+import { partnerPantsFor } from '../templates/sets';
 import { createProjectFromTemplate } from '../templates/useTemplate';
 
 /** What goes with what: a top gets pants, pants get a shirt. */
@@ -63,7 +64,8 @@ export function planMatching(source: ProjectDocument): { template: StarterTempla
   // A starter built as half of an outfit set has an exact partner; otherwise pick by style.
   const tplTag = source.metadata.tags.find((t) => t.startsWith('template:'));
   const sourceTpl = tplTag ? getTemplate(tplTag.slice('template:'.length)) : undefined;
-  const partner = sourceTpl ? matchingTemplateFor(sourceTpl) : undefined;
+  // Shirts also have a set partner (see templates/sets.ts) when no exact one exists.
+  const partner = sourceTpl ? (type === 'pants' ? partnerPantsFor(sourceTpl) : matchingTemplateFor(sourceTpl)) : undefined;
   const template = partner && partner.clothingType === type ? partner : pickMatchingTemplate(detectStyle(source), type);
   const suffix = type === 'pants' ? 'pants' : 'shirt';
   return { template, palette: sourcePalette(source), name: `${source.name} – matching ${suffix}`.slice(0, 80), type };

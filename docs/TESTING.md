@@ -117,7 +117,11 @@ PR). The workflow builds the app with `CI=1` (base `/`), serves `dist/` with `vi
 - Selectors are roles and labels (what a screen reader sees); assertions are web-first or `expect.poll`; no fixed sleeps.
 - Each test gets a fresh browser context, so it owns its IndexedDB data. Tests read the app's IndexedDB
   (`tests/e2e/helpers.ts`, `storedProjects`) to check what a reload would load; nothing in the app is mocked.
-- Canvas taps use the editor's initial fit view (16 px margin) to turn template coordinates into screen points.
+- Canvas taps use the editor's fit view (16 px margin) to turn template coordinates into screen points; tests tap
+  ⋯ → Fit design to screen first when the canvas area changed size (the editor keeps its view on resize).
+- Service workers are blocked except in Journey D, so the one-time "works offline" banner can't shift the editor mid-test.
+- Bug found by these tests and fixed: app banners (offline, update, "works offline") covered the full-screen editor's
+  header, so Save / Close / ⋯ couldn't be tapped (`editor.css` now lays the editor out below the banners).
 - On a computer: `npm run build && npx playwright install chromium && npm run test:e2e`.
 - Typechecked by `tsconfig.e2e.json` (part of `npm run typecheck`), linted by `npm run lint`.
 

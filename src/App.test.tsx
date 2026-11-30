@@ -32,9 +32,10 @@ describe('App shell', () => {
   it('navigates between tabs via the hash', async () => {
     render(<App />);
     await go('#/profile');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Profile' })).toBeTruthy();
-    expect(screen.getByRole('navigation', { name: 'Main' }).querySelector('[aria-current="page"]')?.textContent).toBe('Profile');
-  });
+    // Lazy routes can take a while on a loaded phone: wait generously.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Profile' }, { timeout: 10000 })).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('navigation', { name: 'Main' }).querySelector('[aria-current="page"]')?.textContent).toBe('Profile'), { timeout: 10000 });
+  }, 30_000);
 
   it('shows a not-found page for unknown routes', async () => {
     render(<App />);

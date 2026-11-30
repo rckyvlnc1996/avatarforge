@@ -378,6 +378,18 @@ _Last updated: 2026-11-30_
   animation can't be sold; ID verification), and the camera frames the whole avatar when an aura is added. No
   particles, animation or post-processing in the preview; the glow is a static emissive tint.
 - Auras still need a phone check: look of each kind and preset, camera framing, glow row, frame rate on a low-end phone.
+- **Roblox-ready export + fuller hair** (no schema change): the export (exportGlb.ts, own glTF writer gltf.ts, PNG
+  encoder png.ts) writes ONE node and mesh named "Handle" (POSITION/NORMAL/TEXCOORD_0, triangles, origin at the
+  attachment, Y up, +Z front, 1 unit = 1 stud), as .glb and a self-contained .gltf (the format the 3D Importer lists).
+  Every piece is welded (merge by distance 0.001 studs, mesh.ts) into a closed shell; new "Closed mesh" check counts open
+  and non-manifold edges and fails only on open edges (0 for every part kind and all 61 presets, tested). Colours are
+  baked into a texture atlas (atlas.ts: one island per part, 4 px apart, 256–1024 px; hair: roots → tips and a light
+  band across each clump, streaks in their own half; auras: core → edge); no vertex colours. Glow parts add a greyscale
+  emissive mask; the note gives EmissiveStrength 0–40 and the 80/500 Robux fees and points to the Accessory Fitting
+  Tool. Hair: the scalp is a superellipsoid (exp 10) that hugs the blocky head; locks are lofted lens-shaped clumps
+  (smooth, tapered to a soft point, even lengths with ±2.5% variation); long/wavy styles use 2–3 staggered rows (crown,
+  mid, under-layer); spikes are chunky lens spikes. Preset versions bumped to 2 (thumbnails re-render). An empty
+  accessory shows a neutral "Add a part to start" badge. Phone check needed: hair look, .gltf import in Studio.
 
 ## Anime-inspired template collection ✅
 - 43 more original starters (library now 100): 17 anime-inspired Shirts (gakuran, haori, shrine-maiden-inspired wrap top,

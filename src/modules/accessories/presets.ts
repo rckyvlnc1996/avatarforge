@@ -102,7 +102,7 @@ function preset(
   return {
     id,
     ...meta,
-    version: meta.version ?? 1,
+    version: meta.version ?? 2,
     design: { attachment, palette, parts: parts.map(([kind, spec], i) => part(id, i, kind, spec)), hairColor: { root: '#3b2416', tip: null, highlight: null }, glowColor: { ...DEFAULT_GLOW_COLOR } },
   };
 }
@@ -118,7 +118,7 @@ function hairPreset(
     id,
     ...rest,
     categories: ['Hair'],
-    version: meta.version ?? 1,
+    version: meta.version ?? 2,
     hair: pick ? { styles, pick } : { styles },
     design: { attachment: 'HairAttachment', palette: { ...DEFAULT_ACCESSORY_PALETTE }, parts: parts.map(([kind, spec], i) => part(id, i, kind, spec)), hairColor, glowColor: { ...DEFAULT_GLOW_COLOR } },
   };
@@ -136,7 +136,7 @@ function auraPreset(
     id,
     ...meta,
     categories: ['Aura'],
-    version: meta.version ?? 1,
+    version: meta.version ?? 2,
     design: {
       attachment,
       palette: { primary: glowColor.edge ?? glowColor.core, secondary: '#f8fafc', accent: glowColor.core },

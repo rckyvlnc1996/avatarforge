@@ -83,6 +83,11 @@ Used by the 3D Accessory Studio (`src/modules/accessories/limits.ts` carries the
 - "You can import meshes in the .fbx, .obj, or .gltf format." The page also mentions that ".gltf and .glb files import
   with a different hierarchy than .fbx files". **GLB support is implied but not listed**, so AvatarForge says "starting
   point" and never "ready". Export guidance (https://create.roblox.com/docs/art/modeling/export-requirements) covers FBX only.
+  AvatarForge therefore also offers a self-contained .gltf next to the GLB. Its export follows the rigid-accessory rules
+  above: one closed mesh named "Handle" (the Accessory's part name), triangles only, colours in a texture (≤ 1024² here,
+  limit 2048²), no vertex colours (Marketplace VertexColor is 1,1,1), and for glowing parts a greyscale emissive mask
+  (EmissiveStrength 0–40 on the Marketplace). glTF's +Z forward is the avatar's front here; the importer's orientation
+  handling isn't documented, so the export note says to turn it in Studio if needed.
 
 ### Publishing: https://create.roblox.com/docs/marketplace/publishing-to-marketplace
 - Accessories must be an Accessory object (the Accessory Fitting Tool converts a Model); items go into a **moderation

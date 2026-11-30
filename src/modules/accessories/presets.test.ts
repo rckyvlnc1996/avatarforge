@@ -154,8 +154,8 @@ describe('creating from a preset', () => {
 describe('preset thumbnails', () => {
   it('are keyed by id and version, and fall back to the flat card without WebGL', async () => {
     const p = preset('star-halo');
-    expect(presetThumbKey(p)).toBe('star-halo@1');
-    expect(presetThumbKey({ ...p, version: 2 })).not.toBe(presetThumbKey(p));
+    expect(presetThumbKey(p)).toBe('star-halo@2');
+    expect(presetThumbKey({ ...p, version: 3 })).not.toBe(presetThumbKey(p));
     // jsdom has no WebGL.
     await expect(presetThumbnail(p)).resolves.toBeNull();
     expect(presetThumbnail(p)).toBe(presetThumbnail(p));

@@ -99,9 +99,27 @@
    each step moves on only after you do it. Try Back, Skip step and Exit, then Resume.
 7. The coach card never covers the highlighted button (it moves to the top when the target or a sheet is low).
 
-## Planned
-- Browser tests (Playwright) for the acceptance journeys run in GitHub Actions, since a phone can't run a headless browser
-  reliably. Next step for the editor (Milestone 4).
+## Browser tests (Playwright, GitHub Actions only)
+A phone can't run a headless browser, so these run only in `.github/workflows/e2e.yml` (every push to `main` and every
+PR). The workflow builds the app with `CI=1` (base `/`), serves `dist/` with `vite preview` and runs Chromium with the
+**Pixel 7** profile (mobile viewport, touch). `npm test` never runs them. On failure the run uploads
+`playwright-report` (HTML report) and `playwright-traces` (traces, screenshots, videos; open a trace with
+`npx playwright show-trace trace.zip` on a computer).
+
+| File (`tests/e2e/`) | What |
+|---|---|
+| `journey-a-first-design.spec.ts` | Journey A: Create → Shirt, Fill → Whole part on front and back, + Add → Text, Saved, reload, reopen from Library: same layers |
+| `journey-b-mobile-editing.spec.ts` | Journey B: real touch (CDP) drag of a colour block, Undo/Redo, two-finger pinch zoom; the page never scrolls or zooms; the move survives a reload |
+| `journey-c-export.spec.ts` | Journey C: Library → editor → Export PNG, checks show, Create PNG file, Save to phone: PNG signature, IHDR 585 × 559, RGBA |
+| `journey-d-offline.spec.ts` | Journey D (device side): service worker serves the app offline; edits made offline survive an offline reload and reconnecting |
+| `smoke.spec.ts` | Every bottom-nav tab loads with no console errors; Templates → Sets → Use this set makes a linked shirt + pants (skipped if the build has no Sets); 3D Accessory → preset → Download GLB has the glTF header |
+
+- Selectors are roles and labels (what a screen reader sees); assertions are web-first or `expect.poll`; no fixed sleeps.
+- Each test gets a fresh browser context, so it owns its IndexedDB data. Tests read the app's IndexedDB
+  (`tests/e2e/helpers.ts`, `storedProjects`) to check what a reload would load; nothing in the app is mocked.
+- Canvas taps use the editor's initial fit view (16 px margin) to turn template coordinates into screen points.
+- On a computer: `npm run build && npx playwright install chromium && npm run test:e2e`.
+- Typechecked by `tsconfig.e2e.json` (part of `npm run typecheck`), linted by `npm run lint`.
 
 ## Manual checks on Android (owner)
 After each deploy, on the phone's Chrome:

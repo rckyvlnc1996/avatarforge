@@ -1,6 +1,6 @@
 import type { ClothingType } from '../core/clothing';
 import { isTextureKind, MAX_BLUR, type GradientLayer, type GradientStop, type ImageAdjust, type ImageLayer, type Layer, type PatternKind, type PatternLayer, type ProjectDocument, type ShapeKind, type ShapeLayer } from '../core/schema';
-import { CANVAS_REGION_ID, CLASSIC_TEMPLATE, faceShortLabel, getRegion, partLabel, usesClassicTemplate, type Rect } from '../templates/geometry';
+import { CANVAS_REGION_ID, CLASSIC_TEMPLATE, faceShortLabel, getRegion, PANTS_WAIST_Y, partLabel, usesClassicTemplate, type Rect } from '../templates/geometry';
 import { adaptiveScale, compositeOp, intersect, layerBounds } from './layerFx';
 import { fontCss, layerCenter } from './layers';
 import { textureTile } from './textures';
@@ -602,9 +602,63 @@ export function drawTemplateGuide(ctx: Ctx, clothing: ClothingType, canvas: { wi
   ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(partLabel('torso', clothing).toUpperCase(), 470, 40);
+  if (clothing === 'pants') drawPantsWaistGuide(ctx, px);
+  else ctx.fillText(partLabel('torso', clothing).toUpperCase(), 470, 40);
   ctx.fillText(partLabel('right', clothing).toUpperCase(), 117, 520);
   ctx.fillText(partLabel('left', clothing).toUpperCase(), 470, 520);
+  ctx.restore();
+}
+
+export const PANTS_TORSO_LABEL = 'Waist & belt area';
+export const PANTS_TORSO_NOTE = '(optional — your shirt covers the top)';
+
+/**
+ * Pants guide: the torso block is only the waist & belt area. Above the waistline (and the shoulders face) is dimmed
+ * and hatched, the waistline is marked, and the legs stay fully emphasised.
+ */
+function drawPantsWaistGuide(ctx: Ctx, px: number) {
+  ctx.save();
+  const above = CLASSIC_TEMPLATE.regions
+    .filter((r) => r.part === 'torso' && r.face !== 'D')
+    .map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.face === 'U' ? r.h : PANTS_WAIST_Y - r.y }));
+  ctx.beginPath();
+  for (const r of above) ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.fillStyle = 'rgba(20, 18, 31, 0.6)';
+  ctx.fill();
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 1.5 * px;
+  ctx.beginPath();
+  for (let x = 120; x < 620; x += 12) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x - 280, 280);
+  }
+  ctx.stroke();
+  ctx.restore();
+  ctx.save();
+  const sides = CLASSIC_TEMPLATE.regions.filter((r) => r.part === 'torso' && r.face !== 'U' && r.face !== 'D');
+  const x1 = Math.min(...sides.map((r) => r.x));
+  const x2 = Math.max(...sides.map((r) => r.x + r.w));
+  ctx.setLineDash([8 * px, 5 * px]);
+  ctx.lineWidth = 2 * px;
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.95)';
+  ctx.beginPath();
+  ctx.moveTo(x1, PANTS_WAIST_Y);
+  ctx.lineTo(x2, PANTS_WAIST_Y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 18px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+  ctx.fillText(PANTS_TORSO_LABEL.toUpperCase(), 472, 30);
+  ctx.font = '600 12px system-ui, sans-serif';
+  ctx.fillText(PANTS_TORSO_NOTE, 472, 52);
+  ctx.font = `700 ${Math.max(10, 11 * px)}px system-ui, sans-serif`;
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.95)';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('waistline', x1 + 2, PANTS_WAIST_Y - 2);
   ctx.restore();
 }
 

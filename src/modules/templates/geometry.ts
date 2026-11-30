@@ -162,3 +162,30 @@ export function clipTargets(clothing: ClothingType, canvas: { width: number; hei
   }
   return CLASSIC_TEMPLATE.regions.map((reg) => ({ id: reg.id, label: regionLabel(reg, clothing), rect: { x: reg.x, y: reg.y, w: reg.w, h: reg.h } }));
 }
+
+// ---------- pants waist area ----------
+
+/**
+ * Roblox Pants use the same template as Shirts, so a Pants image also paints the torso. On a real avatar the shirt
+ * covers the top of it, and pants that put tees, collars or graphics there look like a shirt mixed in. Pants keep
+ * the torso to the waist & belt area: the lower ~32% of each torso side face (Front, Back, Left, Right) plus the
+ * whole Down face. Everything above the waistline stays transparent (the shirt or skin shows there).
+ */
+export const PANTS_WAIST_FRACTION = 0.32;
+const TORSO_F = CLASSIC_TEMPLATE.regions.find((r) => r.id === 'torso-F')!;
+/** Canvas y of the pants waistline: top edge of the waist & belt band on the torso side faces. */
+export const PANTS_WAIST_Y = TORSO_F.y + Math.round(TORSO_F.h * (1 - PANTS_WAIST_FRACTION));
+
+/** The part of a template face pants may paint: the waist band on torso sides, Down whole, Up none, legs whole. */
+export function pantsAllowedRect(region: TemplateRegion): Rect | null {
+  if (region.part !== 'torso' || region.face === 'D') return { x: region.x, y: region.y, w: region.w, h: region.h };
+  if (region.face === 'U') return null;
+  return { x: region.x, y: PANTS_WAIST_Y, w: region.w, h: region.y + region.h - PANTS_WAIST_Y };
+}
+
+/** True when (x, y) lies on a torso face above the pants waistline (or on the torso Up face). */
+export function abovePantsWaist(x: number, y: number): boolean {
+  const r = regionAt(x, y);
+  if (!r || r.part !== 'torso') return false;
+  return r.face === 'U' || (r.face !== 'D' && y < PANTS_WAIST_Y);
+}

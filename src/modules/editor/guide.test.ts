@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { drawTemplateGuide, TSHIRT_GUIDE_HINT } from './render';
+import { PANTS_WAIST_Y } from '../templates/geometry';
+import { drawTemplateGuide, PANTS_TORSO_LABEL, PANTS_TORSO_NOTE, TSHIRT_GUIDE_HINT } from './render';
 
 /** Records method calls (name + args) on a fake 2D context. */
 function recorder() {
@@ -29,5 +30,24 @@ describe('template guide', () => {
     expect(Math.min(...xs)).toBeLessThan(0);
     expect(Math.max(...xs)).toBeGreaterThan(512);
     expect(calls.some((c) => c.op === 'strokeRect')).toBe(true);
+  });
+
+  it('Pants: the torso block is labelled as the optional waist & belt area, with a waistline', () => {
+    const { ctx, calls } = recorder();
+    drawTemplateGuide(ctx, 'pants', { width: 585, height: 559 }, 1);
+    const texts = calls.filter((c) => c.op === 'fillText').map((c) => c.args[0]);
+    expect(texts).toContain(PANTS_TORSO_LABEL.toUpperCase());
+    expect(texts).toContain(PANTS_TORSO_NOTE);
+    expect(PANTS_TORSO_NOTE).toMatch(/optional — your shirt covers the top/);
+    expect(texts).not.toContain('TORSO');
+    expect(calls.some((c) => c.op === 'moveTo' && c.args[1] === PANTS_WAIST_Y)).toBe(true);
+  });
+
+  it('Shirt: the torso keeps its plain label and no waistline', () => {
+    const { ctx, calls } = recorder();
+    drawTemplateGuide(ctx, 'shirt', { width: 585, height: 559 }, 1);
+    const texts = calls.filter((c) => c.op === 'fillText').map((c) => c.args[0]);
+    expect(texts).toContain('TORSO');
+    expect(texts).not.toContain(PANTS_TORSO_LABEL.toUpperCase());
   });
 });

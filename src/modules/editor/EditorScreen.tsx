@@ -11,7 +11,7 @@ import { ForgeAiComingSoonSheet } from '../ai/ComingSoon';
 import { BottomSheet, Button, ConfirmDialog, EmptyState, Spinner, useToast } from '../shared/ui';
 import { useProjectList, useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
 import { outfitMembers } from '../core/product';
-import { CANVAS_REGION_ID, clipTargets, placementTargets, regionAt, regionLabel, usesClassicTemplate } from '../templates/geometry';
+import { CANVAS_REGION_ID, clipTargets, pantsAllowedRect, placementTargets, regionAt, regionLabel, usesClassicTemplate } from '../templates/geometry';
 import { AssetCache, saveCanvasAsset } from './assets';
 import { EditorCanvas, type PaintTarget } from './EditorCanvas';
 import { commitPaint } from './paintCommit';
@@ -76,6 +76,8 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
   const [recent, setRecent] = useState<string[]>([]);
   const [size, setSize] = useState(8);
   const [fillMode, setFillMode] = useState<FillMode>(classic ? 'part' : 'area');
+  /** Pants: Whole part fills only the waist & belt area of torso faces unless this is on. */
+  const [fillWholeFace, setFillWholeFace] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(true);
   const [preview, setPreview] = useState(false);
@@ -208,13 +210,18 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         toast.show('Tap inside one of the outlined parts (front, back, sleeves…).');
         return;
       }
+      const area = d.clothingType === 'pants' && !fillWholeFace ? pantsAllowedRect(region) : region;
+      if (!area) {
+        toast.show('That’s the top of the shoulders: on pants your shirt covers it. Turn on “Whole face” to fill it anyway.');
+        return;
+      }
       const existing = d.layers.find((l) => l.type === 'fill' && l.regionId === region.id);
       if (existing) {
         commitLayers((layers) => updateLayer(layers, existing.id, { color, visible: true } as Partial<Layer>));
         setSelectedId(existing.id);
       } else {
         // Part colours sit at the bottom so drawings, text and images stay on top of them.
-        const layer = makeFill(color, { x: region.x, y: region.y, width: region.w, height: region.h }, regionLabel(region, d.clothingType), region.id);
+        const layer = makeFill(color, { x: area.x, y: area.y, width: area.w, height: area.h }, regionLabel(region, d.clothingType), region.id);
         commitLayers((layers) => [layer, ...layers]);
         setSelectedId(layer.id);
       }
@@ -625,6 +632,11 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
                 {classic && (
                   <button type="button" className="af-chip" aria-pressed={fillMode === 'part'} onClick={() => setFillMode('part')}>
                     Whole part
+                  </button>
+                )}
+                {classic && doc.clothingType === 'pants' && fillMode === 'part' && (
+                  <button type="button" className="af-chip" aria-pressed={fillWholeFace} onClick={() => setFillWholeFace((v) => !v)} title="Off: torso faces fill only up to the waistline">
+                    Whole face
                   </button>
                 )}
                 <button type="button" className="af-chip" aria-pressed={fillMode === 'area'} onClick={() => setFillMode('area')}>

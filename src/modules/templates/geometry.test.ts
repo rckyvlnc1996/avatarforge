@@ -63,3 +63,17 @@ describe('classic template geometry (official Roblox layout)', () => {
     expect(partBounds('right')).toEqual({ x: 19, y: 289, w: 262, h: 260 });
   });
 });
+
+describe('pants waist area', () => {
+  it('keeps the lower ~32% of torso sides, the whole Down face and the legs; nothing of the Up face', async () => {
+    const { pantsAllowedRect, PANTS_WAIST_Y, abovePantsWaist } = await import('./geometry');
+    const f = getRegion('torso-F')!;
+    expect(PANTS_WAIST_Y).toBe(f.y + 87);
+    expect(pantsAllowedRect(f)).toEqual({ x: f.x, y: PANTS_WAIST_Y, w: f.w, h: f.y + f.h - PANTS_WAIST_Y });
+    expect(pantsAllowedRect(getRegion('torso-U')!)).toBeNull();
+    expect(pantsAllowedRect(getRegion('torso-D')!)).toMatchObject({ h: 64 });
+    expect(pantsAllowedRect(getRegion('left-F')!)).toMatchObject({ h: 128 });
+    expect(abovePantsWaist(f.x + 5, f.y + 5)).toBe(true);
+    expect(abovePantsWaist(f.x + 5, PANTS_WAIST_Y + 1)).toBe(false);
+  });
+});

@@ -93,3 +93,21 @@
 }
 .af-preview-check { min-height: var(--touch); }
 .af-preview-check input { width: 24px; height: 24px; accent-color: var(--primary-2); }
+
+/* Body shape (Roblox body scales) */
+.af-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-2);
+}
+.af-preview-body-title { margin: 0; font-size: var(--text-md); }
+.af-preview-note { padding: var(--space-2); border-radius: var(--radius-md); background: var(--primary-soft); }
+.af-preview-slider { display: flex; flex-direction: column; gap: var(--space-1); }
+.af-preview-slider-head { display: flex; justify-content: space-between; gap: var(--space-2); }
+.af-preview-slider input[type='range'] { width: 100%; min-height: var(--touch); accent-color: var(--primary-2); }
+.af-preview-slider input[type='range']:disabled { opacity: 0.4; }
+.af-preview-off { opacity: 0.6; }

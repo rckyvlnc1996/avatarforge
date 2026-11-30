@@ -1,3 +1,4 @@
+import type { AccessoryAttachment } from '../core/schema';
 import { CLASSIC_TEMPLATE, getRegion, type Face, type Part, type Rect } from '../templates/geometry';
 import type { FaceRects, Vec3 } from './uv';
 
@@ -187,17 +188,8 @@ export function attachmentPoints(d: RigDims): Record<AttachmentName, Vec3> {
   };
 }
 
-export type AttachmentName =
-  | 'HatAttachment'
-  | 'HairAttachment'
-  | 'FaceFrontAttachment'
-  | 'NeckAttachment'
-  | 'LeftShoulderAttachment'
-  | 'RightShoulderAttachment'
-  | 'BodyFrontAttachment'
-  | 'BodyBackAttachment'
-  | 'WaistFrontAttachment'
-  | 'WaistBackAttachment';
+/** Roblox attachment names AvatarForge places accessories on (core/schema.ts). */
+export type AttachmentName = AccessoryAttachment;
 
 /** Attachments on the head: they follow the head's size (Roblox: HeadScale scales head accessories). */
 export const HEAD_ATTACHMENTS: ReadonlySet<AttachmentName> = new Set(['HatAttachment', 'HairAttachment', 'FaceFrontAttachment']);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CLOTHING_TYPES } from '../core/clothing';
 import { emitAppEvent } from '../core/events';
@@ -8,9 +8,15 @@ import { useProjectList } from '../shared/useProjects';
 import { Button, Spinner, useToast } from '../shared/ui';
 import { composeLegs, composeUpper, drawHead, drawOrientationTexture, TEX_H, TEX_W, type Outfit } from './compose';
 import { hasWebGL, renderProjectFlat, snapshotCanvas } from './flatten';
+import type { WornAccessory } from './accessoryObject';
+import { clampScales, DEFAULT_SCALES, dimsForScales, type AvatarScales } from './avatarScales';
+import { BodyScalePanel } from './BodyScalePanel';
 import { HEAD_TEXTURE_SIZE, type RigType } from './rig';
 import type { AvatarScene, LightingPreset, ViewPreset } from './scene';
 import './preview.css';
+
+/** Accessories worn at once in the preview (keeps low-end phones smooth). */
+const MAX_WORN = 3;
 
 export const PREVIEW_DISCLAIMER = 'Preview only — Roblox may render clothing slightly differently.';
 
@@ -33,10 +39,12 @@ interface Prefs {
   skin: string;
   background: string;
   lighting: LightingPreset;
+  /** Roblox body scales (R15 only), clamped to the verified ranges. */
+  scales: AvatarScales;
 }
 
 const PREFS_KEY = 'af.preview';
-const DEFAULT_PREFS: Prefs = { rig: 'R6', skin: SKINS[1]!, background: BACKGROUNDS[0]!, lighting: 'soft' };
+const DEFAULT_PREFS: Prefs = { rig: 'R6', skin: SKINS[1]!, background: BACKGROUNDS[0]!, lighting: 'soft', scales: DEFAULT_SCALES };
 
 function loadPrefs(): Prefs {
   try {
@@ -47,6 +55,7 @@ function loadPrefs(): Prefs {
       skin: typeof raw.skin === 'string' ? raw.skin : DEFAULT_PREFS.skin,
       background: typeof raw.background === 'string' ? raw.background : DEFAULT_PREFS.background,
       lighting: raw.lighting === 'studio' || raw.lighting === 'dark' ? raw.lighting : 'soft',
+      scales: clampScales(raw.scales),
     };
   } catch {
     return DEFAULT_PREFS;
@@ -88,6 +97,12 @@ export function AvatarPreview({ doc, liveDesign, onClose, initialPairId, inline 
   // Only the project currently picked counts (a stale one is ignored while the new one loads).
   const pair = loadedPair && loadedPair.id === pairId ? loadedPair : null;
   const [busy, setBusy] = useState(false);
+  const [bodyOpen, setBodyOpen] = useState(false);
+  /** Accessory projects worn in the preview (up to MAX_WORN). */
+  const [accIds, setAccIds] = useState<string[]>([]);
+  const wornRef = useRef(new Map<string, WornAccessory>());
+  const dims = useMemo(() => dimsForScales(prefs.rig, prefs.scales), [prefs.rig, prefs.scales]);
+  const dimsRef = useRef(dims);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<AvatarScene | null>(null);
@@ -207,8 +222,54 @@ export function AvatarPreview({ doc, liveDesign, onClose, initialPairId, inline 
   }, [status.kind, design, pair, orientation, prefs.skin, doc.clothingType]);
 
   useEffect(() => {
-    if (status.kind === 'ready') sceneRef.current?.setRig(prefs.rig);
-  }, [status.kind, prefs.rig]);
+    dimsRef.current = dims;
+    if (status.kind !== 'ready') return;
+    sceneRef.current?.setRig(prefs.rig, dims);
+    for (const w of wornRef.current.values()) w.fit(dims);
+  }, [status.kind, prefs.rig, dims]);
+
+  // Accessories from the 3D Accessory Studio follow their attachment when the body changes shape.
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (status.kind !== 'ready' || !scene) return;
+    const worn = wornRef.current;
+    for (const [id, w] of worn) {
+      if (accIds.includes(id)) continue;
+      scene.removeObject(w.object);
+      w.dispose();
+      worn.delete(id);
+    }
+    let alive = true;
+    for (const id of accIds) {
+      if (worn.has(id)) continue;
+      Promise.all([getProject(id), import('./accessoryObject')])
+        .then(([p, mod]) => {
+          if (!alive || worn.has(id) || !sceneRef.current) return;
+          const w = p?.accessory ? mod.wearAccessory(p.accessory) : null;
+          if (!w) {
+            toast.show('That accessory has no visible parts yet.');
+            setAccIds((ids) => ids.filter((x) => x !== id));
+            return;
+          }
+          w.fit(dimsRef.current);
+          worn.set(id, w);
+          sceneRef.current.addObject(w.object);
+        })
+        .catch(() => alive && toast.show('Couldn’t load that accessory.'));
+    }
+    return () => {
+      alive = false;
+    };
+  }, [status.kind, accIds, toast]);
+
+  // The scene is gone after unmount; free the accessories' GPU data too.
+  useEffect(() => {
+    const worn = wornRef.current;
+    return () => {
+      for (const w of worn.values()) w.dispose();
+      worn.clear();
+    };
+  }, []);
   useEffect(() => {
     if (status.kind === 'ready') sceneRef.current?.setBackground(prefs.background);
   }, [status.kind, prefs.background]);
@@ -250,7 +311,10 @@ export function AvatarPreview({ doc, liveDesign, onClose, initialPairId, inline 
   };
 
   const set = <K extends keyof Prefs>(key: K, value: Prefs[K]) => setPrefs((p) => ({ ...p, [key]: value }));
-  const candidates = projects.status === 'ready' ? projects.data.filter((p) => p.id !== doc.id && p.clothingType !== doc.clothingType && !p.metadata.archived) : [];
+  const candidates = projects.status === 'ready' ? projects.data.filter((p) => p.projectType !== 'accessory' && p.id !== doc.id && p.clothingType !== doc.clothingType && !p.metadata.archived) : [];
+  const accessories = projects.status === 'ready' ? projects.data.filter((p) => p.projectType === 'accessory' && !p.metadata.archived) : [];
+  const toggleAccessory = (id: string) =>
+    setAccIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ids.length >= MAX_WORN ? ids : [...ids, id]));
   const ready = status.kind === 'ready';
 
   const view = (
@@ -313,8 +377,29 @@ export function AvatarPreview({ doc, liveDesign, onClose, initialPairId, inline 
                 {r === 'R6' ? 'Classic (R6)' : 'Jointed (R15)'}
               </button>
             ))}
+            <button type="button" className="af-chip" aria-expanded={bodyOpen} aria-controls="af-preview-body" onClick={() => setBodyOpen((o) => !o)}>
+              Shape {bodyOpen ? '▾' : '▸'}
+            </button>
           </div>
         </div>
+        {bodyOpen && (
+          <div id="af-preview-body">
+            <BodyScalePanel rig={prefs.rig} scales={prefs.scales} onChange={(v) => set('scales', clampScales(v))} onUseR15={() => set('rig', 'R15')} />
+          </div>
+        )}
+
+        {accessories.length > 0 && (
+          <div className="af-preview-row">
+            <span className="small muted">Accessories</span>
+            <div className="af-chips" role="group" aria-label="Wear accessories">
+              {accessories.map((p) => (
+                <button key={p.id} type="button" className="af-chip" aria-pressed={accIds.includes(p.id)} disabled={!ready || (!accIds.includes(p.id) && accIds.length >= MAX_WORN)} onClick={() => toggleAccessory(p.id)}>
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="af-preview-row">
           <span className="small muted">Skin</span>

@@ -417,17 +417,22 @@ _Last updated: 2026-11-30_
 - T-shirts get no shading: they are transparent decals, so a shade layer would tint the shirt instead of the graphic.
 - Preview cache version bumped to 4. Needs a phone check of the look at avatar scale.
 
-### Phase 2: renderer detail features (proposal, not started)
-Ranked by how much depth they would add per layer:
-1. Layer blend modes (`multiply`, `screen`, `overlay`, `soft-light`) via `globalCompositeOperation`: real Multiply
-   shading that tracks any recolour exactly, instead of the alpha-black approximation and brightness-based strengths.
-2. Clip a layer to the layer below (alpha clipping / "clip to shape"): shading and sheen that follow pockets, graphics
-   and T-shirt decals; would also allow T-shirt shading.
-3. Multi-stop gradients plus an elliptical radial (centre, radii, falloff): one layer for a dark-light-dark face
-   roll-off instead of two edge bands; soft spots without hard edges.
-4. Soft edges / blur (`ctx.filter = blur()`, or a feather amount on shapes): tapered soft folds and drop shadows.
-5. Dashed strokes (`setLineDash`) on lines and shape outlines, plus a polyline/path shape: stitched curves
-   (J-stitch fly, curved pocket seams, round collars) in one layer.
-6. Procedural noise / fabric texture pattern kinds (noise, twill, rib, knit V, herringbone) with an offset/phase field,
-   so textures stay one layer and seams can be aligned across faces.
-7. Layer groups (collapse, hide, lock as one) so beginners see "Details" as a single row.
+### Phase 2: renderer detail features (done, schema v9)
+All optional layer fields; absent = the old behaviour, so v8 projects render exactly as before (migration 8 → 9 is a
+no-op bump). One renderer (`editor/render.ts`) draws the editor, export PNG, 3D preview textures and thumbnails.
+1. Blend modes `blend`: normal, multiply, screen, overlay, soft-light, darken, lighten (globalCompositeOperation).
+2. Clipping `clip`: 'layer' (nearest unclipped layer below, like a clipping mask) or 'design' (everything below, not
+   the background; normal blend uses one `source-atop` draw, other blends a bounds-limited scratch + destination-in).
+   Designs with 'design' clips draw the background last (destination-over).
+3. Gradients: extra `stops` (up to 6, hex only) and the 'elliptical' kind (radial stretched to the box).
+4. Soft edge `blur` (≤ 16 px): vector layers are rasterised once (ctx.filter, or a downscale/upscale fallback where
+   unsupported) and cached by layer object in a 6 MP LRU; images/paint use ctx.filter where supported.
+5. Shape `dash` {on, off} for stitching (butt caps).
+6. Seeded fabric textures (pattern kinds noise, twill, rib, weave, grain, `seed`): deterministic, seamless alpha tiles
+   (`editor/textures.ts`), generated once per kind/size/seed and cached; added at 18% opacity.
+7. Layer `group` {id, name}: consecutive members collapse into one row in the layers panel (hide/lock as one).
+8. `adaptive`: opacity × 0.72 (white) … 1.44 (black) from the colour structurally under the layer (`editor/layerFx.ts`).
+Advanced mode → layer sheet → "Blend and effects", plus gradient middle colours, dashed lines and texture seed.
+The detail kit now uses clipped adaptive Multiply shading / Screen highlights, blurred folds, real dashed stitching
+and texture fabrics, all in one "Shading & details" group (template preview cache v5).
+Not done: polyline/path shape, texture offset/phase.

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyPalette } from '../core/palette';
-import type { GradientLayer, Layer, PatternLayer, ShapeLayer } from '../core/schema';
+import type { GradientLayer, Layer, ShapeLayer } from '../core/schema';
 import { builder, region, SHADE, SHINE } from './builders';
-import { bothLimbsBand, crease, overlapShadows, detailLayers, inferDetail, innerFace, limbShade, MAX_TEMPLATE_LAYERS, seam, shadeGrad, toneFor } from './detailKit';
+import { bothLimbsBand, crease, DETAIL_GROUP_NAME, overlapShadows, detailLayers, inferDetail, innerFace, limbShade, MAX_TEMPLATE_LAYERS, seam, shadeGrad, toneFor } from './detailKit';
 import { STARTER_TEMPLATES, templateLayers } from './library';
 
 const b = builder({ primary: '#3355aa', secondary: '#ffffff', accent: '#ff0066' });
@@ -30,11 +30,19 @@ describe('detail kit geometry', () => {
     expect(band.x + band.w).toBe(region('left-R').x + region('left-R').w);
   });
 
-  it('draws stitched seams as one dashed pattern centred on the line', () => {
-    const v = seam(b, 197, 74, 128, 'v', 'side') as PatternLayer;
-    expect(v).toMatchObject({ type: 'pattern', pattern: 'stripes', size: 4, angle: 0, x: 195.5, width: 3, height: 128, locked: true, name: 'Stitching · side' });
-    const h = seam(b, 165, 196, 390, 'h', 'hem', 2) as PatternLayer;
-    expect(h).toMatchObject({ angle: 90, y: 195, height: 2, width: 390 });
+  it('draws stitched seams as one real dashed line on the seam, clipped to the clothing', () => {
+    const v = seam(b, 197, 74, 128, 'v', 'side') as ShapeLayer;
+    expect(v).toMatchObject({ type: 'shape', shape: 'line', x: 197, y: 74, width: 0, height: 128, dash: { on: 2, off: 2 }, clip: 'design', locked: true, name: 'Stitching · side' });
+    const h = seam(b, 165, 196, 390, 'h', 'hem', 2) as ShapeLayer;
+    expect(h).toMatchObject({ x: 165, y: 196, height: 0, width: 390, strokeWidth: 1 });
+  });
+
+  it('shades with clipped, adaptive Multiply and highlights with Screen; folds are soft', () => {
+    expect(shadeGrad(b, region('torso-R'), 'r', 0, 0.3)).toMatchObject({ blend: 'multiply', clip: 'design', adaptive: true });
+    const [fold, shine] = crease(b, 100, 100, 40, 10, 'x', 0.3, 0.15);
+    expect(fold).toMatchObject({ blend: 'multiply', adaptive: true });
+    expect(fold!.blur).toBeGreaterThan(0);
+    expect(shine).toMatchObject({ blend: 'screen', clip: 'design' });
   });
 
   it('puts the highlight of a fold just above the fold', () => {
@@ -105,6 +113,9 @@ describe('detail pass on the library', () => {
       const first = layers.findIndex((l) => l.name === 'Shading · right sleeve turn' || l.name === 'Shading · right leg turn' || l.name.startsWith('Fabric · '));
       expect(first).toBeGreaterThan(0);
       expect(layers.slice(first).every(isDetail)).toBe(true);
+      // …and is one collapsible group.
+      expect(new Set(layers.slice(first).map((l) => l.group?.name))).toEqual(new Set([DETAIL_GROUP_NAME]));
+      expect(layers.slice(0, first).some((l) => l.group)).toBe(false);
     });
   }
 

@@ -1,23 +1,28 @@
 import type { ClothingType } from '../core/clothing';
-import type { Layer } from '../core/schema';
+import { newId, type Layer } from '../core/schema';
 import { clearOf, locked, region, SHADE, SHINE, type Builder, type Limb } from './builders';
 import { CLASSIC_TEMPLATE, getRegion, regionAt, type Face, type Rect } from './geometry';
 
 /**
- * Detail kit: depth, folds, stitching and fabric feel for the starter templates, built only from the existing layer
- * types (gradients, patterns, shapes). `detailLayers` adds a shading pass on top of every Shirt/Pants template.
+ * Detail kit: depth, folds, stitching and fabric feel for the starter templates. `detailLayers` adds a shading pass on
+ * top of every Shirt/Pants template, grouped as "Shading & details" so it collapses to one row in the layers panel.
+ *
+ * Renderer features used (schema v9): shading is real Multiply and highlights Screen, both clipped to the clothing
+ * below (clip 'design', so nothing spills onto the background or unused template areas) and adaptive (strength follows
+ * the actual colour underneath at render time, so recolouring light ↔ dark keeps the depth); folds are blurred soft
+ * strokes; stitching is a real dashed line; fabrics are seeded procedural textures (twill, rib, noise, weave, grain).
  *
  * How it is shaded (after the Roblox 2D-clothing shading guides: devforum.roblox.com/t/1469377 "In-depth shading
  * tutorial", /781861 "Clothing design tips", /805431 "Paint.NET basic clothing", ScenicRose's /1386999 and /1575660,
  * /2391959, /783710, /729342, and bloxlux.com/templates/roblox-shading-template):
  * - Shading goes ON TOP of the base colours and graphics (so folds run over prints), highlights above it, stitching last.
- * - Multiply is approximated with a hue-shifted near-black (SHADE) at low alpha: ~0.18 on white/pastel bases,
- *   ~0.25 on bright, ~0.3 on mid/dark, ~0.36 on black (where highlights are raised too). Highlights are a warm white
- *   (SHINE) at 0.10–0.20. Gradients fade to the same tint at alpha 0, so recolouring a role keeps the depth.
+ * - Shading multiplies a hue-shifted near-black (SHADE): ~0.25 on a mid-tone, which adaptive strength turns into
+ *   ~0.18 on white/pastel and ~0.36 on black (as the guides recommend). Highlights screen a warm white (SHINE) at
+ *   ~0.14 on a mid-tone. Gradients fade to the same tint at alpha 0.
  * - Light comes from above-front: Up faces and shoulders lighter, Down faces, hems, underarms and the back darker. Each
  *   limb's inner face (right limb L, left limb R) is darkest, then back, outer side, front.
- * - Folds are tapered strokes (thin rotated ellipses) with a highlight just above each one; stitching is 2px dashes
- *   at ~30% on a faint light seam line, touching the seam; folds and bands sit at the same height on every side face.
+ * - Folds are soft tapered strokes (thin blurred ellipses) with a highlight just above each one; stitching is 2px
+ *   dashes at ~35%, touching the seam; folds and bands sit at the same height on every side face.
  * Every layer here is locked and named "Shading · …", "Highlight · …", "Fold · …", "Stitching · …" or "Fabric · …".
  */
 
@@ -87,7 +92,7 @@ function luminance(hex: string): number {
   return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
 }
 
-/** Shading and highlight alpha for a base colour (approximates Multiply / Screen at the guides' strengths). */
+/** Shading and highlight alpha for a base colour at the guides' strengths (what adaptive strength reproduces at render time). */
 export function toneFor(base: string): { shade: number; shine: number } {
   const l = luminance(base);
   if (l > 0.6) return { shade: 0.18, shine: 0.1 };
@@ -96,7 +101,16 @@ export function toneFor(base: string): { shade: number; shine: number } {
   return { shade: 0.36, shine: 0.2 };
 }
 
+/** Shading/highlight strength on a mid-tone; adaptive layers scale it to the real colour underneath. */
+export const MID_TONE = { shade: 0.25, shine: 0.14 } as const;
+
 // ---------- primitives (all locked) ----------
+
+/** Shading look: Multiply, clipped to the clothing below, adaptive strength. */
+export const asShade = <L extends Layer>(l: L): L => ({ ...l, blend: 'multiply', clip: 'design', adaptive: true });
+/** Highlight look: Screen, clipped to the clothing below, adaptive strength. */
+export const asShine = <L extends Layer>(l: L): L => ({ ...l, blend: 'screen', clip: 'design', adaptive: true });
+const fx = (color: string) => (color.toLowerCase().startsWith(SHINE) ? asShine : asShade);
 
 interface DetailOpts {
   clip?: string;
@@ -105,13 +119,13 @@ interface DetailOpts {
 
 /** Soft shadow: SHADE at `alpha` on the side the gradient angle starts from, fading to clear (0° = from the left, 90° = from the top). */
 export const shadeGrad = (b: Builder, rect: Rect, name: string, angle: number, alpha: number, o: DetailOpts = {}) =>
-  locked(b.gradient(rect, SHADE, clearOf(SHADE), `Shading · ${name}`, { angle, opacity: alpha, clip: o.clip, kind: o.kind }));
+  asShade(locked(b.gradient(rect, SHADE, clearOf(SHADE), `Shading · ${name}`, { angle, opacity: alpha, clip: o.clip, kind: o.kind })));
 
 /** Soft highlight, same convention as shadeGrad. */
 export const shineGrad = (b: Builder, rect: Rect, name: string, angle: number, alpha: number, o: DetailOpts = {}) =>
-  locked(b.gradient(rect, SHINE, clearOf(SHINE), `Highlight · ${name}`, { angle, opacity: alpha, clip: o.clip, kind: o.kind }));
+  asShine(locked(b.gradient(rect, SHINE, clearOf(SHINE), `Highlight · ${name}`, { angle, opacity: alpha, clip: o.clip, kind: o.kind })));
 
-const tint = (b: Builder, rect: Rect, color: `#${string}`, name: string, alpha: number) => locked(b.fill(rect, color, name, { opacity: alpha }));
+const tint = (b: Builder, rect: Rect, color: `#${string}`, name: string, alpha: number) => fx(color)(locked(b.fill(rect, color, name, { opacity: alpha })));
 
 /**
  * A fold: a tapered dark stroke centred on (x, y) along `angle` degrees, with a thinner highlight just above it.
@@ -124,23 +138,24 @@ export function crease(b: Builder, x: number, y: number, len: number, angle: num
   const nx = Math.sin(a) * (Math.cos(a) >= 0 ? 1 : -1);
   const ny = -Math.abs(Math.cos(a));
   const out: Layer[] = [
-    locked(b.shape('ellipse', { x: x - len / 2, y: y - t / 2, w: len, h: t }, SHADE, `Fold · ${name}`, { rotation: angle, opacity: Math.min(0.6, shade * 1.5), clip })),
+    { ...asShade(locked(b.shape('ellipse', { x: x - len / 2, y: y - t / 2, w: len, h: t }, SHADE, `Fold · ${name}`, { rotation: angle, opacity: Math.min(0.6, shade * 1.7), clip }))), blur: 1.5 },
   ];
   if (shine > 0) {
     const hx = x + nx * 4;
     const hy = y + ny * 4;
-    out.push(locked(b.shape('ellipse', { x: hx - len * 0.4, y: hy - 1.5, w: len * 0.8, h: 3 }, SHINE, `Highlight · ${name}`, { rotation: angle, opacity: Math.min(0.5, shine * 1.6), clip })));
+    out.push({ ...asShine(locked(b.shape('ellipse', { x: hx - len * 0.4, y: hy - 1.5, w: len * 0.8, h: 3 }, SHINE, `Highlight · ${name}`, { rotation: angle, opacity: Math.min(0.5, shine * 1.8), clip }))), blur: 1 });
   }
   return out;
 }
 
 /**
- * Stitched seam: 2px dashes (~30%) on a faint light seam line, as ONE pattern layer. `axis` 'h' runs left→right from
- * (x, y), 'v' runs top→bottom. The line is centred on the given coordinate.
+ * Stitched seam: a real dashed line (2px dashes, 2px gaps, ~35%), clipped to the clothing so it never crosses unused
+ * template areas. `axis` 'h' runs left→right from (x, y), 'v' runs top→bottom; `width` is the stitch thickness × 2.
  */
 export function seam(b: Builder, x: number, y: number, len: number, axis: 'h' | 'v', name: string, width = 3): Layer {
-  const rect = axis === 'h' ? { x, y: y - width / 2, w: len, h: width } : { x: x - width / 2, y, w: width, h: len };
-  return locked(b.pattern(rect, 'stripes', `${SHADE}4d`, `${SHINE}1f`, 4, `Stitching · ${name}`, { angle: axis === 'h' ? 90 : 0 }));
+  const [x2, y2] = axis === 'h' ? [x + len, y] : [x, y + len];
+  const l = locked(b.line(x, y, x2, y2, SHADE, Math.max(1, width / 2), `Stitching · ${name}`, { opacity: 0.35 }));
+  return { ...l, dash: { on: 2, off: 2 }, clip: 'design', adaptive: true };
 }
 
 // ---------- construction details (template-facing, recolourable parts stay unlocked) ----------
@@ -148,7 +163,7 @@ export function seam(b: Builder, x: number, y: number, len: number, axis: 'h' | 
 /** Drop shadow + inner top shade + stitched top hem for a patch pocket (draw the pocket itself first). */
 export function pocketDepth(b: Builder, p: Rect, name: string, clip?: string): Layer[] {
   return [
-    locked(b.fill({ x: p.x + 2, y: p.y + p.h, w: p.w, h: 2 }, SHADE, `Shading · ${name} drop`, { opacity: 0.28, clip })),
+    { ...asShade(locked(b.fill({ x: p.x + 2, y: p.y + p.h, w: p.w, h: 2 }, SHADE, `Shading · ${name} drop`, { opacity: 0.28, clip }))), blur: 1 },
     shadeGrad(b, { x: p.x, y: p.y, w: p.w, h: Math.min(12, p.h / 2) }, `${name} opening`, 90, 0.3, { clip }),
     seam(b, p.x + 2, p.y + 4, p.w - 4, 'h', `${name} hem`, 2),
   ];
@@ -157,7 +172,7 @@ export function pocketDepth(b: Builder, p: Rect, name: string, clip?: string): L
 /** Pocket flap with a shadow under it (flap in `color`). */
 export function pocketFlap(b: Builder, p: Rect, color: Parameters<Builder['fill']>[1], name: string, clip?: string): Layer[] {
   return [
-    locked(b.fill({ x: p.x, y: p.y + p.h, w: p.w, h: 4 }, SHADE, `Shading · ${name} shadow`, { opacity: 0.3, clip })),
+    { ...asShade(locked(b.fill({ x: p.x, y: p.y + p.h, w: p.w, h: 4 }, SHADE, `Shading · ${name} shadow`, { opacity: 0.3, clip }))), blur: 1.5 },
     b.fill(p, color, name, { clip }),
     seam(b, p.x + 2, p.y + p.h - 3, p.w - 4, 'h', `${name} edge`, 2),
   ];
@@ -170,7 +185,7 @@ export function drawstringPair(b: Builder, x: number, y: number, spread: number,
     const x1 = x + s * spread;
     const x2 = x1 + s * 2;
     return [
-      locked(b.line(x1 + 1.5, y + 1.5, x2 + 1.5, y + len + 1.5, SHADE, 3, `Shading · ${name.toLowerCase()} ${side}`, { opacity: 0.3 })),
+      { ...asShade(locked(b.line(x1 + 1.5, y + 1.5, x2 + 1.5, y + len + 1.5, SHADE, 3, `Shading · ${name.toLowerCase()} ${side}`, { opacity: 0.3 }))), blur: 1 },
       b.line(x1, y, x2, y + len, cord, 3, `${name} ${side}`),
       b.shape('rect', { x: x2 - 2.5, y: y + len - 1, w: 5, h: 9 }, tip, `${name} aglet ${side}`, { stroke: `${SHADE}66`, strokeWidth: 1 }),
     ];
@@ -192,9 +207,14 @@ export const edgeShadow = (b: Builder, y: number, name: string, alpha = 0.3, h =
 
 export function fabricLayers(b: Builder, fabric: Fabric, clothing: ClothingType, tone: { shade: number; shine: number }): Layer[] {
   const pattern = (kind: Parameters<Builder['pattern']>[1], color: `#${string}`, size: number, name: string, angle: number, opacity: number, rect = WHOLE) =>
-    locked(b.pattern(rect, kind, color, null, size, `Fabric · ${name}`, { angle, opacity }));
+    fx(color)(locked(b.pattern(rect, kind, color, null, size, `Fabric · ${name}`, { angle, opacity })));
+  /** Seeded procedural texture (one fixed seed per fabric, so a template always looks the same). */
+  const texture = (kind: 'noise' | 'twill' | 'rib' | 'weave' | 'grain', color: `#${string}`, size: number, name: string, opacity: number, seed: number) => ({
+    ...pattern(kind, color, size, name, 0, opacity),
+    seed,
+  });
   const sheen = (rect: Rect, name: string, rotation: number, alpha: number, clip: string) =>
-    locked(b.shape('ellipse', rect, SHINE, `Fabric · ${name}`, { rotation, opacity: alpha, clip }));
+    ({ ...asShine(locked(b.shape('ellipse', rect, SHINE, `Fabric · ${name}`, { rotation, opacity: alpha, clip }))), blur: 3 });
   const legFronts = (name: string, alpha: number) =>
     LIMBS.map((l) => {
       const f = limbFace(l, 'F');
@@ -203,15 +223,15 @@ export function fabricLayers(b: Builder, fabric: Fabric, clothing: ClothingType,
   switch (fabric) {
     case 'denim':
       return [
-        pattern('stripes', SHADE, 4, 'denim twill', -45, 0.12),
+        texture('twill', SHADE, 6, 'denim twill', 0.3, 11),
         ...(clothing === 'pants' ? legFronts('denim fade', tone.shine * 1.3) : [shineGrad(b, TF, 'denim fade', 0, tone.shine, { kind: 'radial', clip: 'torso-F' })]),
       ];
     case 'knit':
-      return [pattern('stripes', SHADE, 5, 'knit ribs', 90, 0.1), pattern('zigzag', SHINE, 6, 'knit stitches', 180, 0.07)];
+      return [texture('rib', SHADE, 8, 'knit ribs', 0.22, 23)];
     case 'fleece':
-      return [pattern('dots', SHINE, 4, 'fleece heather', 0, 0.06)];
+      return [texture('noise', SHADE, 12, 'fleece heather', 0.12, 37)];
     case 'flannel':
-      return [pattern('stripes', SHADE, 4, 'flannel twill', 45, 0.07)];
+      return [texture('twill', SHADE, 4, 'flannel twill', 0.16, 41)];
     case 'quilt':
       return [
         pattern('grid', SHADE, 30, 'quilt seams', 45, 0.28, { x: 0, y: 0, w: W - 2, h: H - 2 }),
@@ -219,6 +239,7 @@ export function fabricLayers(b: Builder, fabric: Fabric, clothing: ClothingType,
       ];
     case 'leather':
       return [
+        texture('grain', SHADE, 10, 'leather grain', 0.2, 53),
         sheen({ x: TF.x + 12, y: TF.y + 6, w: 30, h: 112 }, 'leather sheen front', 14, tone.shine * 1.3, 'torso-F'),
         sheen({ x: TB.x + 84, y: TB.y + 6, w: 26, h: 110 }, 'leather sheen back', -12, tone.shine, 'torso-B'),
         ...LIMBS.map((l) => {
@@ -244,7 +265,7 @@ export function fabricLayers(b: Builder, fabric: Fabric, clothing: ClothingType,
         }),
       ];
     case 'cotton':
-      return [];
+      return [texture('weave', SHADE, 8, 'cotton weave', 0.1, 7)];
   }
 }
 
@@ -340,8 +361,8 @@ function pantsGroups(b: Builder, s: number, h: number, cut: Cut): Group[] {
       pri: 9,
       order: 20,
       layers: [
-        locked(b.shape('ellipse', { x: mx - 18, y: hemY - 22, w: 36, h: 44 }, SHADE, 'Shading · crotch front', { opacity: s * 0.8, clip: 'torso-F' })),
-        locked(b.shape('ellipse', { x: bx - 18, y: hemY - 22, w: 36, h: 44 }, SHADE, 'Shading · seat', { opacity: s * 0.8, clip: 'torso-B' })),
+        { ...asShade(locked(b.shape('ellipse', { x: mx - 18, y: hemY - 22, w: 36, h: 44 }, SHADE, 'Shading · crotch front', { opacity: s * 0.8, clip: 'torso-F' }))), blur: 6 },
+        { ...asShade(locked(b.shape('ellipse', { x: bx - 18, y: hemY - 22, w: 36, h: 44 }, SHADE, 'Shading · seat', { opacity: s * 0.8, clip: 'torso-B' }))), blur: 6 },
       ],
     });
     groups.push({ pri: 16, order: 25, layers: [...fold(mx - 22, hemY - 14, 30, -35, 'crotch left', 'torso-F'), ...fold(mx + 22, hemY - 14, 30, 35, 'crotch right', 'torso-F')] });
@@ -386,7 +407,7 @@ export function overlapShadows(b: Builder, design: Layer[], s: number): Group[] 
     const clip = l.clipRegionId ?? undefined;
     if (l.type === 'shape' && l.shape === 'line') {
       if (!/pocket/.test(name) || !l.stroke) continue;
-      out.push({ pri: 10 + out.length / 100, order: 20, layers: [locked(b.line(l.x, l.y + 1.5, l.x + l.width, l.y + l.height + 1.5, SHADE, l.strokeWidth, `Shading · under ${name}`, { opacity: Math.min(0.5, s * 1.3), clip }))] });
+      out.push({ pri: 10 + out.length / 100, order: 20, layers: [asShade(locked(b.line(l.x, l.y + 1.5, l.x + l.width, l.y + l.height + 1.5, SHADE, l.strokeWidth, `Shading · under ${name}`, { opacity: Math.min(0.5, s * 1.3), clip })))] });
       continue;
     }
     if (l.type === 'shape' && l.shape !== 'rect' && l.shape !== 'ellipse') continue;
@@ -400,7 +421,7 @@ export function overlapShadows(b: Builder, design: Layer[], s: number): Group[] 
     const rect = { x: l.x, y, w: l.width, h };
     if (l.type === 'shape' && l.shape === 'ellipse' && !under) {
       const e = { x: l.x + l.width * 0.15, y: y - 1, w: l.width * 0.7, h: 6 };
-      out.push({ pri: 10 + out.length / 100, order: 20, layers: [locked(b.shape('ellipse', e, SHADE, `Shading · under ${name}`, { opacity: s * 0.9, clip }))] });
+      out.push({ pri: 10 + out.length / 100, order: 20, layers: [{ ...asShade(locked(b.shape('ellipse', e, SHADE, `Shading · under ${name}`, { opacity: s * 0.9, clip }))), blur: 1.5 }] });
       continue;
     }
     out.push({ pri: 10 + out.length / 100, order: 20, layers: [shadeGrad(b, rect, `${under ? 'inside' : 'under'} ${name}`, 90, s * (under ? 0.9 : 1.1), { clip })] });
@@ -453,14 +474,17 @@ export function inferDetail(t: { id: string; name: string; tags?: string[]; styl
  * never takes the template past MAX_TEMPLATE_LAYERS. T-shirts get none: they are transparent decals, and shading would
  * tint the shirt underneath instead of the graphic.
  */
+export const DETAIL_GROUP_NAME = 'Shading & details';
+
 export function detailLayers(b: Builder, clothing: ClothingType, spec: DetailSpec, design: Layer[]): Layer[] {
   if (clothing === 'tshirt') return [];
-  const base = toneFor(b.palette.primary);
+  const base = MID_TONE;
   const s = base.shade * spec.strength;
   const h = base.shine * spec.strength;
   const groups = clothing === 'pants' ? pantsGroups(b, s, h, spec.cut) : shirtGroups(b, s, h);
   const fabric = fabricLayers(b, spec.fabric, clothing, { shade: s, shine: h });
   if (fabric.length) groups.push({ pri: 3, order: 10, layers: fabric });
   groups.push(...overlapShadows(b, design, s));
-  return select(groups, Math.max(0, MAX_TEMPLATE_LAYERS - design.length));
+  const group = { id: newId(), name: DETAIL_GROUP_NAME };
+  return select(groups, Math.max(0, MAX_TEMPLATE_LAYERS - design.length)).map((l) => ({ ...l, group }));
 }

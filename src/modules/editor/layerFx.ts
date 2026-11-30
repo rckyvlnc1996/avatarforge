@@ -65,11 +65,19 @@ export function colorBeneath(layers: readonly Layer[], index: number, x: number,
   return background;
 }
 
+const SAMPLES = [[0.5, 0.5], [0.2, 0.5], [0.8, 0.5], [0.5, 0.2], [0.5, 0.8]] as const;
+
 /** Opacity multiplier for layer `index` (1 unless it's adaptive and something is under it). */
 export function adaptiveScale(layers: readonly Layer[], index: number, background: string | null): number {
   const l = layers[index];
   if (!l?.adaptive) return 1;
-  const base = colorBeneath(layers, index, l.x + l.width / 2, l.y + l.height / 2, background);
+  // Centre first, then points across the box: a band spanning both sleeves has its centre in the unused gap.
+  let base: string | null = null;
+  for (const [fx, fy] of SAMPLES) {
+    base = colorBeneath(layers, index, l.x + l.width * fx, l.y + l.height * fy, null);
+    if (base) break;
+  }
+  base ??= background;
   const lum = base ? luminance(base) : null;
   return lum === null ? 1 : adaptiveFactor(lum);
 }

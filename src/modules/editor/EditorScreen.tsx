@@ -28,6 +28,8 @@ import {
   makeImage,
   makePaint,
   makePattern,
+  toggleGroup,
+  ungroupLayer,
   makeText,
   measureText,
   moveLayer,
@@ -683,6 +685,7 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         }}
         onBackground={(c) => commitArt((a) => ({ ...a, background: c }))}
         onEdit={openLayerSheet}
+        onToggleGroup={(groupId, key) => commitLayers((layers) => toggleGroup(layers, groupId, key))}
       />
       <LayerSheet
         layer={sheetLayer}
@@ -699,6 +702,7 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
         onUnclip={() => sheetLayer && commitLayers((layers) => updateLayer(layers, sheetLayer.id, { clipRegionId: null } as Partial<Layer>))}
         onReplaceWithImage={() => sheetLayer && startReplace(sheetLayer.id)}
         onRefit={(m) => sheetLayer && refitImage(sheetLayer.id, m)}
+        onUngroup={() => sheetLayer && commitLayers((layers) => ungroupLayer(layers, sheetLayer.id))}
         onEditText={() => {
           if (!sheetLayer) return;
           setLayerSheetId(null);

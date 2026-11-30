@@ -5,7 +5,11 @@ import {
   hitTest,
   insertLayer,
   layerBounds,
+  layerRows,
   makeFill,
+  makePattern,
+  toggleGroup,
+  ungroupLayer,
   makeImage,
   makePaint,
   makeShape,
@@ -123,5 +127,33 @@ describe('transform handles', () => {
     expect(rotationFromHandle(r, { x: 200, y: 50 })).toBe(90);
     expect(rotationFromHandle(r, { x: 50 + 100 * Math.sin(0.12), y: 50 - 100 * Math.cos(0.12) })).toBeCloseTo(6.9, 0);
     expect(rotationFromHandle(r, { x: 50 + 100 * Math.sin(0.27), y: 50 - 100 * Math.cos(0.27) })).toBe(15);
+  });
+});
+
+describe('layer groups', () => {
+  const g = { id: 'g', name: 'Shading & details' };
+  const mk = (id: string, group?: typeof g) => ({ ...makeFill('#000000', { x: 0, y: 0, width: 1, height: 1 }, id, null), id, ...(group ? { group } : {}) });
+  const layers = [mk('base'), mk('s1', g), mk('s2', g), mk('top')];
+
+  it('collapses consecutive group members into one row, expanding on demand', () => {
+    const closed = layerRows(layers, new Set());
+    expect(closed.map((r) => (r.kind === 'group' ? `[${r.group.name}:${r.layers.length}]` : r.layer.id))).toEqual(['top', '[Shading & details:2]', 'base']);
+    const open = layerRows(layers, new Set(['g']));
+    expect(open.map((r) => (r.kind === 'group' ? 'group' : `${r.layer.id}${r.inGroup ? '*' : ''}`))).toEqual(['top', 'group', 's2*', 's1*', 'base']);
+  });
+
+  it('hides, shows and locks a group as one', () => {
+    const hidden = toggleGroup(layers, 'g', 'visible');
+    expect(hidden.map((l) => l.visible)).toEqual([true, false, false, true]);
+    expect(toggleGroup(hidden, 'g', 'visible').map((l) => l.visible)).toEqual([true, true, true, true]);
+    expect(toggleGroup(layers, 'g', 'locked').filter((l) => l.locked).map((l) => l.id)).toEqual(['s1', 's2']);
+    expect(ungroupLayer(layers, 's1')[1]).not.toHaveProperty('group');
+  });
+
+  it('makes fabric textures faint, seeded and without a background', () => {
+    const t = makePattern('twill', { x: 0, y: 0, width: 10, height: 10 }, '#000000', '#ffffff');
+    expect(t).toMatchObject({ pattern: 'twill', background: null, size: 8 });
+    expect(t.opacity).toBeLessThan(0.3);
+    expect(typeof t.seed).toBe('number');
   });
 });

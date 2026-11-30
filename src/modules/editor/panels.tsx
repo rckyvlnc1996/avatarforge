@@ -1,8 +1,25 @@
 import { useId, useState, type ReactNode } from 'react';
-import { NO_ADJUST, NO_CROP, PATTERN_KINDS, type FitMode, type ImageCrop, type ImageLayer, type Layer, type PatternKind, type ProjectDocument } from '../core/schema';
+import {
+  BLEND_MODES,
+  isTextureKind,
+  MAX_BLUR,
+  MAX_GRADIENT_STOPS,
+  NO_ADJUST,
+  NO_CROP,
+  PATTERN_KINDS,
+  type BlendMode,
+  type ClipMode,
+  type FitMode,
+  type GradientLayer,
+  type ImageCrop,
+  type ImageLayer,
+  type Layer,
+  type PatternKind,
+  type ProjectDocument,
+} from '../core/schema';
 import { BottomSheet, Button, Dialog } from '../shared/ui';
 import type { PlacementTarget } from '../templates/geometry';
-import { cropPatch, FONT_CHOICES } from './layers';
+import { cropPatch, FONT_CHOICES, layerRows } from './layers';
 import { normalizeHex, PALETTE } from './tools';
 
 const PATTERN_ICONS: Record<PatternKind, string> = { stripes: '〰️', checks: '🏁', dots: '⚪', stars: '⭐', zigzag: '🔥', hearts: '💗', grid: '#️⃣', noise: '🌫️', twill: '👖', rib: '🧶', weave: '🧺', grain: '👞' };
@@ -212,17 +229,47 @@ export function LayersSheet(props: {
   onMove: (id: string, dir: 1 | -1) => void;
   onBackground: (c: string | null) => void;
   onEdit: (id: string) => void;
+  /** Hide/show or lock/unlock a whole group. */
+  onToggleGroup: (groupId: string, key: 'visible' | 'locked') => void;
 }) {
   const { doc } = props;
   const top = doc.layers.length - 1;
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const flip = (id: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   return (
     <BottomSheet open={props.open} onClose={props.onClose} title="Layers">
       {doc.layers.length === 0 && <p className="muted">No layers yet. Draw, fill or add something to start.</p>}
       <ul className="af-layer-list">
-        {[...doc.layers].reverse().map((l) => {
+        {layerRows(doc.layers, expanded).map((row) => {
+          if (row.kind === 'group') {
+            const { group, layers } = row;
+            const anyVisible = layers.some((l) => l.visible);
+            const allLocked = layers.every((l) => l.locked);
+            return (
+              <li key={`group-${group.id}`} className="af-layer-row">
+                <button type="button" className="af-layer-name" aria-expanded={row.expanded} onClick={() => flip(group.id)}>
+                  <span aria-hidden="true">{row.expanded ? '▾' : '▸'} 📁</span> {group.name}
+                  <span className="muted small"> · {layers.length} layers</span>
+                </button>
+                <button type="button" className="af-icon-btn af-btn af-btn--ghost" aria-label={anyVisible ? `Hide ${group.name}` : `Show ${group.name}`} aria-pressed={!anyVisible} onClick={() => props.onToggleGroup(group.id, 'visible')}>
+                  {anyVisible ? '👁️' : '🚫'}
+                </button>
+                <button type="button" className="af-icon-btn af-btn af-btn--ghost" aria-label={allLocked ? `Unlock ${group.name}` : `Lock ${group.name}`} aria-pressed={allLocked} onClick={() => props.onToggleGroup(group.id, 'locked')}>
+                  {allLocked ? '🔒' : '🔓'}
+                </button>
+              </li>
+            );
+          }
+          const l = row.layer;
           const idx = doc.layers.indexOf(l);
           return (
-            <li key={l.id} className="af-layer-row" aria-current={l.id === props.selectedId ? 'true' : undefined}>
+            <li key={l.id} className="af-layer-row" style={row.inGroup ? { paddingInlineStart: 'var(--space-4, 16px)' } : undefined} aria-current={l.id === props.selectedId ? 'true' : undefined}>
               <button type="button" className="af-layer-name" onClick={() => props.onSelect(l.id)}>
                 <span aria-hidden="true">{TYPE_ICON[l.type]}</span> {l.name}
                 {l.opacity < 1 && <span className="muted small"> · {Math.round(l.opacity * 100)}%</span>}
@@ -326,6 +373,88 @@ function ImageControls({ layer, onChange }: { layer: ImageLayer; onChange: (patc
   );
 }
 
+const BLEND_LABELS: Record<BlendMode, string> = {
+  normal: 'Normal',
+  multiply: 'Multiply (shading)',
+  screen: 'Screen (highlights)',
+  overlay: 'Overlay',
+  'soft-light': 'Soft light',
+  darken: 'Darken',
+  lighten: 'Lighten',
+};
+
+/** Extra colour stops between From and To (Advanced). */
+function StopsControls({ layer, onChange }: { layer: GradientLayer; onChange: (patch: Partial<Layer>) => void }) {
+  const stops = layer.stops ?? [];
+  const put = (next: GradientLayer['stops']) => onChange({ stops: next && next.length ? [...next].sort((a, b) => a.at - b.at) : undefined } as Partial<Layer>);
+  return (
+    <>
+      {stops.map((s, i) => (
+        <div key={i} className="af-field">
+          <ColorField label={`Middle colour ${i + 1}`} value={s.color} onChange={(c) => c && put(stops.map((x, j) => (j === i ? { ...x, color: c } : x)))} />
+          <Slider label="Position" value={Math.round(s.at * 100)} min={0} max={100} unit="%" onChange={(v) => put(stops.map((x, j) => (j === i ? { ...x, at: v / 100 } : x)))} />
+          <Button variant="secondary" onClick={() => put(stops.filter((_, j) => j !== i))}>
+            Remove colour
+          </Button>
+        </div>
+      ))}
+      {stops.length < MAX_GRADIENT_STOPS && (
+        <Button variant="secondary" onClick={() => put([...stops, { at: 0.5, color: /^#[0-9a-f]{6}/i.test(layer.from) ? layer.from.slice(0, 7) : '#808080' }])}>
+          ➕ Add a middle colour
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** Blend, clipping mask, soft edge, adaptive strength and group (Advanced). */
+function EffectsControls({ layer: l, onChange, onUngroup }: { layer: Layer; onChange: (patch: Partial<Layer>) => void; onUngroup?: () => void }) {
+  const blendId = useId();
+  const clipId = useId();
+  const adaptiveId = useId();
+  const open = Boolean((l.blend && l.blend !== 'normal') || l.clip || l.blur || l.adaptive);
+  return (
+    <details className="af-details" open={open}>
+      <summary>Blend and effects</summary>
+      <div className="af-field">
+        <label htmlFor={blendId}>Blend</label>
+        <select id={blendId} className="af-input" value={l.blend ?? 'normal'} onChange={(e) => onChange({ blend: e.target.value === 'normal' ? undefined : (e.target.value as BlendMode) })}>
+          {BLEND_MODES.map((m) => (
+            <option key={m} value={m}>
+              {BLEND_LABELS[m]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="af-field">
+        <label htmlFor={clipId}>Show only on</label>
+        <select id={clipId} className="af-input" value={l.clip ?? ''} onChange={(e) => onChange({ clip: (e.target.value || undefined) as ClipMode | undefined })}>
+          <option value="">Everywhere (not clipped)</option>
+          <option value="layer">The layer below</option>
+          <option value="design">The clothing below (not the background)</option>
+        </select>
+      </div>
+      <Slider label="Soft edge" value={l.blur ?? 0} min={0} max={MAX_BLUR} step={0.5} unit=" px" onChange={(v) => onChange({ blur: v > 0 ? v : undefined })} />
+      <div className="af-field row">
+        <input id={adaptiveId} type="checkbox" checked={Boolean(l.adaptive)} onChange={(e) => onChange({ adaptive: e.target.checked || undefined })} />
+        <label htmlFor={adaptiveId}>Adaptive strength: stronger on dark colours, softer on light ones</label>
+      </div>
+      {l.group && (
+        <div className="row">
+          <span className="small">
+            In group: <strong>{l.group.name}</strong>
+          </span>
+          {onUngroup && (
+            <Button variant="secondary" onClick={onUngroup}>
+              Remove from group
+            </Button>
+          )}
+        </div>
+      )}
+    </details>
+  );
+}
+
 export function LayerSheet(props: {
   layer: Layer | null;
   advanced: boolean;
@@ -342,6 +471,8 @@ export function LayerSheet(props: {
   onReplaceWithImage?: () => void;
   /** Re-fit a clipped image to its part. */
   onRefit?: (mode: FitMode) => void;
+  /** Take the layer out of its group. */
+  onUngroup?: () => void;
 }) {
   const l = props.layer;
   const nameId = useId();
@@ -367,6 +498,14 @@ export function LayerSheet(props: {
           <ColorField label="Behind the pattern" value={l.background} onChange={(c) => set({ background: c })} allowNone />
           <Slider label="Size" value={l.size} min={4} max={128} unit=" px" onChange={(v) => set({ size: v })} />
           <Slider label="Pattern angle" value={l.angle} min={0} max={180} step={5} unit="°" onChange={(v) => set({ angle: v })} />
+          {isTextureKind(l.pattern) && props.advanced && (
+            <div className="row">
+              <NumberField label="Texture seed" value={l.seed ?? 1} onChange={(v) => set({ seed: Math.abs(Math.floor(v)) % 1_000_000 })} />
+              <Button variant="secondary" onClick={() => set({ seed: Math.floor(Math.random() * 100000) })}>
+                New grain
+              </Button>
+            </div>
+          )}
         </>
       );
       break;
@@ -374,13 +513,14 @@ export function LayerSheet(props: {
       specific = (
         <>
           <div className="af-chips" role="group" aria-label="Gradient type">
-            {(['linear', 'radial'] as const).map((k) => (
+            {(['linear', 'radial', 'elliptical'] as const).map((k) => (
               <button key={k} type="button" className="af-chip" aria-pressed={l.kind === k} onClick={() => set({ kind: k })}>
-                {k === 'linear' ? 'Straight' : 'Round'}
+                {k === 'linear' ? 'Straight' : k === 'radial' ? 'Round' : 'Oval'}
               </button>
             ))}
           </div>
           <ColorField label="From" value={l.from} onChange={(c) => c && set({ from: c })} />
+          {props.advanced && <StopsControls layer={l} onChange={set} />}
           <ColorField label="To" value={l.to} onChange={(c) => c && set({ to: c })} />
           {l.kind === 'linear' && <Slider label="Direction" value={l.angle} min={0} max={360} step={15} unit="°" onChange={(v) => set({ angle: v })} />}
         </>
@@ -422,6 +562,24 @@ export function LayerSheet(props: {
           {l.shape !== 'line' && <ColorField label="Fill" value={l.fill} onChange={(c) => set({ fill: c })} allowNone />}
           <ColorField label={l.shape === 'line' ? 'Line colour' : 'Outline'} value={l.stroke} onChange={(c) => set({ stroke: c })} allowNone={l.shape !== 'line'} />
           <Slider label={l.shape === 'line' ? 'Thickness' : 'Outline width'} value={l.strokeWidth} min={0} max={48} unit=" px" onChange={(v) => set({ strokeWidth: v })} />
+          {props.advanced && (
+            <>
+              <div className="af-chips" role="group" aria-label="Line style">
+                <button type="button" className="af-chip" aria-pressed={!l.dash} onClick={() => set({ dash: undefined })}>
+                  Solid
+                </button>
+                <button type="button" className="af-chip" aria-pressed={Boolean(l.dash)} onClick={() => set({ dash: l.dash ?? { on: 3, off: 3 } })}>
+                  Dashed (stitching)
+                </button>
+              </div>
+              {l.dash && (
+                <>
+                  <Slider label="Dash" value={l.dash.on} min={0.5} max={24} step={0.5} unit=" px" onChange={(v) => set({ dash: { on: v, off: l.dash!.off } })} />
+                  <Slider label="Gap" value={l.dash.off} min={0.5} max={24} step={0.5} unit=" px" onChange={(v) => set({ dash: { on: l.dash!.on, off: v } })} />
+                </>
+              )}
+            </>
+          )}
         </>
       );
       break;
@@ -469,6 +627,7 @@ export function LayerSheet(props: {
           </div>
         </div>
       )}
+      {props.advanced && <EffectsControls layer={l} onChange={set} onUngroup={props.onUngroup} />}
       {props.advanced && l.type !== 'paint' && (
         <div className="af-num-grid">
           <NumberField label="X" value={l.x} onChange={(v) => set({ x: v })} />

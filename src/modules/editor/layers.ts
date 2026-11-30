@@ -3,6 +3,8 @@ import {
   NO_ADJUST,
   NO_CROP,
   normalizeCrop,
+  isTextureKind,
+  type LayerGroupRef,
   type GradientLayer,
   type ImageCrop,
   type ImageLayer,
@@ -122,6 +124,10 @@ export const PATTERN_NAMES: Record<PatternKind, string> = {
 
 export function makePattern(pattern: PatternKind, box: Box, color: string, background: string | null): PatternLayer {
   const label = PATTERN_NAMES[pattern];
+  if (isTextureKind(pattern)) {
+    // Fabric textures: fine scale, no background and a low opacity, so they read as grain over the colour below.
+    return { ...base(label, box), type: 'pattern', pattern, color, background: null, size: 8, angle: 0, opacity: 0.18, seed: Math.floor(Math.random() * 100000) };
+  }
   return { ...base(label, box), type: 'pattern', pattern, color, background, size: 32, angle: pattern === 'stripes' ? 45 : 0 };
 }
 
@@ -335,4 +341,50 @@ export function layerBounds(l: Layer): Box {
 /** True when the project has nothing drawn on it. */
 export function isEmptyDesign(doc: ProjectDocument): boolean {
   return doc.layers.every((l) => !l.visible || l.opacity === 0);
+}
+
+// ---------- groups (schema v9) ----------
+
+export type LayerRow =
+  | { kind: 'layer'; layer: Layer; inGroup: boolean }
+  | { kind: 'group'; group: LayerGroupRef; layers: Layer[]; expanded: boolean };
+
+/**
+ * Rows of the layers panel, top layer first. Consecutive layers of one group become a group row, followed by its
+ * layers only when the group is expanded (groups start collapsed).
+ */
+export function layerRows(layers: readonly Layer[], expanded: ReadonlySet<string>): LayerRow[] {
+  const rows: LayerRow[] = [];
+  const top = [...layers].reverse();
+  for (let i = 0; i < top.length; ) {
+    const l = top[i]!;
+    if (!l.group) {
+      rows.push({ kind: 'layer', layer: l, inGroup: false });
+      i++;
+      continue;
+    }
+    const members: Layer[] = [];
+    while (i < top.length && top[i]!.group?.id === l.group.id) members.push(top[i++]!);
+    const open = expanded.has(l.group.id);
+    rows.push({ kind: 'group', group: l.group, layers: members, expanded: open });
+    if (open) for (const m of members) rows.push({ kind: 'layer', layer: m, inGroup: true });
+  }
+  return rows;
+}
+
+/** Hides/shows or locks/unlocks every layer of a group at once (all on if any is off, else all off). */
+export function toggleGroup(layers: Layer[], groupId: string, key: 'visible' | 'locked'): Layer[] {
+  const members = layers.filter((l) => l.group?.id === groupId);
+  const value = key === 'visible' ? !members.some((l) => l.visible) : !members.every((l) => l.locked);
+  return layers.map((l) => (l.group?.id === groupId ? ({ ...l, [key]: value } as Layer) : l));
+}
+
+/** Takes a layer out of its group. */
+export function ungroupLayer(layers: Layer[], id: string): Layer[] {
+  return layers.map((l) => {
+    if (l.id !== id || !l.group) return l;
+    const { group: _drop, ...rest } = l;
+    void _drop;
+    return rest as Layer;
+  });
 }

@@ -310,7 +310,10 @@ const flameRing: AuraGen = (p, a, n) => {
   const pieces: Piece[] = [];
   for (let k = 0; k < n; k++) {
     const a0 = (k / n) * TAU + hash(k) * 0.2;
-    const h = H * (0.7 + 0.3 * hash(k, 1));
+    // Flames under the arms stop below them (the arms start 1.6 above the ring), so no tongue runs through an arm.
+    // Only flames that pass right beside an arm (within ~0.6 studs of the body's side plane) are shortened.
+    const offSide = Math.min(Math.abs(Math.cos(a0)), Math.abs(Math.cos(a0 + a.twist * 0.9))) * R;
+    const h = lerp(H, Math.min(H, 1.5), smooth(0.75, 0.5, offSide)) * (0.7 + 0.3 * hash(k, 1));
     const path: Vector3[] = [];
     for (let j = 0; j <= seg; j++) {
       const s = j / seg;
@@ -387,8 +390,9 @@ const rings: AuraGen = (p, a, n) => {
   const pieces: Piece[] = [];
   for (let k = 0; k < n; k++) {
     const f = n === 1 ? 0 : k / (n - 1) - 0.5;
-    // Around the hips (the waist box reaches 1.5 up, 2 down from the waist attachment).
-    const y = c.y - 1 + f * (0.3 + a.height * 1.8);
+    // Around the hips, just under the hands (world y ≈ 1.6; the arms end at 2), so tilted rings don't cut through the
+    // arms. The waist box reaches 1.5 up, 2 down from the waist attachment.
+    const y = c.y - 1.4 + f * (0.3 + a.height * 1.8);
     const tilt = (k % 2 === 0 ? 1 : -1) * (0.1 + a.twist * 0.45);
     const yaw = k * (0.4 + a.spread * 1.6);
     const Rk = R * (1 - Math.abs(f) * 0.25 * a.taper);
@@ -400,7 +404,12 @@ const rings: AuraGen = (p, a, n) => {
       const z0 = Math.cos(t) * Rk;
       const y1 = z0 * Math.sin(tilt);
       const z1 = z0 * Math.cos(tilt);
-      path.push(new Vector3(c.x + x0 * Math.cos(yaw) + z1 * Math.sin(yaw), y + y1, c.z - x0 * Math.sin(yaw) + z1 * Math.cos(yaw)));
+      const px = x0 * Math.cos(yaw) + z1 * Math.sin(yaw);
+      const pz = -x0 * Math.sin(yaw) + z1 * Math.cos(yaw);
+      // Where a tilted ring passes the arms (|x| 0.9–2, |z| < 0.6 from the body centre) it dips under the hands.
+      const nearArm = smooth(0.85, 1.05, Math.abs(px)) * smooth(0.8, 0.55, Math.abs(pz));
+      const py = y + y1;
+      path.push(new Vector3(c.x + px, lerp(py, Math.min(py, c.y - 1.1 - r), nearArm), c.z + pz));
     }
     pieces.push(tube(path, { ring, width: () => r, tone: (s) => 0.5 + 0.5 * Math.sin(s * TAU * 2), closed: true }));
   }
@@ -415,6 +424,9 @@ const crystals: AuraGen = (p, a, n) => {
     const t = k * 2.39996;
     const y = c.y - 1.1 + (hash(k, 3) - 0.5) * (0.4 + a.height * 2.6);
     const centre = new Vector3(c.x + Math.sin(t) * R, y, c.z + Math.cos(t) * R);
+    // Beside the arms (torso-relative |x| 0.85–2.1, y −1.3…1.3) a crystal floats in front of or behind the arm, not in it.
+    const q = centre.clone().sub(c);
+    if (Math.abs(q.x) > 0.85 && Math.abs(q.y) < 1.3 && Math.abs(q.z) < 0.85) centre.z = c.z + (Math.sign(q.z) || 1) * 0.85;
     const lean = (hash(k, 4) - 0.5) * a.twist * 1.6;
     const axis = new Vector3(Math.sin(t) * Math.sin(lean), Math.cos(lean), Math.cos(t) * Math.sin(lean));
     const L = (0.18 + p.size * 0.12) * (0.7 + 0.5 * hash(k, 5));

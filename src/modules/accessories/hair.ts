@@ -690,7 +690,10 @@ export function locStrands(h: HairShape, n: number): LocStrand[] {
   return out;
 }
 
-/** Locs: uniformly thick round tubes with rounded tips, plus an optional wrap band on some of them. */
+/**
+ * Locs: uniformly thick round tubes with rounded tips, plus an optional wrap band (the "Wraps" slider) on some of them,
+ * painted in the highlight colour; the locs themselves are never highlight streaks, so the wraps stand out.
+ */
 function locs(h: HairShape, n: number): BufferGeometry[] {
   const sides = locSides(n);
   const pieces: BufferGeometry[] = [];
@@ -704,7 +707,7 @@ function locs(h: HairShape, n: number): BufferGeometry[] {
     // Constant radius along the body; the tip rings follow a quarter circle (a rounded end).
     const radii = path.map((_, i) => (i <= m0 ? rad : rad * Math.sqrt(Math.max(0, 1 - LOC_TIP[i - m0 - 1]! ** 2))));
     const at = (s: number) => radii[Math.round(s * m)]!;
-    pieces.push(tube(path, { ring: sides, width: at, depth: at, tone: (s) => Math.min(1, (s * m) / m0), highlight: hl(k), tipLength: rad * (1 - LOC_TIP[LOC_TIP.length - 1]!) }));
+    pieces.push(tube(path, { ring: sides, width: at, depth: at, tone: (s) => Math.min(1, (s * m) / m0), highlight: 0, tipLength: rad * (1 - LOC_TIP[LOC_TIP.length - 1]!) }));
     if (strand.wrap) {
       // A short band wrapped around the loc, a little proud of it, painted in the highlight colour.
       const at0 = Math.round(m0 * (0.45 + 0.15 * jitter(k, 5)));

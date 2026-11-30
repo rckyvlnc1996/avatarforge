@@ -151,10 +151,10 @@ const glow = (core: string, edge: string | null = null): GlowColor => ({ core, e
 
 /** Twelve original auras. Each is one static glowing mesh: the shape version of an in-game particle aura. */
 export const AURA_PRESETS: AccessoryPreset[] = [
-  auraPreset('aura-inferno', { name: 'Inferno', description: 'A ring of tall flames rising around the body.', icon: '🔥' }, glow('#fff3b0', '#ef4410'), [
+  auraPreset('aura-inferno', { name: 'Inferno', description: 'A ring of tall flames rising around the body.', icon: '🔥', version: 3 }, glow('#fff3b0', '#ef4410'), [
     ['aura-flame-ring', { size: 1.7, count: 14, thickness: 0.2, aura: { spread: 0.35, height: 0.6, twist: 0.45, taper: 0.9 } }],
   ]),
-  auraPreset('aura-frost', { name: 'Frost', description: 'Ice crystals floating in a cold ring.', icon: '❄️' }, glow('#f0fbff', '#38bdf8'), [
+  auraPreset('aura-frost', { name: 'Frost', description: 'Ice crystals floating in a cold ring.', icon: '❄️', version: 3 }, glow('#f0fbff', '#38bdf8'), [
     ['aura-crystals', { size: 1.6, count: 10, thickness: 0.22, aura: { spread: 0.45, height: 0.5, twist: 0.4, taper: 0.3 } }],
     ['aura-rings', { size: 2, count: 1, thickness: 0.08, aura: { spread: 0, height: 0, twist: 0.2, taper: 0 } }],
   ]),
@@ -180,8 +180,8 @@ export const AURA_PRESETS: AccessoryPreset[] = [
   auraPreset('aura-solar-ring', { name: 'Solar Ring', description: 'Short golden rays all the way around, like a sun.', icon: '☀️' }, glow('#fff7cc', '#f59e0b'), [
     ['aura-spikes', { size: 0.8, count: 20, thickness: 0.12, aura: { spread: 1, height: 0.1, twist: 0, taper: 0.8 } }],
   ]),
-  auraPreset('aura-crystal-orbit', { name: 'Crystal Orbit', description: 'Two tilted rings with crystals circling the body.', icon: '🪐' }, glow('#ede9fe', '#8b5cf6'), [
-    ['aura-rings', { size: 2, count: 2, thickness: 0.12, aura: { spread: 0.5, height: 0.4, twist: 0.45, taper: 0.2 } }],
+  auraPreset('aura-crystal-orbit', { name: 'Crystal Orbit', description: 'Two tilted rings with crystals circling the body.', icon: '🪐', version: 3 }, glow('#ede9fe', '#8b5cf6'), [
+    ['aura-rings', { size: 2, count: 2, thickness: 0.12, aura: { spread: 0.5, height: 0.2, twist: 0.2, taper: 0.2 } }],
     ['aura-crystals', { size: 1.2, count: 6, thickness: 0.18, aura: { spread: 0.3, height: 0.5, twist: 0.6, taper: 0.3 } }],
   ]),
   auraPreset('aura-storm-wings', { name: 'Storm Wings', description: 'Flame-feather wings with lightning between them.', icon: '🌩️' }, glow('#e0f2fe', '#2563eb'), [
@@ -246,7 +246,7 @@ export const HAIR_PRESETS: AccessoryPreset[] = [
   ]),
   hairPreset('hair-shoulder-waves', { name: 'Shoulder waves', description: 'Medium wavy hair with a middle part.', icon: '🌊', styles: ['Medium'], pick: 'women' }, hc('#7a2e1c'), [
     ['hair-cap', {}],
-    ['hair-wavy', { count: 14, hair: { length: 0.55, curl: 0.6 } }],
+    ['hair-wavy', { count: 14, hair: { length: 0.5, curl: 0.6 } }],
     ['hair-curtain', { count: 4, hair: { length: 0.3 } }],
   ]),
   hairPreset('hair-soft-bob', { name: 'Soft bob', description: 'Chin-length bob with a side-swept fringe.', icon: '💁', styles: ['Short', 'Medium'], pick: 'women' }, hc('#6b4329', null, '#b07b4f'), [
@@ -323,9 +323,9 @@ export const HAIR_PRESETS: AccessoryPreset[] = [
     ['hair-buzz', { hair: { length: 0.2, volume: 0.4 } }],
     ['hair-side-shave', { count: 8, hair: { length: 0.35, volume: 0.45, part: 1 } }],
   ]),
-  hairPreset('hair-locs', { name: 'Shoulder locs', description: 'Rope-like locs falling to the shoulders.', icon: '🌿', styles: ['Textured', 'Long'], pick: 'men' }, hc('#1b1712', '#3b2416'), [
+  hairPreset('hair-locs', { name: 'Shoulder locs', description: 'Neat, even locs falling to the shoulders, a few with gold wraps.', icon: '🌿', styles: ['Textured', 'Long'], pick: 'men', version: 3 }, hc('#1b1712', '#3b2416', '#c9a24b'), [
     ['hair-buzz', { hair: { length: 0.2, volume: 0.6 } }],
-    ['hair-locs', { count: 16, hair: { length: 0.35, volume: 0.5, curl: 0.2 } }],
+    ['hair-locs', { count: 18, hair: { length: 0.42, volume: 0.45, curl: 0.12, tilt: 0.45 } }],
   ]),
   hairPreset('hair-afro', { name: 'Rounded afro', description: 'Full rounded afro-textured hair.', icon: '☁️', styles: ['Textured'], pick: 'men' }, hc('#1b1712'), [['hair-curly', { count: 8, hair: { length: 0.1, volume: 0.9, curl: 0.8 } }]]),
   hairPreset('hair-low-bun', { name: 'Low bun', description: 'Hair pulled back into a bun at the nape.', icon: '🍙', styles: ['Updos'], pick: 'men' }, hc('#3b2416'), [
@@ -539,8 +539,8 @@ const ITEM_PRESETS: AccessoryPreset[] = [
     'LeftShoulderAttachment',
     { primary: '#9ca3af', secondary: '#374151', accent: '#eab308' },
     [
-      ['shoulder-pads', { size: 1.15, curve: 0.5, count: 3, thickness: 0.1, position: [0, -0.1, 0], rotation: [0, 0, -15], colorRole: 'primary', material: 'metal' }],
-      ['halo', { name: 'Trim', size: 1.12, curve: 0, thickness: 0.04, position: [0, -0.08, 0], rotation: [0, 0, -15], colorRole: 'accent', material: 'metal' }],
+      ['shoulder-pads', { size: 1.15, curve: 0.5, count: 3, thickness: 0.1, position: [0, -0.02, 0], rotation: [0, 0, -8], colorRole: 'primary', material: 'metal' }],
+      ['halo', { name: 'Trim', size: 1.12, curve: 0, thickness: 0.04, position: [0, 0.01, 0], rotation: [0, 0, -8], colorRole: 'accent', material: 'metal' }],
     ],
   ),
   preset(
@@ -549,7 +549,7 @@ const ITEM_PRESETS: AccessoryPreset[] = [
     'RightShoulderAttachment',
     { primary: '#27272a', secondary: '#a1a1aa', accent: '#dc2626' },
     [
-      ['shoulder-pads', { size: 1.15, curve: 0.55, count: 2, thickness: 0.12, position: [0, -0.1, 0], rotation: [0, 0, 15], colorRole: 'primary', material: 'metal' }],
+      ['shoulder-pads', { size: 1.15, curve: 0.55, count: 2, thickness: 0.12, position: [0, -0.05, 0], rotation: [0, 0, 15], colorRole: 'primary', material: 'metal' }],
       ['horns', { name: 'Spikes', size: 0.4, curve: 0, count: 3, thickness: 0.08, position: [0, 0.15, 0], rotation: [0, 90, 15], colorRole: 'secondary', material: 'metal' }],
     ],
   ),

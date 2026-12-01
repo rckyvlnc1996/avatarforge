@@ -4,15 +4,11 @@ Keep this file SHORT. It replaces re-reading old conversations. Update "Now" whe
 
 ## Now
 - Updated: 2026-12-02 (owner phone time, UTC+8)
-- No worker running. Texture patterns (schema v12) DONE: 006dabf (+ schema part landed in 22e9da6 by mistake). Phone checklist in IMPLEMENTATION_STATUS.
-- Offline e2e root cause: warm-up skipped downloads on a "slow" connection (CI headless) yet counted as done. Fixed in 7c65aa9 (+ force flag). NEXT: confirm E2E green on 7c65aa9, then next roadmap milestone.
-- Owner: human-input items wait; focus on milestones.
-- Earlier:  Owner: human-input items wait; focus on milestones.
-- Earlier: On 76f5b63 E2E journeys A–L pass; only offline-update failed (warm-up never complete within 30s).
-  All 48 sw-warm.json files exist in dist (404 fix works). Fix: the test re-sends AF_WARM on each poll, as an app start does.
-- 76f5b63: journeys A–L green; only offline-update failed (warm-up never completed in 30s; all 48 sw-warm.json files exist in dist).
-  21374da: test re-posts AF_WARM on each poll (like each app start). NEXT: confirm E2E + CI green on 21374da, then new features.
-- Owner prefers LEAN mode when usage is tight: 1–2 workers, small tasks.
+- No worker running. E2E on cbbc40f still fails offline-update: af-assets cache exists but ALL warm files missing
+  (cache may be created by the test's own caches.open, i.e. the worker may never write). Guessing stopped:
+  the worker now answers { type: 'AF_WARM_STATUS' } and the test prints that status on failure.
+  NEXT: read origin/e2e-results error-context for the "worker" field, fix the real cause.
+- Owner prefers LEAN mode when usage is tight: 1–2 workers, small tasks. Human-input items wait; focus on milestones.
 
 ## Waiting on the owner
 - Cloud sync is built but OFF until the owner adds GitHub secrets SUPABASE_ACCESS_TOKEN and SUPABASE_DB_PASSWORD, then runs

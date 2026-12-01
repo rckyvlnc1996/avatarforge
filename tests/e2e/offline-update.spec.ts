@@ -32,7 +32,15 @@ async function warmedUp(page: Page) {
           const missing: string[] = [];
           for (const u of urls) if (!(await c.match(new URL(u, location.href).href))) missing.push(u);
           // On failure the diff names the files that never arrive (and which caches exist).
-          return missing.length ? { missing, caches: await caches.keys() } : null;
+          if (!missing.length) return null;
+          // The worker's own account of its last run (never-ran / incomplete with the failing file / error).
+          const worker = await new Promise((resolve) => {
+            const ch = new MessageChannel();
+            ch.port1.onmessage = (e) => resolve(e.data);
+            navigator.serviceWorker.controller?.postMessage({ type: 'AF_WARM_STATUS' }, [ch.port2]);
+            setTimeout(() => resolve('no reply'), 1000);
+          });
+          return { worker, missingCount: missing.length, missing: missing.slice(0, 3), caches: await caches.keys() };
         }, manifest),
       { message: 'every screen is cached for offline use', timeout: 30_000 },
     )

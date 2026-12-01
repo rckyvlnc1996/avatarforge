@@ -172,15 +172,19 @@ ${cacheEvictions.toString()}
 ${shouldWarmNetwork.toString()}
 let afWarming = null;
 let afWarmed = false;
+// Last outcome, for diagnostics: a page can ask with { type: 'AF_WARM_STATUS' } and a MessageChannel port.
+let afStatus = { state: 'never-ran' };
 async function afWarmOnce(force) {
+  afStatus = { state: 'running', force: !!force };
   const scope = self.registration.scope;
   const res = await fetch(new URL(${JSON.stringify(WARM_MANIFEST)} + '?v=' + encodeURIComponent(AF_BUILD_ID), scope).href, { cache: 'no-cache' });
-  if (!res.ok) return false;
+  if (!res.ok) { afStatus = { state: 'manifest-' + res.status }; return false; }
   const urls = (await res.json()).urls.map((u) => new URL(u, scope).href);
   const cache = await caches.open(AF_ASSET_CACHE);
   const old = await Promise.all(staleAssetCaches(await caches.keys(), AF_ASSET_CACHE).map((name) => caches.open(name)));
   const network = force || shouldWarmNetwork(self.navigator && self.navigator.connection);
   let failed = 0;
+  let lastError = '';
   for (const url of urls) {
     try {
       if (await cache.match(url)) continue;
@@ -190,15 +194,17 @@ async function afWarmOnce(force) {
       if (!hit && network) {
         const r = await fetch(url, { priority: 'low', credentials: 'same-origin' });
         if (r.ok) hit = r;
-        else failed++;
+        else { failed++; lastError = url + ' HTTP ' + r.status; }
       }
       if (hit) await cache.put(url, hit);
       else if (!network) failed++; // Skipped on a slow link: not done, so older caches stay and it retries later.
     } catch (e) {
+      lastError = url + ' ' + String(e);
       failed++; // Offline or over quota: retried on the next start.
     }
   }
   // Older caches stay until this version's warm-up succeeded, so offline keeps working mid-update.
+  afStatus = { state: failed > 0 ? 'incomplete' : 'done', force: !!force, network, total: urls.length, failed, lastError };
   if (failed > 0) return false;
   for (const name of staleAssetCaches(await caches.keys(), AF_ASSET_CACHE)) await caches.delete(name);
   const keys = (await cache.keys()).map((r) => r.url);
@@ -210,7 +216,7 @@ function afWarm(force) {
   if (!afWarming) {
     afWarming = afWarmOnce(force)
       .then((done) => { afWarmed = done; })
-      .catch(() => {})
+      .catch((e) => { afStatus = { state: 'error', error: String(e) }; })
       .finally(() => { afWarming = null; });
   }
   return afWarming;
@@ -218,6 +224,7 @@ function afWarm(force) {
 self.addEventListener('activate', () => { afWarm(); });
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'AF_WARM') event.waitUntil(afWarm(event.data.force === true));
+  if (event.data && event.data.type === 'AF_WARM_STATUS' && event.ports && event.ports[0]) event.ports[0].postMessage(afStatus);
 });
 `;
 }

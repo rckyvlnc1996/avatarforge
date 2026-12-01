@@ -6,7 +6,7 @@ import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type Clothing
  *
  * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
  */
-export const CURRENT_SCHEMA_VERSION = 9;
+export const CURRENT_SCHEMA_VERSION = 10;
 
 /** 'accessory' (schema v6) = a 3D accessory built in the Accessory Studio (src/modules/accessories). */
 export const PROJECT_TYPES = ['classic-clothing', 'accessory'] as const;
@@ -82,6 +82,31 @@ export const ACCESSORY_PART_KINDS = [
   'aura-smoke',
   'aura-wings',
   'aura-crescent',
+  // Phase 2 rigid items (schema v10): face, neck, back, headwear and hair clips (src/modules/accessories/items.ts).
+  'glasses-round',
+  'glasses-square',
+  'shades-visor',
+  'eye-patch',
+  'earrings',
+  'headphones',
+  'bow',
+  'ribbon-tie',
+  'necktie',
+  'necklace',
+  'scarf',
+  'bandana',
+  'back-sword',
+  'back-shield',
+  'back-guitar',
+  'quiver',
+  'top-hat',
+  'cowboy-hat',
+  'beret',
+  'bucket-hat',
+  'hood',
+  'orbit-crown',
+  'barrette',
+  'flower-clip',
 ] as const;
 export type AccessoryPartKind = (typeof ACCESSORY_PART_KINDS)[number];
 export type HairPartKind = Extract<AccessoryPartKind, `hair-${string}`>;
@@ -552,6 +577,9 @@ export const MIGRATIONS: Record<number, Migration> = {
   // Absent fields mean the old behaviour (normal blend, unclipped, sharp), so older projects render the same; bumped
   // so older app versions refuse v9 files instead of dropping these.
   8: (doc) => doc,
+  // 9 → 10 (accessory phase 2): new rigid part kinds (glasses, earrings, ties, back items, hats, hair clips…).
+  // Nothing to convert; bumped so older app versions refuse v10 files instead of dropping these parts.
+  9: (doc) => doc,
 };
 
 export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {

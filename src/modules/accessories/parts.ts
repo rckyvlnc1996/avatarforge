@@ -36,6 +36,7 @@ import { AURA_ATTACHMENT, AURA_TONE, buildAuraGeometry } from './aura';
 import { rasterizeCover, type CoverMask } from './coverage';
 import { edgeReport, HARD_EDGE_ANGLE, splitNormals, weld } from './mesh';
 import { HAIR_GENERATORS, HAIR_TONE, hairShapeOf } from './hair';
+import { buildItemPieces, isItemKind, ITEM_KINDS, KIND_CATEGORIES, type ItemPartKind, type KindCategory } from './items';
 
 /**
  * Parametric accessory parts. Every shape is our own original geometry built from closed solids (lathes with both
@@ -57,6 +58,10 @@ export interface PartKindInfo {
   defaults: Pick<AccessoryPart, 'size' | 'curve' | 'count' | 'thickness' | 'position' | 'rotation' | 'colorRole' | 'material'>;
   /** 'hair' kinds are listed under Hair and use the hair sliders below; 'aura' kinds under Aura with aura sliders. */
   group: 'accessory' | 'hair' | 'aura';
+  /** Picker group of an accessory kind (Headwear, Face, Neck…). */
+  category?: KindCategory;
+  /** Size and thickness are relative slider values (mapped to studs by the generator), not studs. */
+  relative?: boolean;
   /** Labels of the hair style sliders this kind uses. */
   hairSliders?: Partial<Record<keyof HairShape, string>>;
   hairDefaults?: Partial<HairShape>;
@@ -163,6 +168,24 @@ const AURA_KINDS: Record<AuraPartKind, PartKindInfo> = {
   'aura-crescent': auraKind('aura-crescent', 'Crescent halo', '🌙', { size: 'Radius', count: 'Stars', thickness: 'Thickness' }, [0, 6], { spread: 'Arc', height: 'Stretch', twist: 'Turn', taper: 'Sharp tips' }, { size: 1.4, count: 3, thickness: 0.35, aura: { spread: 0.3, height: 0.3, twist: 0.5, taper: 0.5 } }),
 };
 
+/** Phase 2 rigid items (src/modules/accessories/items.ts). */
+const ITEM_INFO = Object.fromEntries(
+  Object.entries(ITEM_KINDS).map(([kind, k]) => [
+    kind,
+    {
+      kind: kind as ItemPartKind,
+      group: 'accessory',
+      category: k.category,
+      relative: true,
+      label: k.label,
+      icon: k.icon,
+      sliders: k.sliders,
+      ...(k.countRange ? { countRange: k.countRange } : {}),
+      defaults: d(k.defaults.size, k.defaults.curve, k.defaults.count, k.defaults.thickness, k.defaults.position, k.defaults.colorRole, k.defaults.material),
+    } satisfies PartKindInfo,
+  ]),
+) as Record<ItemPartKind, PartKindInfo>;
+
 export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
   cap: { kind: 'cap', group: 'accessory', label: 'Cap', icon: '🧢', sliders: { size: 'Width', curve: 'Crown height', thickness: 'Brim length' }, defaults: d(1.35, 0.45, 1, 0.3, [0, -0.4, 0]) },
   beanie: {
@@ -234,7 +257,25 @@ export const PART_KINDS: Record<AccessoryPartKind, PartKindInfo> = {
   },
   ...HAIR_KINDS,
   ...AURA_KINDS,
+  ...ITEM_INFO,
 };
+
+/** Picker groups of the first accessory kinds; items carry their own. */
+const FIRST_CATEGORIES: Partial<Record<AccessoryPartKind, KindCategory>> = {
+  cap: 'Headwear',
+  beanie: 'Headwear',
+  crown: 'Headwear',
+  horns: 'Headwear',
+  halo: 'Headwear',
+  'cat-ears': 'Headwear',
+  visor: 'Face',
+  mask: 'Face',
+  wings: 'Back',
+  backpack: 'Back',
+  tail: 'Body',
+  'shoulder-pads': 'Body',
+};
+for (const [kind, category] of Object.entries(FIRST_CATEGORIES)) PART_KINDS[kind as AccessoryPartKind].category = category;
 
 /** Where each kind is usually worn; the first part of a new accessory moves the attachment there. */
 export const SUGGESTED_ATTACHMENT: Record<AccessoryPartKind, AccessoryAttachment> = {
@@ -252,11 +293,17 @@ export const SUGGESTED_ATTACHMENT: Record<AccessoryPartKind, AccessoryAttachment
   'shoulder-pads': 'LeftShoulderAttachment',
   ...(Object.fromEntries(Object.keys(HAIR_KINDS).map((k) => [k, 'HairAttachment'])) as Record<HairPartKind, AccessoryAttachment>),
   ...AURA_ATTACHMENT,
+  ...(Object.fromEntries(Object.entries(ITEM_KINDS).map(([k, v]) => [k, v.attachment])) as Record<ItemPartKind, AccessoryAttachment>),
 };
 
 export const PART_KIND_LIST: PartKindInfo[] = Object.values(PART_KINDS).filter((k) => k.group === 'accessory');
 export const HAIR_KIND_LIST: PartKindInfo[] = Object.values(HAIR_KINDS);
 export const AURA_KIND_LIST: PartKindInfo[] = Object.values(AURA_KINDS);
+/** The accessory kinds grouped for the "Add a part" picker, in KIND_CATEGORIES order. */
+export const PART_KIND_GROUPS: { category: KindCategory; kinds: PartKindInfo[] }[] = KIND_CATEGORIES.map((category) => ({
+  category,
+  kinds: PART_KIND_LIST.filter((k) => k.category === category),
+})).filter((g) => g.kinds.length > 0);
 
 /** The full aura shape of a new part of this kind. */
 export function auraDefaultsFor(kind: AuraPartKind): AuraShape {
@@ -420,7 +467,7 @@ function extrude(shape: Shape, depth: number, curveSegments = 4): BufferGeometry
 
 type Gen = (p: AccessoryPart) => BufferGeometry[];
 
-const GENERATORS: Record<Exclude<AccessoryPartKind, HairPartKind | AuraPartKind>, Gen> = {
+const GENERATORS: Record<Exclude<AccessoryPartKind, HairPartKind | AuraPartKind | ItemPartKind>, Gen> = {
   cap: (p) => {
     const r = p.size / 2;
     const h = r * (0.45 + p.curve * 0.75);
@@ -548,6 +595,7 @@ export const FACETED_KINDS: ReadonlySet<AccessoryPartKind> = new Set<AccessoryPa
   'aura-stars',
   'aura-spikes',
   'aura-lightning',
+  ...(Object.keys(ITEM_KINDS) as ItemPartKind[]).filter((k) => ITEM_KINDS[k].faceted),
 ]);
 
 /** The part's shape in its own space (before its position/rotation/scale), with its final normals. Caller disposes it. */
@@ -556,7 +604,9 @@ export function buildPartGeometry(part: AccessoryPart): BufferGeometry {
     ? combine(HAIR_GENERATORS[part.kind](hairShapeOf(part), clampCount(part.kind, part.count)))
     : isAuraKind(part.kind)
       ? combine([buildAuraGeometry(part.kind, part, clampCount(part.kind, part.count))])
-      : combine(GENERATORS[part.kind](part));
+      : isItemKind(part.kind)
+        ? combine(buildItemPieces({ ...part, kind: part.kind }, clampCount(part.kind, part.count)))
+        : combine(GENERATORS[part.kind](part));
   if (!FACETED_KINDS.has(part.kind)) return geo;
   const split = splitNormals(geo, HARD_EDGE_ANGLE);
   geo.dispose();

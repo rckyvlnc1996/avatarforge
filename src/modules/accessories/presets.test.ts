@@ -4,7 +4,7 @@ import { ATTACHMENTS } from './attachments';
 import { MAX_TRIANGLES, runChecks } from './limits';
 import { clampCount, createPart, measureParts } from './parts';
 import { ACCESSORY_PRESETS, PRESET_CATEGORIES, PRESETS_BY_ID, applyPreset, instantiatePreset, presetsInCategory, presetUsesGlow } from './presets';
-import { presetThumbKey, presetThumbnail } from './presetThumbs';
+import { PRESET_THUMBS_VERSION, presetThumbKey, presetThumbnail } from './presetThumbs';
 import { glowNote } from './PresetPicker';
 
 /** Attachment names verified in docs/ROBLOX_REFERENCES.md (rigid accessory specifications). */
@@ -28,8 +28,8 @@ const VERIFIED = new Set([
 const preset = (id: string) => PRESETS_BY_ID.get(id)!;
 
 describe('preset library', () => {
-  it('has about 20 presets with unique ids and names, each in a known category', () => {
-    expect(ACCESSORY_PRESETS.length).toBeGreaterThanOrEqual(20);
+  it('has about 50 presets with unique ids and names, each in a known category', () => {
+    expect(ACCESSORY_PRESETS.length).toBeGreaterThanOrEqual(80);
     expect(new Set(ACCESSORY_PRESETS.map((p) => p.id)).size).toBe(ACCESSORY_PRESETS.length);
     expect(new Set(ACCESSORY_PRESETS.map((p) => p.name.toLowerCase())).size).toBe(ACCESSORY_PRESETS.length);
     for (const c of PRESET_CATEGORIES) expect(presetsInCategory(c).length).toBeGreaterThan(0);
@@ -154,7 +154,8 @@ describe('creating from a preset', () => {
 describe('preset thumbnails', () => {
   it('are keyed by id and version, and fall back to the flat card without WebGL', async () => {
     const p = preset('star-halo');
-    expect(presetThumbKey(p)).toBe('star-halo@2');
+    expect(presetThumbKey(p)).toBe(`star-halo@2#${PRESET_THUMBS_VERSION}`);
+    expect(PRESET_THUMBS_VERSION).toBeGreaterThanOrEqual(2);
     expect(presetThumbKey({ ...p, version: 3 })).not.toBe(presetThumbKey(p));
     // jsdom has no WebGL.
     await expect(presetThumbnail(p)).resolves.toBeNull();

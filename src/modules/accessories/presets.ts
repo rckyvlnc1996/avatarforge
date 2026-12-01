@@ -32,7 +32,7 @@ import { auraDefaultsFor, hairDefaultsFor, PART_KINDS } from './parts';
  * Bump a preset's `version` when its design changes: thumbnails are cached by id + version.
  */
 
-export const PRESET_CATEGORIES = ['Hair', 'Aura', 'Headwear', 'Face', 'Back', 'Shoulders', 'Fantasy', 'Cute', 'Tech'] as const;
+export const PRESET_CATEGORIES = ['Hair', 'Aura', 'Headwear', 'Face', 'Neck', 'Back', 'Shoulders', 'Hair clips', 'Fantasy', 'Cute', 'Tech'] as const;
 export type PresetCategory = (typeof PRESET_CATEGORIES)[number];
 
 /** Neutral style groups inside Hair. Any hairstyle can be worn by anyone; nothing is gated. */
@@ -589,8 +589,227 @@ const ITEM_PRESETS: AccessoryPreset[] = [
   ),
 ];
 
+/** Phase 2: presets built from the new rigid items (items.ts): glasses, jewellery, ties, back gear, hats and clips. */
+const ITEM2_PRESETS: AccessoryPreset[] = [
+  preset(
+    'scholar-glasses',
+    { name: 'Scholar glasses', description: 'Thin round gold frames for the library look.', icon: '👓', categories: ['Face'] },
+    'FaceFrontAttachment',
+    { primary: '#1f2937', secondary: '#d4a017', accent: '#e0f2fe' },
+    [['glasses-round', { size: 1.4, curve: 0, thickness: 0.12, colorRole: 'secondary', material: 'metal' }]],
+  ),
+  preset(
+    'bookworm-frames',
+    { name: 'Bookworm frames', description: 'Chunky square frames with a bold top bar.', icon: '🤓', categories: ['Face'] },
+    'FaceFrontAttachment',
+    { primary: '#111827', secondary: '#7c2d12', accent: '#fef3c7' },
+    [['glasses-square', { size: 1.5, curve: 0.6, thickness: 0.35, colorRole: 'primary', material: 'gloss' }]],
+  ),
+  preset(
+    'cyber-shades',
+    { name: 'Cyber shades', description: 'One wrap-around visor lens in neon teal.', icon: '🕶️', categories: ['Face', 'Tech'] },
+    'FaceFrontAttachment',
+    { primary: '#0f172a', secondary: '#334155', accent: '#2dd4bf' },
+    [['shades-visor', { size: 1.6, curve: 0.65, thickness: 0.2, colorRole: 'accent', material: 'gloss' }]],
+  ),
+  preset(
+    'captains-patch',
+    { name: 'Captain’s eye patch', description: 'Leather patch on a slanted strap.', icon: '🏴‍☠️', categories: ['Face', 'Fantasy'] },
+    'FaceFrontAttachment',
+    { primary: '#1c1917', secondary: '#292524', accent: '#a8a29e' },
+    [['eye-patch', { size: 1.5, curve: 0.7, thickness: 0.25, colorRole: 'secondary' }]],
+  ),
+  preset(
+    'pearl-earrings',
+    { name: 'Pearl earrings', description: 'Small gold hoops, each with a pearl drop.', icon: '🦪', categories: ['Face', 'Cute'] },
+    'FaceFrontAttachment',
+    { primary: '#fde68a', secondary: '#f8fafc', accent: '#d4a017' },
+    [
+      ['earrings', { name: 'Hoops', size: 0.6, curve: 0, count: 1, thickness: 0.12, colorRole: 'accent', material: 'metal' }],
+      ['earrings', { name: 'Pearls', size: 0.6, curve: 0.55, count: 1, thickness: 0.02, colorRole: 'secondary', material: 'gloss' }],
+    ],
+  ),
+  preset(
+    'silver-ear-cuffs',
+    { name: 'Silver ear cuffs', description: 'Big hoops with two cuffs stacked up each ear.', icon: '💍', categories: ['Face'] },
+    'FaceFrontAttachment',
+    { primary: '#e5e7eb', secondary: '#9ca3af', accent: '#cbd5e1' },
+    [['earrings', { size: 1.6, curve: 0, count: 3, thickness: 0.25, colorRole: 'primary', material: 'metal' }]],
+  ),
+  preset(
+    'desert-bandana',
+    { name: 'Desert bandana', description: 'Patterned-colour cloth pulled up over the lower face.', icon: '🤠', categories: ['Face'] },
+    'FaceFrontAttachment',
+    { primary: '#b91c1c', secondary: '#dc2626', accent: '#fef2f2' },
+    [['bandana', { size: 1.4, curve: 0.55, thickness: 0.35, colorRole: 'primary' }]],
+  ),
+  preset(
+    'studio-headphones',
+    { name: 'Studio headphones', description: 'Over-ear cups on a padded band.', icon: '🎧', categories: ['Headwear', 'Tech'] },
+    'HatAttachment',
+    { primary: '#111827', secondary: '#6b7280', accent: '#22d3ee' },
+    [['headphones', { size: 1.6, curve: 0.5, thickness: 0.3, colorRole: 'primary', material: 'gloss' }]],
+  ),
+  preset(
+    'bunny-bow',
+    { name: 'Bunny bow', description: 'Big satin bow with loops standing up like ears.', icon: '🎀', categories: ['Hair clips', 'Cute'] },
+    'HairAttachment',
+    { primary: '#f9a8d4', secondary: '#fdf2f8', accent: '#ec4899' },
+    [['bow', { size: 1.8, curve: 1, count: 1, thickness: 0.02, position: [0, 0.02, -0.2], colorRole: 'accent', material: 'gloss' }]],
+  ),
+  preset(
+    'double-bow',
+    { name: 'Double bow', description: 'Layered back bow with long ribbon tails.', icon: '🎀', categories: ['Hair clips', 'Cute'] },
+    'HairAttachment',
+    { primary: '#1e3a8a', secondary: '#bfdbfe', accent: '#1d4ed8' },
+    [['bow', { size: 1.4, curve: 0.3, count: 2, thickness: 0.4, colorRole: 'primary', material: 'gloss' }]],
+  ),
+  preset(
+    'school-ribbon',
+    { name: 'School ribbon', description: 'Neat ribbon tie with two tails on the chest.', icon: '🎗️', categories: ['Neck', 'Cute'] },
+    'NeckAttachment',
+    { primary: '#be123c', secondary: '#ffe4e6', accent: '#9f1239' },
+    [['ribbon-tie', { size: 1.2, curve: 0.3, count: 1, thickness: 0.3, colorRole: 'primary' }]],
+  ),
+  preset(
+    'office-tie',
+    { name: 'Office tie', description: 'Long classic tie with a slim knot.', icon: '👔', categories: ['Neck'] },
+    'NeckAttachment',
+    { primary: '#1e3a8a', secondary: '#f8fafc', accent: '#facc15' },
+    [['necktie', { size: 1.5, curve: 0.45, thickness: 0.2, colorRole: 'primary', material: 'gloss' }]],
+  ),
+  preset(
+    'golden-chain',
+    { name: 'Golden chain', description: 'Heavy gold chain with a round medallion.', icon: '📿', categories: ['Neck'] },
+    'NeckAttachment',
+    { primary: '#facc15', secondary: '#eab308', accent: '#fde047' },
+    [['necklace', { size: 1.6, curve: 0.55, count: 1, thickness: 0.45, colorRole: 'primary', material: 'metal' }]],
+  ),
+  preset(
+    'heart-locket',
+    { name: 'Heart locket', description: 'Fine silver chain with a heart pendant.', icon: '💗', categories: ['Neck', 'Cute'] },
+    'NeckAttachment',
+    { primary: '#e5e7eb', secondary: '#f472b6', accent: '#f9a8d4' },
+    [
+      ['necklace', { name: 'Chain', size: 0.2, curve: 0.45, count: 1, thickness: 0.06, colorRole: 'primary', material: 'metal' }],
+      ['necklace', { name: 'Heart', size: 1.6, curve: 0.45, count: 3, thickness: 0.02, position: [0, 0, 0.005], colorRole: 'secondary', material: 'gloss' }],
+    ],
+  ),
+  preset(
+    'gem-pendant',
+    { name: 'Gem pendant', description: 'Thin chain holding a long cut gem.', icon: '💎', categories: ['Neck', 'Fantasy'] },
+    'NeckAttachment',
+    { primary: '#cbd5e1', secondary: '#7c3aed', accent: '#a78bfa' },
+    [['necklace', { size: 2, curve: 0.65, count: 2, thickness: 0.1, colorRole: 'secondary', material: 'gloss' }]],
+  ),
+  preset(
+    'cozy-scarf',
+    { name: 'Cozy scarf', description: 'Puffy knit wrap with two hanging ends.', icon: '🧣', categories: ['Neck'] },
+    'NeckAttachment',
+    { primary: '#ea580c', secondary: '#fed7aa', accent: '#9a3412' },
+    [['scarf', { size: 1.3, curve: 0.55, count: 2, thickness: 0.3, colorRole: 'primary' }]],
+  ),
+  preset(
+    'knights-back-shield',
+    { name: 'Knight’s back shield', description: 'Heater shield with a boss, a sword slung behind it.', icon: '🛡️', categories: ['Back', 'Fantasy'] },
+    'BodyBackAttachment',
+    { primary: '#1d4ed8', secondary: '#d1d5db', accent: '#facc15' },
+    [
+      ['back-shield', { size: 1.5, curve: 0.5, count: 2, thickness: 0.3, position: [0, 0.1, -0.3], colorRole: 'primary', material: 'gloss' }],
+      ['back-sword', { size: 1.7, curve: 0.75, thickness: 0.3, position: [0, 0, -0.1], colorRole: 'secondary', material: 'metal' }],
+    ],
+  ),
+  preset(
+    'round-buckler',
+    { name: 'Round buckler', description: 'Domed round shield with a raised rim.', icon: '🛡️', categories: ['Back'] },
+    'BodyBackAttachment',
+    { primary: '#78350f', secondary: '#a16207', accent: '#d6d3d1' },
+    [['back-shield', { size: 1.3, curve: 0.7, count: 1, thickness: 0.35, colorRole: 'primary' }]],
+  ),
+  preset(
+    'wanderers-blade',
+    { name: 'Wanderer’s blade', description: 'Long sheathed sword across the back.', icon: '🗡️', categories: ['Back', 'Fantasy'] },
+    'BodyBackAttachment',
+    { primary: '#111827', secondary: '#1f2937', accent: '#b45309' },
+    [['back-sword', { size: 2.2, curve: 0.6, thickness: 0.25, colorRole: 'secondary', material: 'gloss' }]],
+  ),
+  preset(
+    'rockstar-back-guitar',
+    { name: 'Rockstar back guitar', description: 'Offset-body guitar slung across the back.', icon: '🎸', categories: ['Back'] },
+    'BodyBackAttachment',
+    { primary: '#dc2626', secondary: '#111827', accent: '#f8fafc' },
+    [['back-guitar', { size: 1.6, curve: 0.6, count: 3, thickness: 0.25, colorRole: 'primary', material: 'gloss' }]],
+  ),
+  preset(
+    'archer-quiver',
+    { name: 'Archer quiver', description: 'Leather quiver with six arrows ready.', icon: '🏹', categories: ['Back', 'Fantasy'] },
+    'BodyBackAttachment',
+    { primary: '#92400e', secondary: '#78350f', accent: '#f5f5f4' },
+    [['quiver', { size: 1.5, curve: 0.5, count: 6, thickness: 0.3, colorRole: 'secondary' }]],
+  ),
+  preset(
+    'velvet-top-hat',
+    { name: 'Velvet top hat', description: 'Tall top hat with a wide brim.', icon: '🎩', categories: ['Headwear'] },
+    'HatAttachment',
+    { primary: '#18181b', secondary: '#7f1d1d', accent: '#a1a1aa' },
+    [['top-hat', { size: 1, curve: 0.5, thickness: 0.25, colorRole: 'primary', material: 'gloss' }]],
+  ),
+  preset(
+    'sunset-ranch-hat',
+    { name: 'Sunset ranch hat', description: 'Creased crown and a brim curled up at the sides.', icon: '🤠', categories: ['Headwear'] },
+    'HatAttachment',
+    { primary: '#a16207', secondary: '#713f12', accent: '#fde68a' },
+    [['cowboy-hat', { size: 1, curve: 0.6, thickness: 0.35, colorRole: 'primary' }]],
+  ),
+  preset(
+    'painters-beret',
+    { name: 'Painter’s beret', description: 'Soft tilted beret with a tiny stalk.', icon: '🎨', categories: ['Headwear', 'Cute'] },
+    'HatAttachment',
+    { primary: '#be123c', secondary: '#fecdd3', accent: '#881337' },
+    [['beret', { size: 1.3, curve: 0.45, thickness: 0.3, colorRole: 'primary' }]],
+  ),
+  preset(
+    'festival-bucket-hat',
+    { name: 'Festival bucket hat', description: 'Soft crown and a sloping all-round brim.', icon: '👒', categories: ['Headwear'] },
+    'HatAttachment',
+    { primary: '#65a30d', secondary: '#ecfccb', accent: '#365314' },
+    [['bucket-hat', { size: 1, curve: 0.45, thickness: 0.3, colorRole: 'primary' }]],
+  ),
+  preset(
+    'shadow-hood',
+    { name: 'Shadow hood', description: 'Deep rigid hood that frames the face.', icon: '🧥', categories: ['Headwear', 'Fantasy'] },
+    'HatAttachment',
+    { primary: '#1e1b4b', secondary: '#312e81', accent: '#a5b4fc' },
+    [['hood', { size: 1, curve: 0.5, thickness: 0.25, colorRole: 'primary' }]],
+  ),
+  preset(
+    'orbiting-gem-crown',
+    { name: 'Orbiting gem crown', description: 'A ring of gems circling the head.', icon: '💫', categories: ['Headwear', 'Fantasy'] },
+    'HatAttachment',
+    { primary: '#7c3aed', secondary: '#c4b5fd', accent: '#facc15' },
+    [['orbit-crown', { size: 1, curve: 0.3, count: 7, thickness: 0.25, colorRole: 'accent', material: 'gloss' }]],
+  ),
+  preset(
+    'twin-barrettes',
+    { name: 'Twin barrettes', description: 'Two glossy clips with beads above the ear.', icon: '📎', categories: ['Hair clips', 'Cute'] },
+    'HairAttachment',
+    { primary: '#fbbf24', secondary: '#fef3c7', accent: '#38bdf8' },
+    [['barrette', { size: 1.4, curve: 0.65, count: 2, thickness: 0.25, colorRole: 'accent', material: 'gloss' }]],
+  ),
+  preset(
+    'blossom-clip',
+    { name: 'Blossom clip', description: 'Five-petal flower clipped above the ear.', icon: '🌸', categories: ['Hair clips', 'Cute'] },
+    'HairAttachment',
+    { primary: '#f9a8d4', secondary: '#fce7f3', accent: '#f472b6' },
+    [
+      ['flower-clip', { name: 'Petals', size: 1.2, curve: 0.3, count: 5, thickness: 0.2, colorRole: 'accent' }],
+      ['flower-clip', { name: 'Small flower', size: 0.6, curve: 0.4, count: 6, thickness: 0.15, position: [0.6, -0.4, 0.38], colorRole: 'secondary' }],
+    ],
+  ),
+];
+
 /** Hair first, then auras, then the other accessories. */
-export const ACCESSORY_PRESETS: AccessoryPreset[] = [...HAIR_PRESETS, ...AURA_PRESETS, ...ITEM_PRESETS];
+export const ACCESSORY_PRESETS: AccessoryPreset[] = [...HAIR_PRESETS, ...AURA_PRESETS, ...ITEM_PRESETS, ...ITEM2_PRESETS];
 
 export const PRESETS_BY_ID: ReadonlyMap<string, AccessoryPreset> = new Map(ACCESSORY_PRESETS.map((p) => [p.id, p]));
 

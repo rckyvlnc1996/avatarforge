@@ -18,7 +18,10 @@ let pending = 0;
 let renderer: { view: AccessoryView; canvas: HTMLCanvasElement } | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
-export const presetThumbKey = (p: Pick<AccessoryPreset, 'id' | 'version'>) => `${p.id}@${p.version}`;
+/** Bump to re-render every preset picture (e.g. when the avatar, lighting or a part generator changes). */
+export const PRESET_THUMBS_VERSION = 2;
+
+export const presetThumbKey = (p: Pick<AccessoryPreset, 'id' | 'version'>) => `${p.id}@${p.version}#${PRESET_THUMBS_VERSION}`;
 
 async function getRenderer() {
   if (renderer) return renderer;

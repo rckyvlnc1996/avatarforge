@@ -19,6 +19,12 @@ export interface Gesture {
  * The live 3D view. Pauses while scrolled off screen or the app is hidden, renders only on change and frees the
  * WebGL context on unmount. In move/turn/size mode one-finger drags edit the selected part instead of orbiting.
  */
+/** What the 3D view shows, for screen readers: the accessory name and how many parts are visible. */
+export function viewLabel(name: string, design: AccessoryDesign): string {
+  const n = design.parts.filter((p) => p.visible).length;
+  return `3D view of the avatar wearing “${name}” (${n} visible part${n === 1 ? '' : 's'}). Drag to turn the view, pinch to zoom.`;
+}
+
 export function Viewport({
   design,
   selectedId,
@@ -27,8 +33,11 @@ export function Viewport({
   onGestureStart,
   onGesture,
   onReady,
+  name = 'Accessory',
 }: {
   design: AccessoryDesign;
+  /** The accessory (project) name, for the 3D view’s accessible label. */
+  name?: string;
   selectedId: string | null;
   showLimit: boolean;
   mode: GestureMode;
@@ -133,7 +142,7 @@ export function Viewport({
       onPointerUp={up}
       onPointerCancel={up}
     >
-      {status !== 'unsupported' && <canvas ref={canvasRef} className="acc-canvas" aria-label="3D view of the avatar wearing the accessory. Drag to turn the view, pinch to zoom." />}
+      {status !== 'unsupported' && <canvas ref={canvasRef} className="acc-canvas" role="img" aria-label={viewLabel(name, design)} />}
       {status === 'loading' && <p className="acc-viewport-msg">Loading 3D…</p>}
       {status === 'unsupported' && (
         <p className="acc-viewport-msg">This browser has no 3D support (WebGL), so the preview can’t be shown. You can still build parts, run the checks and export the file.</p>

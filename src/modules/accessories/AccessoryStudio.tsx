@@ -32,7 +32,7 @@ import { ATTACHMENT_LIST, ATTACHMENTS } from './attachments';
 import { EMISSIVE_STRENGTH_RANGE, EXPORT_NOTE, HANDLE, exportAccessoryGlb, exportAccessoryGltf, glbFileName, gltfFileName } from './exportGlb';
 import { UndoStack } from './history';
 import { overallStatus, runChecks, type CheckResult, type CheckStatus } from './limits';
-import { auraDefaultsFor, AURA_KIND_LIST, clampCount, createPart, HAIR_KIND_LIST, hairDefaultsFor, PART_KIND_LIST, PART_KINDS, SUGGESTED_ATTACHMENT } from './parts';
+import { auraDefaultsFor, AURA_KIND_LIST, clampCount, createPart, HAIR_KIND_LIST, hairDefaultsFor, PART_KIND_GROUPS, PART_KINDS, SUGGESTED_ATTACHMENT } from './parts';
 import { glowNote, PresetSheet } from './PresetPicker';
 import { applyPreset, GLOW_COLORS, HAIR_COLORS, type AccessoryPreset, type PresetMode } from './presets';
 import type { AccessoryView } from './view';
@@ -294,6 +294,7 @@ function Studio({ session }: { session: ProjectSessionApi }) {
       <div className="acc-stage">
         <Viewport
           design={design}
+          name={doc.name}
           selectedId={selectedId}
           showLimit={showLimit}
           mode={mode}
@@ -522,14 +523,19 @@ function PartsPanel({
       </ul>
 
       <h2 className="acc-h2">Add a part</h2>
-      <div className="acc-kind-grid">
-        {PART_KIND_LIST.map((k) => (
-          <button key={k.kind} type="button" className="acc-kind" disabled={full} onClick={() => onAdd(k.kind)}>
-            <span aria-hidden="true">{k.icon}</span>
-            {k.label}
-          </button>
-        ))}
-      </div>
+      {PART_KIND_GROUPS.map((g) => (
+        <section key={g.category} aria-label={g.category}>
+          <h3 className="acc-h3">{g.category}</h3>
+          <div className="acc-kind-grid">
+            {g.kinds.map((k) => (
+              <button key={k.kind} type="button" className="acc-kind" disabled={full} onClick={() => onAdd(k.kind)}>
+                <span aria-hidden="true">{k.icon}</span>
+                {k.label}
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
 
       <h2 className="acc-h2">Add hair</h2>
       <p className="muted small" style={{ margin: 0 }}>
@@ -658,13 +664,13 @@ function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: Ac
       {isAuraKind(part.kind) && <AuraSliders part={part} onChange={onChange} />}
       {!isHairKind(part.kind) && !isAuraKind(part.kind) && (
         <Group title={`${info.icon} ${info.label} shape`}>
-          {info.sliders.size && <Slider label={info.sliders.size} value={part.size} min={R.size[0]} max={R.size[1]} step={0.05} unit=" studs" onChange={(v) => onChange({ size: v }, key('size'))} />}
+          {info.sliders.size && <Slider label={info.sliders.size} value={part.size} min={R.size[0]} max={R.size[1]} step={0.05} unit={info.relative ? undefined : ' studs'} onChange={(v) => onChange({ size: v }, key('size'))} />}
           {info.sliders.curve && <Slider label={info.sliders.curve} value={part.curve} min={0} max={1} step={0.01} onChange={(v) => onChange({ curve: v }, key('curve'))} />}
           {info.sliders.count && info.countRange && (
             <Slider label={info.sliders.count} value={clampCount(part.kind, part.count)} min={info.countRange[0]} max={info.countRange[1]} step={1} onChange={(v) => onChange({ count: v }, key('count'))} />
           )}
           {info.sliders.thickness && (
-            <Slider label={info.sliders.thickness} value={part.thickness} min={R.thickness[0]} max={R.thickness[1]} step={0.01} unit=" studs" onChange={(v) => onChange({ thickness: v }, key('thickness'))} />
+            <Slider label={info.sliders.thickness} value={part.thickness} min={R.thickness[0]} max={R.thickness[1]} step={0.01} unit={info.relative ? undefined : ' studs'} onChange={(v) => onChange({ thickness: v }, key('thickness'))} />
           )}
         </Group>
       )}

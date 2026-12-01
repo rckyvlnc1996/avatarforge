@@ -57,7 +57,7 @@ describe('schema v5 product info', () => {
     const v4 = { ...JSON.parse(JSON.stringify(templateDoc())), schemaVersion: 4 } as Record<string, unknown>;
     delete v4.product;
     const doc = migrateProject(v4);
-    expect(CURRENT_SCHEMA_VERSION).toBe(9);
+    expect(CURRENT_SCHEMA_VERSION).toBe(10);
     expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(doc.product).toEqual({ category: null, variantOf: null, variantName: null, outfitId: null, pictureAssetIds: [] });
   });

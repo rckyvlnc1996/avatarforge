@@ -159,7 +159,7 @@ describe('3D accessory projects (schema v6)', () => {
     const v5 = { ...JSON.parse(JSON.stringify(createProjectDocument('shirt', 'Old'))), schemaVersion: 5 } as Record<string, unknown>;
     delete v5.accessory;
     const doc = migrateProject(v5);
-    expect(CURRENT_SCHEMA_VERSION).toBe(9);
+    expect(CURRENT_SCHEMA_VERSION).toBe(10);
     expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(doc.projectType).toBe('classic-clothing');
     expect(doc.accessory).toBeNull();
@@ -281,7 +281,7 @@ describe('renderer detail options (schema v9)', () => {
   it('opens v8 projects unchanged: normal blend, no clip, no blur, no groups', () => {
     const raw = { ...JSON.parse(JSON.stringify(createProjectDocument('shirt', 'Old'))), schemaVersion: 8, layers: v8Layers };
     const doc = migrateProject(raw);
-    expect(doc.schemaVersion).toBe(9);
+    expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     for (const l of doc.layers) {
       for (const key of ['blend', 'clip', 'blur', 'adaptive', 'group', 'stops', 'dash', 'seed']) expect(l, `${l.id} ${key}`).not.toHaveProperty(key);
     }

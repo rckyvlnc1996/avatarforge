@@ -29,13 +29,14 @@ async function warmedUp(page: Page) {
           // a file that never downloads still fails this check.
           (await navigator.serviceWorker.ready).active?.postMessage({ type: 'AF_WARM' });
           const c = await caches.open(cache);
-          let n = 0;
-          for (const u of urls) if (await c.match(new URL(u, location.href).href)) n++;
-          return n === urls.length;
+          const missing: string[] = [];
+          for (const u of urls) if (!(await c.match(new URL(u, location.href).href))) missing.push(u);
+          // On failure the diff names the files that never arrive (and which caches exist).
+          return missing.length ? { missing, caches: await caches.keys() } : null;
         }, manifest),
       { message: 'every screen is cached for offline use', timeout: 30_000 },
     )
-    .toBe(true);
+    .toBeNull();
   return manifest;
 }
 

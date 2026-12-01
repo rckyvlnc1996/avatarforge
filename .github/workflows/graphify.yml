@@ -1,0 +1,52 @@
+# Builds a code knowledge graph with Graphify (https://github.com/Graphify-Labs/graphify, PyPI: graphifyy).
+# It can't be installed on the owner's phone (tree-sitter needs a C compiler VSCodroid doesn't ship), so it runs here.
+# Code-only mode parses locally with tree-sitter: no LLM, no API key, nothing sent anywhere.
+# Output goes to the separate `graph` branch so it never conflicts with work on main.
+# Read it locally with:  git fetch origin graph && git show origin/graph:GRAPH_REPORT.md
+name: Code graph
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/**', 'tests/**', 'supabase/**', 'vite.config.ts', '.github/workflows/graphify.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: graphify
+  cancel-in-progress: true
+
+jobs:
+  graph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Graphify
+        run: pip install --quiet graphifyy
+      - name: Build code-only graph
+        env:
+          GRAPHIFY_BACKEND: none
+          GRAPHIFY_QUERY_LOG_DISABLE: '1'
+        run: |
+          graphify --help | head -40 || true
+          graphify extract . --code-only \
+            --exclude 'node_modules' --exclude 'dist' --exclude 'dev-dist' --exclude 'public' \
+            --exclude 'package-lock.json' --exclude '.claude' --exclude 'coverage'
+          ls -la graphify-out
+      - name: Publish to the graph branch
+        run: |
+          mkdir -p /tmp/out && cp -r graphify-out/. /tmp/out/
+          cd /tmp/out
+          git init -q -b graph
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          printf '# Code graph\n\nBuilt by .github/workflows/graphify.yml from %s.\n' "${GITHUB_SHA}" > README.md
+          git add -A
+          git commit -q -m "graph: ${GITHUB_SHA::7}"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" graph

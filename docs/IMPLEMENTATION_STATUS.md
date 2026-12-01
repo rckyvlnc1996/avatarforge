@@ -384,7 +384,7 @@ _Last updated: 2026-12-01_
   attachment, Y up, +Z front, 1 unit = 1 stud), as .glb and a self-contained .gltf (the format the 3D Importer lists).
   Every piece is welded (merge by distance 0.001 studs, mesh.ts) into a closed shell; new "Closed mesh" check counts open
   and non-manifold edges and fails only on open edges (0 for every part kind and all 61 presets, tested). Colours are
-  baked into a texture atlas (atlas.ts: one island per part, 4 px apart, 256–1024 px; hair: roots → tips and a light
+  baked into a texture atlas (atlas.ts: one island per part on a 4 px grid with 16 px padding and 8 px edge dilation so islands stay apart down to mip level 2, sRGB-encoded, 256–1024 px; hair: roots → tips and a light
   band across each clump, streaks in their own half; auras: core → edge); no vertex colours. Glow parts add a greyscale
   emissive mask; the note gives EmissiveStrength 0–40 and the 80/500 Robux fees and points to the Accessory Fitting
   Tool. Hair: the scalp is a superellipsoid (exp 10) that hugs the blocky head; locks are lofted lens-shaped clumps

@@ -51,9 +51,8 @@ export async function renderOutfitPictures(
 
   const { AvatarScene } = await import('./scene');
   const canvas = makeCanvas(size, size);
-  const scene = new AvatarScene(canvas, sources, { transparent: background === null });
+  const scene = new AvatarScene(canvas, sources, { transparent: background === null, pixelRatio: 1 });
   try {
-    scene.setPixelRatio(1);
     scene.resize(size, size);
     scene.setSkin(skin);
     scene.setBackground(background);

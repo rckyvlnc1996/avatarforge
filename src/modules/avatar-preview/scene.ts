@@ -29,6 +29,34 @@ export type ViewPreset = 'front' | 'back' | 'left' | 'right' | 'hero';
 export interface AvatarSceneOptions {
   /** Transparent background (for pictures placed on cards). */
   transparent?: boolean;
+  /** Fixed output scale (e.g. 1 for thumbnails). Defaults to {@link previewPixelRatio}. */
+  pixelRatio?: number;
+}
+
+/** What the device reports about itself; all optional because most browsers hide some of it. */
+export interface DeviceHints {
+  devicePixelRatio?: number;
+  deviceMemory?: number;
+  hardwareConcurrency?: number;
+}
+
+/**
+ * Pixel ratio for the interactive preview: never above 1.5 (2× costs ~78% more fill for little visible gain on a
+ * phone), and 1 on low-end phones (≤ 4 GB RAM or ≤ 4 cores).
+ */
+export function previewPixelRatio(hints: DeviceHints = readDeviceHints()): number {
+  const dpr = hints.devicePixelRatio && hints.devicePixelRatio > 0 ? hints.devicePixelRatio : 1;
+  const lowEnd = (hints.deviceMemory !== undefined && hints.deviceMemory <= 4) || (hints.hardwareConcurrency !== undefined && hints.hardwareConcurrency <= 4);
+  return lowEnd ? 1 : Math.min(dpr, 1.5);
+}
+
+/** MSAA only pays off at low ratios; at ≥ 1.5 the extra pixels already smooth the edges. */
+export const wantsAntialias = (ratio: number) => ratio < 1.5;
+
+function readDeviceHints(): DeviceHints {
+  if (typeof navigator === 'undefined') return { devicePixelRatio: typeof window === 'undefined' ? 1 : window.devicePixelRatio };
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return { devicePixelRatio: window.devicePixelRatio, deviceMemory: nav.deviceMemory, hardwareConcurrency: nav.hardwareConcurrency || undefined };
 }
 
 /** Centre of the avatar the camera orbits around (feet at 0, head top ≈ 5.2). */
@@ -47,7 +75,9 @@ function makeTexture(canvas: HTMLCanvasElement): CanvasTexture {
 
 /**
  * The Three.js side of the preview: renderer, camera, orbit controls, lights and the blocky avatar.
- * Renders only when something changed, pauses while hidden, and releases all GPU memory in `dispose()`.
+ * Renders on demand: a frame is requested only when something changed (invalidate, orbit gestures, damping,
+ * resize), so an idle preview schedules no animation frames at all. Pauses while hidden and releases all GPU
+ * memory in `dispose()`.
  */
 export class AvatarScene {
   private readonly renderer: WebGLRenderer;
@@ -62,6 +92,8 @@ export class AvatarScene {
   private frame = 0;
   private dirty = true;
   private paused = false;
+  /** A finger is on the canvas (between the controls' 'start' and 'end' events). */
+  private interacting = false;
   private disposed = false;
 
   constructor(
@@ -69,9 +101,10 @@ export class AvatarScene {
     sources: Record<TextureSlot, HTMLCanvasElement>,
     options: AvatarSceneOptions = {},
   ) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: Boolean(options.transparent), powerPreference: 'low-power' });
+    const ratio = options.pixelRatio ?? previewPixelRatio();
+    this.renderer = new WebGLRenderer({ canvas, antialias: wantsAntialias(ratio), alpha: Boolean(options.transparent), powerPreference: 'low-power' });
     if (options.transparent) this.renderer.setClearColor(0x000000, 0);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(ratio);
     this.textures = { upper: makeTexture(sources.upper), legs: makeTexture(sources.legs), head: makeTexture(sources.head) };
     this.textured = {
       upper: new MeshLambertMaterial({ map: this.textures.upper }),
@@ -88,42 +121,75 @@ export class AvatarScene {
     this.controls.minDistance = 4;
     this.controls.maxDistance = 22;
     this.controls.addEventListener('change', this.invalidate);
+    this.controls.addEventListener('start', this.onStart);
+    this.controls.addEventListener('end', this.onEnd);
     this.controls.update();
     this.setRig('R6');
     this.setLighting('soft');
     document.addEventListener('visibilitychange', this.onVisibility);
-    this.loop();
+    this.requestFrame();
   }
 
   private readonly invalidate = () => {
     this.dirty = true;
+    this.requestFrame();
   };
+
+  private readonly onStart = () => {
+    this.interacting = true;
+    this.requestFrame();
+  };
+
+  private readonly onEnd = () => {
+    this.interacting = false;
+    // Damping keeps the camera gliding for a moment: tick() keeps going while update() reports movement.
+    this.requestFrame();
+  };
+
+  /** Schedules one frame unless one is already pending, the scene is paused or disposed. */
+  private requestFrame() {
+    if (this.frame || this.paused || this.disposed) return;
+    this.frame = requestAnimationFrame(this.tick);
+  }
 
   private readonly onVisibility = () => {
     this.setPaused(document.visibilityState === 'hidden');
   };
 
-  private loop = () => {
-    if (this.disposed) return;
-    this.frame = requestAnimationFrame(this.loop);
-    if (this.paused) return;
+  private readonly tick = () => {
+    this.frame = 0;
+    if (this.disposed || this.paused) return;
     // update() returns true while damping is still moving the camera.
-    if (this.controls.update()) this.dirty = true;
-    if (!this.dirty) return;
-    this.dirty = false;
-    this.renderer.render(this.scene, this.camera);
+    const moving = this.controls.update();
+    if (moving) this.dirty = true;
+    if (this.dirty) {
+      this.dirty = false;
+      this.renderer.render(this.scene, this.camera);
+    }
+    // Keep ticking only while the camera moves or a gesture is in progress; otherwise go idle until invalidated.
+    if (moving || this.interacting) this.requestFrame();
   };
+
+  /** True while an animation frame is scheduled (for tests and debugging). */
+  get isLooping(): boolean {
+    return this.frame !== 0;
+  }
 
   /** Stops rendering (tab hidden, preview scrolled away). */
   setPaused(paused: boolean) {
     this.paused = paused;
-    if (!paused) this.dirty = true;
+    if (paused) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+    } else {
+      this.invalidate();
+    }
   }
 
   /** Exact output scale (e.g. 1 for a fixed-size product thumbnail). Call before resize(). */
   setPixelRatio(ratio: number) {
     this.renderer.setPixelRatio(ratio);
-    this.dirty = true;
+    this.invalidate();
   }
 
   resize(width: number, height: number) {
@@ -131,7 +197,7 @@ export class AvatarScene {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.dirty = true;
+    this.invalidate();
   }
 
   /**
@@ -157,24 +223,24 @@ export class AvatarScene {
       mesh.position.set(...p.position);
       this.body.add(mesh);
     }
-    this.dirty = true;
+    this.invalidate();
   }
 
   /** Call after redrawing the source canvases. */
   updateTextures() {
     for (const t of Object.values(this.textures)) t.needsUpdate = true;
-    this.dirty = true;
+    this.invalidate();
   }
 
   setSkin(color: string) {
     this.skinMaterial.color = new Color(color);
-    this.dirty = true;
+    this.invalidate();
   }
 
   /** Solid background colour, or null for transparent (needs the `transparent` option). */
   setBackground(color: string | null) {
     this.scene.background = color ? new Color(color) : null;
-    this.dirty = true;
+    this.invalidate();
   }
 
   setLighting(preset: LightingPreset) {
@@ -199,7 +265,7 @@ export class AvatarScene {
       add(new AmbientLight(0xffffff, 0.35));
       add(new DirectionalLight(0xfff1d6, 2.4), [8, 6, 4]);
     }
-    this.dirty = true;
+    this.invalidate();
   }
 
   /** Moves the camera to look at the avatar's front/back/left/right, keeping the zoom. */
@@ -217,14 +283,14 @@ export class AvatarScene {
     };
     this.camera.position.set(...at[preset]);
     this.controls.update();
-    this.dirty = true;
+    this.invalidate();
   }
 
   resetView() {
     this.camera.position.set(0, TARGET.y + 1.2, DEFAULT_DISTANCE);
     this.controls.target.copy(TARGET);
     this.controls.update();
-    this.dirty = true;
+    this.invalidate();
   }
 
   // ---------- extras for other modules (the 3D Accessory Studio) ----------
@@ -232,17 +298,17 @@ export class AvatarScene {
   /** Shows an extra object with the avatar (e.g. an accessory). The caller owns it and disposes its GPU data. */
   addObject(object: Object3D) {
     this.scene.add(object);
-    this.dirty = true;
+    this.invalidate();
   }
 
   removeObject(object: Object3D) {
     this.scene.remove(object);
-    this.dirty = true;
+    this.invalidate();
   }
 
   /** Call after changing an added object. */
   requestRender() {
-    this.dirty = true;
+    this.invalidate();
   }
 
   /** Turns finger-orbiting off while another gesture (e.g. moving an accessory part) uses the canvas. */
@@ -261,7 +327,7 @@ export class AvatarScene {
     this.controls.target.set(0, y, 0);
     this.camera.position.copy(this.controls.target).addScaledVector(dir, distance);
     this.controls.update();
-    this.dirty = true;
+    this.invalidate();
   }
 
   /** PNG of the current view. Renders first so the drawing buffer holds the latest frame. */
@@ -282,6 +348,8 @@ export class AvatarScene {
     cancelAnimationFrame(this.frame);
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.controls.removeEventListener('change', this.invalidate);
+    this.controls.removeEventListener('start', this.onStart);
+    this.controls.removeEventListener('end', this.onEnd);
     this.controls.dispose();
     for (const child of this.body.children) (child as Mesh).geometry.dispose();
     for (const l of this.lights.children) (l as Light).dispose();

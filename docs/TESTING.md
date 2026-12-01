@@ -138,11 +138,13 @@ PR). The workflow builds the app with `CI=1` (base `/`), serves `dist/` with `vi
   inside them and can’t compute contrast behind them). Each run attaches `axe-violations.json` with every finding,
   including minor/moderate ones that don’t fail the test.
 - App bugs a journey exposes are written as `test.fixme` with a precise description until the app is fixed.
-  Open ones: (1) `journey-e-sets.spec.ts`: in a set’s editor on a 412 px phone the header’s “Switch to pants” chip
-  squeezes `.af-editor-title` to zero width, so the project name (and Saved status) can’t be seen. (2)
-  `journey-l-a11y.spec.ts`: template cards’ aria-label (“Star Baby, Y2K Classic Shirt”) doesn’t contain their visible
-  text (“Y2K · Shirt”), axe `label-content-name-mismatch`, WCAG 2.5.3; that rule is disabled in the screen checks
-  until fixed. Remove the fixme (and re-enable the rule) when the app is fixed.
+  Open ones: none. Fixed: (1) `journey-e-sets.spec.ts`: in a set’s editor on a 412 px phone the “Switch to pants”
+  chip squeezed `.af-editor-title` to zero width, hiding the project name and Saved status. The title now keeps a
+  minimum width with ellipsis; at ≤ 480 px the chip shows “👖 Pants” (name “Switch to pants”), header buttons are 44 px
+  and a set’s mode chip moves into ⋯; below 380 px the switch and mode chips live only in ⋯ (the test also checks
+  360 px). (2) `journey-l-a11y.spec.ts`: template and set cards’ aria-label (“Star Baby, Y2K Classic Shirt”) didn’t
+  contain their visible text (“Y2K · Shirt”), axe `label-content-name-mismatch`, WCAG 2.5.3. Cards now take their
+  name from the visible text (set details follow in visually hidden text); the rule runs on every screen again.
 - On a computer: `npm run build && npx playwright install chromium && npm run test:e2e`.
 - Typechecked by `tsconfig.e2e.json` (part of `npm run typecheck`), linted by `npm run lint`.
 

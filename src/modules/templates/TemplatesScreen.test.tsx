@@ -46,4 +46,26 @@ describe('Templates screen', () => {
     expect(doc?.clothingType).toBe('shirt');
     expect(doc?.product.outfitId).toBeTruthy();
   }, 30_000);
+
+  // WCAG 2.5.3 Label in Name (axe label-content-name-mismatch, found by e2e Journey L): no aria-label overrides the card
+  // text, so the accessible name starts with what the card shows.
+  it('names every template and set card starting with its visible text', async () => {
+    render(<App />);
+    await go('#/templates');
+    const tabs = await screen.findByRole('group', { name: 'Clothing type' }, { timeout: 10000 });
+    for (const tab of ['Shirts', 'Pants', 'Sets', 'T-shirt graphics']) {
+      fireEvent.click(within(tabs).getByRole('button', { name: tab }));
+      const cards = await waitFor(() => {
+        const found = Array.from(document.querySelectorAll<HTMLButtonElement>('.af-template-card'));
+        expect(found.length).toBeGreaterThan(0);
+        return found;
+      });
+      for (const card of cards) {
+        expect(card.hasAttribute('aria-label'), tab).toBe(false);
+        const visible = [card.querySelector('.af-template-name'), card.querySelector('.af-template-meta')].map((el) => el?.textContent?.trim() ?? '');
+        const name = screen.getByRole('button', { name: (n) => n.startsWith(visible[0]!) && n.includes(visible[1]!) });
+        expect(name).toBeTruthy();
+      }
+    }
+  }, 30_000);
 });

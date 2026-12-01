@@ -22,9 +22,10 @@ test('Journey E: an outfit set makes a linked shirt and pants that survive a rel
   expect(shirt!.product.outfitId).toBeTruthy();
   expect(pants!.product.outfitId).toBe(shirt!.product.outfitId);
 
-  // The shirt opens first (the title text is checked, not its visibility: see the fixme below); the header jumps to the pants.
+  // The shirt opens first; the header jumps to the pants.
   await expect(page).toHaveURL(new RegExp(`#/edit/${shirt!.id}`));
   await expect(editorTitle(page)).toHaveText(shirt!.name);
+  await expect(editorTitle(page)).toBeVisible();
   await page.getByRole('button', { name: /Switch to pants/ }).click();
   await expect(page).toHaveURL(new RegExp(`#/edit/${pants!.id}`));
   await expect(editorTitle(page)).toHaveText(pants!.name);
@@ -48,16 +49,34 @@ test('Journey E: an outfit set makes a linked shirt and pants that survive a rel
   expect(errors).toEqual([]);
 });
 
-// APP BUG (found by Journey E): in the editor of a Shirt + Pants set on a Pixel 7 (412 px wide) the header holds Close,
-// "👖 Switch to pants", the mode chip, 3D and ⋯, and squeezes .af-editor-title (flex: 1; min-width: 0, editor.css) to
-// zero width. The project name <h1 class="af-editor-name"> is then invisible (Playwright resolves it but reports it
-// hidden), so the user can't see whether the shirt or the pants is open. The Saved status lives in the same container.
-test.fixme('set editor header shows which half (shirt or pants) is open', async ({ page }) => {
+// Was an app bug: on a Pixel 7 (412 px) the set's header ("👖 Switch to pants", mode chip, 3D, ⋯, Save) squeezed
+// .af-editor-title to zero width, so the project name and Saved status were invisible. The title now keeps a minimum
+// width (ellipsis), the switch shows "👖 Pants" (name "Switch to pants") and the mode chip moves into ⋯ on phones.
+test('set editor header shows which half (shirt or pants) is open', async ({ page }) => {
   await page.goto('/#/templates?type=set');
   await page.getByRole('button', { name: / shirt \+ .+ pants/ }).first().click();
   await page.getByRole('button', { name: 'Use this set' }).click();
   await expect(page.getByRole('button', { name: /Switch to pants/ })).toBeVisible();
   await expect(editorTitle(page)).toBeVisible();
-  expect((await editorTitle(page).boundingBox())?.width ?? 0).toBeGreaterThan(40);
+  expect((await editorTitle(page).boundingBox())?.width ?? 0).toBeGreaterThan(70);
   await expect(page.locator('.af-editor-title').getByRole('status')).toBeVisible();
+  // Every header button stays a 44 px touch target and nothing spills past the screen edge.
+  const viewport = page.viewportSize()!;
+  for (const button of await page.locator('.af-editor-header').getByRole('button').all()) {
+    if (!(await button.isVisible())) continue;
+    const box = (await button.boundingBox())!;
+    expect(Math.min(box.width, box.height), await button.getAttribute('aria-label') ?? await button.innerText()).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  }
+
+  // A 360 px phone: the switch moves into ⋯, the title still shows.
+  await page.setViewportSize({ width: 360, height: viewport.height });
+  await expect(page.locator('.af-editor-header').getByRole('button', { name: /Switch to pants/ })).toBeHidden();
+  await expect(editorTitle(page)).toBeVisible();
+  expect((await editorTitle(page).boundingBox())?.width ?? 0).toBeGreaterThan(70);
+  const shirtUrl = page.url();
+  await page.getByRole('button', { name: 'Editor options' }).click();
+  await page.getByRole('dialog', { name: 'Editor options' }).getByRole('button', { name: /Switch to pants/ }).click();
+  await expect(page).not.toHaveURL(shirtUrl);
+  await expect(editorTitle(page)).toBeVisible();
 });

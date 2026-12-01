@@ -40,7 +40,8 @@
   background: var(--bg-2);
 }
 .af-editor-save { min-height: var(--touch); padding: 0 var(--space-4); margin-left: var(--space-1); }
-.af-editor-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* The title never collapses: about 8 characters stay visible (then an ellipsis), with the Saved status under it. */
+.af-editor-title { flex: 1 1 0; min-width: 5em; display: flex; flex-direction: column; overflow: hidden; }
 .af-editor-name { margin: 0; font-size: var(--text-md); line-height: 1.3; letter-spacing: normal; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .af-editor-title .af-save { font-size: 12px; }
 .af-editor-alert { padding: var(--space-2) var(--space-3); }
@@ -275,4 +276,22 @@
   color: var(--text-muted); font-size: 11px; font-weight: 700; cursor: pointer;
 }
 .af-partmap-cell[aria-pressed='true'] { background: var(--gradient); color: var(--primary-text); border-color: var(--primary-2); }
-.af-switch-chip { white-space: nowrap; }
+.af-switch-chip { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; flex-shrink: 0; }
+.af-switch-short { display: none; }
+
+/* Narrow phones (found by e2e Journey E on a 412 px Pixel 7): the header holds Close, the title, the set switch, the
+ * mode chip, 3D, ⋯ and Save. Buttons go down to 44 px, the switch shows "👖 Pants", and in a set the mode chip moves
+ * into ⋯ (the same sheet it opens) so the title keeps its room. Below 380 px both chips live only in ⋯. */
+@media (max-width: 480px) {
+  .af-editor-header { gap: 2px; padding-left: var(--space-1); padding-right: var(--space-1); }
+  .af-editor-header .af-icon-btn { width: 44px; min-width: 44px; min-height: 44px; }
+  .af-editor-header .af-mode-chip { padding: 0 var(--space-2); flex-shrink: 0; }
+  .af-editor-save { min-height: 44px; padding: 0 var(--space-3); margin-left: 2px; flex-shrink: 0; }
+  .af-switch-long { display: none; }
+  .af-switch-short { display: inline; }
+  .af-editor-header--set .af-editor-mode-chip { display: none; }
+}
+@media (max-width: 379px) {
+  .af-editor-header .af-switch-chip,
+  .af-editor-header .af-editor-mode-chip { display: none; }
+}

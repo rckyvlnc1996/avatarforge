@@ -11,9 +11,6 @@ import { expect, test } from '@playwright/test';
  */
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-/** Rules with a known app bug, tracked by the test.fixme at the end of this file. */
-const KNOWN_BUGS = ['label-content-name-mismatch'];
-
 const SCREENS: { name: string; path: string; heading: string }[] = [
   { name: 'Home', path: '/', heading: 'AvatarForge' },
   { name: 'Templates', path: '/#/templates', heading: 'Templates' },
@@ -29,7 +26,7 @@ test.describe('Journey L: accessibility (axe, WCAG 2.2 AA)', () => {
       await expect(page.getByRole('heading', { name: screen.heading, level: 1 })).toBeVisible();
       // Let lazy content (template thumbnails, avatar pictures) settle so axe sees the finished screen.
       await page.waitForLoadState('networkidle');
-      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).exclude('canvas').disableRules(KNOWN_BUGS).analyze();
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).exclude('canvas').analyze();
       const all = results.violations.map((v) => ({
         id: v.id,
         impact: v.impact,
@@ -43,11 +40,10 @@ test.describe('Journey L: accessibility (axe, WCAG 2.2 AA)', () => {
   }
 });
 
-// APP BUG (found by Journey L, axe "label-content-name-mismatch", serious, WCAG 2.5.3 Label in Name): template cards on
-// Templates and Home (TemplateCard in src/modules/templates/TemplatesScreen.tsx) show "Star Baby" + "Y2K · Shirt" but
-// their aria-label is "Star Baby, Y2K Classic Shirt", so the visible text isn't part of the accessible name and voice
-// control ("tap Y2K Shirt") misses them. Fix: build the aria-label from the visible text, or drop it.
-test.fixme('template cards: the accessible name contains the visible text (WCAG 2.5.3)', async ({ page }) => {
+// Was an app bug (axe "label-content-name-mismatch", serious, WCAG 2.5.3 Label in Name): template cards had the aria-label
+// "Star Baby, Y2K Classic Shirt" while showing "Star Baby" + "Y2K · Shirt", so voice control ("tap Y2K Shirt") missed
+// them. Cards now take their name from the visible text. The screen checks above run this rule too; this one names it.
+test('template cards: the accessible name contains the visible text (WCAG 2.5.3)', async ({ page }) => {
   for (const path of ['/', '/#/templates']) {
     await page.goto(path);
     await page.waitForLoadState('networkidle');

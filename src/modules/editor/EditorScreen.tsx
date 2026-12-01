@@ -58,6 +58,8 @@ type TextTask = { mode: 'add'; at: Point } | { mode: 'edit'; id: string } | null
 const SIZE_TOOLS: ToolId[] = ['brush', 'pencil', 'eraser', 'line'];
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 const saveErrMsg = (e: unknown) => errMsg(e, SAVE_FAILED_MESSAGE);
+/** Accessible name of the set switch (header chip and ⋯ menu); the chip shows a shorter "Pants"/"Shirt" on phones. */
+const partnerSwitchLabel = (type: string) => (type === 'pants' ? 'Switch to pants' : 'Switch to shirt');
 
 function Editor({ session, initialMode, startStep }: { session: ProjectSessionApi; initialMode: EditorMode | null; startStep: string | null }) {
   const { doc, update } = session;
@@ -485,20 +487,24 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
 
   return (
     <div className="af-editor">
-      <header className="af-editor-header">
+      {/* Narrow phones: the title keeps a minimum width (ellipsis), the set switch shrinks to "👖 Pants", and below
+          ~380 px the switch and mode chips move into ⋯ (editor.css). */}
+      <header className={`af-editor-header${partner ? ' af-editor-header--set' : ''}`}>
         <Button variant="ghost" icon aria-label="Close editor" onClick={() => navigate('/projects')}>
           ←
         </Button>
         <div className="af-editor-title">
-          <h1 className="af-editor-name">{doc.name}</h1>
+          <h1 className="af-editor-name" title={doc.name}>{doc.name}</h1>
           <SaveIndicator state={session.saveState} error={session.saveError} />
         </div>
         {partner && (
-          <button type="button" className="af-mode-chip af-switch-chip" onClick={switchToPartner}>
-            {partner.clothingType === 'pants' ? '👖 Switch to pants' : '🧥 Switch to shirt'}
+          <button type="button" className="af-mode-chip af-switch-chip" aria-label={partnerSwitchLabel(partner.clothingType)} onClick={switchToPartner}>
+            <span aria-hidden="true">{partner.clothingType === 'pants' ? '👖' : '🧥'}</span>
+            <span className="af-switch-long">{partnerSwitchLabel(partner.clothingType)}</span>
+            <span className="af-switch-short">{partner.clothingType === 'pants' ? 'Pants' : 'Shirt'}</span>
           </button>
         )}
-        <button type="button" className="af-mode-chip" aria-label={`Editor mode: ${EDITOR_MODES.find((m) => m.id === mode)?.label}. Change mode`} onClick={() => setSheet('menu')}>
+        <button type="button" className="af-mode-chip af-editor-mode-chip" aria-label={`Editor mode: ${EDITOR_MODES.find((m) => m.id === mode)?.label}. Change mode`} onClick={() => setSheet('menu')}>
           {EDITOR_MODES.find((m) => m.id === mode)?.label}
         </button>
         <Button variant="ghost" icon aria-label="View on 3D avatar" data-tour="editor-3d" onClick={() => setShow3d({ design: designRef.current })}>
@@ -772,6 +778,11 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
               </button>
             ))}
           </div>
+          {partner && (
+            <button type="button" className="af-sheet-item af-editor-menu-switch" onClick={() => (setSheet(null), switchToPartner())}>
+              {partner.clothingType === 'pants' ? '👖' : '🧥'} {partnerSwitchLabel(partner.clothingType)}
+            </button>
+          )}
           {!features.layers && (
             <button type="button" className="af-sheet-item" data-tour="editor-layers" onClick={() => setSheet('layers')}>
               📚 Layers

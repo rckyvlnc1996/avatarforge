@@ -104,15 +104,18 @@ export function TemplateThumb({ tpl, palette }: { tpl: StarterTemplate; palette?
 
 export function TemplateCard({ tpl, onOpen }: { tpl: StarterTemplate; onOpen: (tpl: StarterTemplate) => void }) {
   return (
-    <button type="button" className="af-template-card" onClick={() => onOpen(tpl)} aria-label={`${tpl.name}, ${tpl.isNew ? 'new, ' : ''}${styleLabel(tpl.style)} ${CLOTHING_TYPES[tpl.clothingType].label}`}>
-      <span className="af-template-thumb-wrap">
+    // No aria-label: the visible name and meta form the accessible name (WCAG 2.5.3 Label in Name), then hidden extras.
+    <button type="button" className="af-template-card" onClick={() => onOpen(tpl)}>
+      <span className="af-template-thumb-wrap" aria-hidden="true">
         <TemplateThumb tpl={tpl} />
         {tpl.isNew && <span className="af-template-new">New</span>}
       </span>
       <span className="af-template-name">{tpl.name}</span>
+      {' '}
       <span className="af-template-meta">
         {styleLabel(tpl.style)} · {CLOTHING_TYPES[tpl.clothingType].label.replace('Classic ', '')}
       </span>
+      {tpl.isNew && <span className="visually-hidden">, new</span>}
     </button>
   );
 }
@@ -174,14 +177,19 @@ export function SetCard({ set, onOpen }: { set: OutfitSet; onOpen: (set: OutfitS
   const parts = setTemplates(set);
   if (!parts) return null;
   return (
-    <button type="button" className="af-template-card" onClick={() => onOpen(set)} aria-label={`${set.name}: ${parts.shirt.name} shirt + ${parts.pants.name} pants, ${styleLabel(set.style)}`}>
-      <span className="af-template-thumb-wrap">
+    // Name = the visible text first (WCAG 2.5.3), then which shirt and pants the set makes.
+    <button type="button" className="af-template-card" onClick={() => onOpen(set)}>
+      <span className="af-template-thumb-wrap" aria-hidden="true">
         <SetAvatarThumb setId={set.id} fallback={<SetFlat set={set} />} className="af-set-thumb" />
         {set.isNew && <span className="af-template-new">New</span>}
       </span>
       <span className="af-template-name">{parts.shirt.name}</span>
+      {' '}
       <span className="af-template-meta">
         {styleLabel(set.style)} · Shirt + Pants
+      </span>
+      <span className="visually-hidden">
+        , {set.name}: {parts.shirt.name} shirt + {parts.pants.name} pants{set.isNew ? ', new' : ''}
       </span>
     </button>
   );

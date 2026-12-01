@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
 import { createProject, getProject } from '../core/projects';
+import { createBlankSet } from '../core/product';
 import { closeDatabase } from '../core/storage';
 
 async function go(hash: string) {
@@ -54,5 +55,26 @@ describe('Editor screen', () => {
     await go(`#/edit/${doc.id}`);
     expect(await screen.findByRole('heading', { level: 1, name: 'Heading Shirt' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  }, 20_000);
+
+  // Found by e2e Journey E: on a 412 px phone the set switch squeezed the title to zero width. The title keeps a minimum
+  // width with ellipsis (editor.css); the switch shows '👖 Pants' on phones but keeps the full accessible name.
+  it('in a set, shows the title with the save status and a short switch chip named "Switch to pants"', async () => {
+    const { shirt } = await createBlankSet('Header Set');
+    render(<App />);
+    await go(`#/edit/${shirt.id}`);
+    const title = await screen.findByRole('heading', { level: 1, name: shirt.name }, { timeout: 10000 });
+    expect(title.className).toBe('af-editor-name');
+    expect(title.getAttribute('title')).toBe(shirt.name);
+    expect(within(title.parentElement!).getByRole('status')).toBeTruthy();
+    const header = title.closest('header')!;
+    expect(header.classList.contains('af-editor-header--set')).toBe(true);
+    const chip = await within(header).findByRole('button', { name: 'Switch to pants' });
+    expect(chip.querySelector('.af-switch-short')?.textContent).toBe('Pants');
+    expect(chip.querySelector('.af-switch-long')?.textContent).toBe('Switch to pants');
+    // Below 380 px the chip is hidden; the ⋯ menu offers the same switch.
+    fireEvent.click(within(header).getByRole('button', { name: 'Editor options' }));
+    const menu = await screen.findByRole('dialog', { name: 'Editor options' });
+    expect(within(menu).getByRole('button', { name: /Switch to pants/ })).toBeTruthy();
   }, 20_000);
 });

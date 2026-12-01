@@ -181,9 +181,9 @@ function runWarmScript(opts: { caches: Record<string, string[]>; online?: boolea
   const self = { registration: { scope }, navigator: { connection: opts.connection }, addEventListener: (t: string, fn: (e: unknown) => void) => (listeners[t] = fn) };
   const cacheName = opts.cache ?? 'af-assets-new';
   new Function('self', 'caches', 'fetch', warmScript(cacheName, 'new', opts.max ?? 100))(self, fakeCaches, fakeFetch);
-  const warm = async () => {
+  const warm = async (force = false) => {
     let done: Promise<unknown> = Promise.resolve();
-    listeners.message!({ data: { type: 'AF_WARM' }, waitUntil: (p: Promise<unknown>) => (done = p) });
+    listeners.message!({ data: { type: 'AF_WARM', force }, waitUntil: (p: Promise<unknown>) => (done = p) });
     await done;
   };
   const abs = (f: string) => scope + f;
@@ -208,11 +208,15 @@ describe('generated sw-warm.js', () => {
     expect(sw.store.has('af-assets-old')).toBe(true);
   });
 
-  it('on Save-Data, downloads nothing but still reuses old copies and cleans up', async () => {
+  it('on Save-Data, downloads nothing, reuses old copies and keeps the old cache (warm-up not complete)', async () => {
     const sw = runWarmScript({ connection: { saveData: true }, caches: { 'af-assets-old': ['https://x.test/avatarforge/assets/three.core-f.js'] } });
     await sw.warm();
     expect(sw.fetched).toEqual([]);
     expect([...sw.store.get('af-assets-new')!.keys()]).toEqual([sw.abs('assets/three.core-f.js')]);
+    expect(sw.store.has('af-assets-old')).toBe(true);
+    // Not marked done: the next request tries again.
+    await sw.warm(true);
+    expect(sw.fetched.length).toBe(2);
     expect(sw.store.has('af-assets-old')).toBe(false);
   });
 

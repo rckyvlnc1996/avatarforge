@@ -25,9 +25,9 @@ async function warmedUp(page: Page) {
     .poll(
       () =>
         page.evaluate(async ({ cache, urls }) => {
-          // Like each app start: ask again. A first pass at activation can fail before the page is controlled;
+          // Like each app start: ask again (force: CI's headless connection can read as slow, which skips downloads). A first pass at activation can fail before the page is controlled;
           // a file that never downloads still fails this check.
-          (await navigator.serviceWorker.ready).active?.postMessage({ type: 'AF_WARM' });
+          (await navigator.serviceWorker.ready).active?.postMessage({ type: 'AF_WARM', force: true });
           const c = await caches.open(cache);
           const missing: string[] = [];
           for (const u of urls) if (!(await c.match(new URL(u, location.href).href))) missing.push(u);

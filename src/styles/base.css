@@ -73,6 +73,9 @@ textarea {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+  margin: -1px;
+  padding: 0;
+  border: 0;
 }
 
 .muted { color: var(--text-muted); }

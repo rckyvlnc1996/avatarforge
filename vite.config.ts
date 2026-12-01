@@ -226,6 +226,8 @@ const shellFiles = new Set<string>();
 function pwaAssetGraph(): Plugin {
   return {
     name: 'avatarforge-pwa-assets',
+    // After Vite's CSS step, which deletes the empty .js of CSS-only chunks: listing those made the warm-up 404 forever.
+    enforce: 'post',
     apply: 'build',
     generateBundle(_options, bundle) {
       shellFiles.clear();

@@ -1,4 +1,5 @@
 .af-template-card {
+  position: relative; /* contains its .visually-hidden text, else it widens the page from inside the carousel */
   display: flex;
   flex-direction: column;
   gap: var(--space-1);

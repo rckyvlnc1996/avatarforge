@@ -5,6 +5,7 @@ import { hairV, islandKind, islandUv, layoutAtlas, paintAtlas, type AtlasImage, 
 import { AURA_TONE } from './aura';
 import { writeGlb, writeGltfJson, type GltfMesh, type GltfTextures } from './gltf';
 import { HAIR_TONE } from './hair';
+import { boxUv } from './pattern';
 import { buildPartGeometry, partMatrix } from './parts';
 import { encodePng } from './png';
 
@@ -38,8 +39,10 @@ export function bakeAccessory(design: AccessoryDesign): BakedAccessory | null {
   const layout = layoutAtlas(parts.map(islandKind));
   const pieces = parts.map((part, k) => {
     const geo = buildPartGeometry(part);
-    geo.applyMatrix4(partMatrix(part));
     const island = layout.islands[k]!;
+    // Pattern coordinates come from the part's own space, before it is moved into place.
+    const puv = island.kind === 'pattern' ? boxUv(geo) : null;
+    geo.applyMatrix4(partMatrix(part));
     const n = geo.getAttribute('position').count;
     const uv = new Float32Array(n * 2);
     const hair = geo.getAttribute(HAIR_TONE);
@@ -50,7 +53,9 @@ export function bakeAccessory(design: AccessoryDesign): BakedAccessory | null {
           ? islandUv(island, layout.size, hair.getX(i), hairV(hair.getY(i), hair.getZ(i) > 0.5))
           : island.kind === 'aura' && aura
             ? islandUv(island, layout.size, aura.getX(i), 0.5)
-            : islandUv(island, layout.size, 0.5, 0.5);
+            : puv
+              ? islandUv(island, layout.size, puv[i * 2]!, puv[i * 2 + 1]!)
+              : islandUv(island, layout.size, 0.5, 0.5);
       uv[i * 2] = u;
       uv[i * 2 + 1] = v;
     }

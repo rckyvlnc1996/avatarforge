@@ -4,6 +4,9 @@ import {
   ACCESSORY_MATERIALS,
   AURA_RANGES,
   COLOR_ROLES,
+  DEFAULT_PART_PATTERN,
+  PATTERN_RANGES,
+  SURFACE_PATTERN_KINDS,
   HAIR_RANGES,
   isAuraKind,
   isHairKind,
@@ -33,6 +36,7 @@ import { EMISSIVE_STRENGTH_RANGE, EXPORT_NOTE, HANDLE, exportAccessoryGlb, expor
 import { UndoStack } from './history';
 import { overallStatus, runChecks, type CheckResult, type CheckStatus } from './limits';
 import { auraDefaultsFor, AURA_KIND_LIST, clampCount, createPart, HAIR_KIND_LIST, hairDefaultsFor, PART_KIND_GROUPS, PART_KINDS, SUGGESTED_ATTACHMENT } from './parts';
+import { PATTERN_LABEL } from './pattern';
 import { glowNote, PresetSheet } from './PresetPicker';
 import { applyPreset, GLOW_COLORS, HAIR_COLORS, type AccessoryPreset, type PresetMode } from './presets';
 import type { AccessoryView } from './view';
@@ -712,6 +716,7 @@ function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: Ac
           </div>
         </Group>
       )}
+      {!isHairKind(part.kind) && !isAuraKind(part.kind) && <PatternGroup part={part} onChange={onChange} />}
       <Group title="Material">
         <div className="af-chips" role="group" aria-label="Material">
           {(isHairKind(part.kind) ? HAIR_MATERIALS : ACCESSORY_MATERIALS.filter((m) => m !== 'sheen')).map((m) => (
@@ -723,6 +728,36 @@ function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: Ac
         <span className="muted small">Materials are a preview look. The exported file keeps the colours (as a texture) and, for Glow, an emissive mask.</span>
       </Group>
     </div>
+  );
+}
+
+function PatternGroup({ part, onChange }: { part: AccessoryPart; onChange: (patch: Partial<AccessoryPart>, key: string) => void }) {
+  const p = part.pattern;
+  const set = (patch: Partial<NonNullable<AccessoryPart['pattern']>>, field: string) => onChange({ pattern: { ...(p ?? DEFAULT_PART_PATTERN), ...patch } }, `${part.id}:pattern-${field}`);
+  return (
+    <Group title="Pattern">
+      <div className="af-chips" role="group" aria-label="Surface pattern">
+        <button type="button" className="af-chip" aria-pressed={!p} onClick={() => onChange({ pattern: undefined }, `${part.id}:pattern-kind`)}>
+          Flat
+        </button>
+        {SURFACE_PATTERN_KINDS.map((k) => (
+          <button key={k} type="button" className="af-chip" aria-pressed={p?.kind === k} onClick={() => set({ kind: k }, 'kind')}>
+            {PATTERN_LABEL[k]}
+          </button>
+        ))}
+      </div>
+      {p && (
+        <>
+          <label className="af-chip acc-pattern-color">
+            <input type="color" value={p.color} aria-label="Second pattern colour" onChange={(e) => set({ color: e.target.value }, 'color')} />
+            Second colour
+          </label>
+          {p.kind !== 'gradient' && <Slider label="Repeats" value={p.scale} min={PATTERN_RANGES.scale[0]} max={PATTERN_RANGES.scale[1]} step={1} onChange={(v) => set({ scale: v }, 'scale')} />}
+          <Slider label="Pattern rotation" value={p.rotation} min={PATTERN_RANGES.rotation[0]} max={PATTERN_RANGES.rotation[1]} step={1} unit="°" onChange={(v) => set({ rotation: v }, 'rotation')} />
+          <span className="muted small">The first colour is the part’s colour role. The pattern is projected from the part’s sides, so it can jump where two sides meet. It’s baked into the exported texture.</span>
+        </>
+      )}
+    </Group>
   );
 }
 

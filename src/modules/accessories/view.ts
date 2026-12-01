@@ -1,4 +1,4 @@
-import { Box3, Box3Helper, BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3, MeshBasicMaterial } from 'three';
+import { Box3, Box3Helper, BufferGeometry, Color, DataTexture, Float32BufferAttribute, LinearMipmapLinearFilter, SRGBColorSpace, Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3, MeshBasicMaterial } from 'three';
 import { composeLegs, composeUpper, drawHead, TEX_H, TEX_W } from '../avatar-preview/compose';
 import { HEAD_TEXTURE_SIZE } from '../avatar-preview/rig';
 import { AvatarScene } from '../avatar-preview/scene';
@@ -7,6 +7,17 @@ import { ATTACHMENTS } from './attachments';
 import { AURA_TONE, auraVertexColors, glowMid } from './aura';
 import { HAIR_TONE, hairVertexColors } from './hair';
 import { buildPartGeometry, partMatrix } from './parts';
+import { boxUv, patternPixels } from './pattern';
+
+/** Side of a part's preview pattern texture (px). */
+const PATTERN_TEX = 128;
+
+/** The part's preview geometry: solid kinds also get box-projected pattern UVs (pattern.ts). */
+function previewGeometry(part: AccessoryPart): BufferGeometry {
+  const geo = buildPartGeometry(part);
+  if (!isHairKind(part.kind) && !isAuraKind(part.kind)) geo.setAttribute('uv', new Float32BufferAttribute(boxUv(geo), 2));
+  return geo;
+}
 
 const SKIN = '#e0ac69';
 /** Low-end phones: never render above 1.5× (the avatar scene allows 2×). */
@@ -49,6 +60,9 @@ interface PartMesh {
   shapeKey: string;
   /** Hair and aura parts: the colours their vertex colours were made from. */
   colorKey: string;
+  /** Patterned parts: what the texture was painted from ('' = no texture). */
+  patternKey: string;
+  texture: DataTexture | null;
 }
 
 const shapeKey = (p: AccessoryPart) => `${p.kind}|${p.size}|${p.curve}|${p.count}|${p.thickness}|${p.hair ? JSON.stringify(p.hair) : ''}|${p.aura ? JSON.stringify(p.aura) : ''}`;
@@ -126,14 +140,14 @@ export class AccessoryView {
       let entry = this.parts.get(part.id);
       const key = shapeKey(part);
       if (!entry) {
-        const mesh = new Mesh(buildPartGeometry(part), new MeshStandardMaterial());
+        const mesh = new Mesh(previewGeometry(part), new MeshStandardMaterial());
         mesh.matrixAutoUpdate = false;
-        entry = { mesh, shapeKey: key, colorKey: '' };
+        entry = { mesh, shapeKey: key, colorKey: '', patternKey: '', texture: null };
         this.parts.set(part.id, entry);
         this.root.add(mesh);
       } else if (entry.shapeKey !== key) {
         entry.mesh.geometry.dispose();
-        entry.mesh.geometry = buildPartGeometry(part);
+        entry.mesh.geometry = previewGeometry(part);
         entry.shapeKey = key;
         entry.colorKey = '';
       }
@@ -158,7 +172,26 @@ export class AccessoryView {
       mesh.matrixWorldNeedsUpdate = true;
       const m = MATERIAL[part.material];
       const { color, emissive } = partMaterialColors(design, part, hair ? 'hair' : aura ? 'aura' : 'solid');
-      mesh.material.color.copy(color);
+      const pattern = !hair && !aura ? part.pattern : undefined;
+      const pKey = pattern ? `${JSON.stringify(pattern)}|${design.palette[part.colorRole]}` : '';
+      if (pKey !== entry.patternKey) {
+        entry.texture?.dispose();
+        entry.texture = null;
+        if (pattern) {
+          const tex = new DataTexture(patternPixels(pattern, design.palette[part.colorRole], PATTERN_TEX), PATTERN_TEX, PATTERN_TEX);
+          tex.colorSpace = SRGBColorSpace;
+          tex.generateMipmaps = true;
+          tex.minFilter = LinearMipmapLinearFilter;
+          tex.needsUpdate = true;
+          entry.texture = tex;
+        }
+        mesh.material.map = entry.texture;
+        mesh.material.needsUpdate = true;
+        entry.patternKey = pKey;
+      }
+      // A texture carries the colours; white keeps them as they are.
+      if (entry.texture) mesh.material.color.setRGB(1, 1, 1);
+      else mesh.material.color.copy(color);
       mesh.material.roughness = m.roughness;
       mesh.material.metalness = m.metalness;
       mesh.material.emissive.copy(emissive);
@@ -168,6 +201,7 @@ export class AccessoryView {
       this.root.remove(entry.mesh);
       entry.mesh.geometry.dispose();
       entry.mesh.material.dispose();
+      entry.texture?.dispose();
       this.parts.delete(id);
     }
 
@@ -206,6 +240,7 @@ export class AccessoryView {
     for (const entry of this.parts.values()) {
       entry.mesh.geometry.dispose();
       entry.mesh.material.dispose();
+      entry.texture?.dispose();
     }
     this.parts.clear();
     this.marker.geometry.dispose();

@@ -3,6 +3,7 @@ import type { AccessoryDesign, AccessoryPart } from '../core/schema';
 import { isAuraKind, isHairKind } from '../core/schema';
 import { auraPalette } from './aura';
 import { hairPalette } from './hair';
+import { patternColor } from './pattern';
 
 /**
  * The export's texture atlas. Roblox takes a rigid accessory's colours from a texture (the MeshPart's VertexColor is
@@ -10,7 +11,9 @@ import { hairPalette } from './hair';
  * - plain parts: a small square of their colour (all their UVs point at its centre);
  * - hair: u runs roots → tips (two-tone gradient), v runs across each clump (darker underneath, a lighter "bevel"
  *   band near the top ridge); the lower half is ordinary hair, the upper half highlight streaks;
- * - auras: u runs core → edge.
+ * - auras: u runs core → edge;
+ * - patterned solid parts (schema v12): a larger square with the pattern painted over the part's box-projected
+ *   pattern coordinates (pattern.ts); the same edge dilation keeps it apart from its neighbours.
  * Colours: hex → `new Color(hex)` is linear (three.js ColorManagement); every pixel written here is converted back to
  * sRGB, because the PNG is an sRGB base-colour texture.
  * Bleed: Roblox (and most glTF viewers) mipmap the texture, so 2 px of padding isn't enough at a distance. Islands sit
@@ -21,7 +24,7 @@ import { hairPalette } from './hair';
  * UVs follow glTF: (0, 0) is the image's top-left corner.
  */
 
-export type IslandKind = 'solid' | 'hair' | 'aura';
+export type IslandKind = 'solid' | 'hair' | 'aura' | 'pattern';
 
 export interface Island {
   kind: IslandKind;
@@ -42,9 +45,10 @@ export const ATLAS_PADDING = 16;
 const BLEED = ATLAS_PADDING / 2;
 /** Default largest atlas side (Roblox's Marketplace limit is 2048). */
 export const DEFAULT_ATLAS_MAX = 1024;
-const BASE: Record<IslandKind, [number, number]> = { solid: [16, 16], hair: [128, 64], aura: [128, 16] };
+const BASE: Record<IslandKind, [number, number]> = { solid: [16, 16], hair: [128, 64], aura: [128, 16], pattern: [128, 128] };
 
-export const islandKind = (p: Pick<AccessoryPart, 'kind'>): IslandKind => (isHairKind(p.kind) ? 'hair' : isAuraKind(p.kind) ? 'aura' : 'solid');
+export const islandKind = (p: Pick<AccessoryPart, 'kind' | 'pattern'>): IslandKind =>
+  isHairKind(p.kind) ? 'hair' : isAuraKind(p.kind) ? 'aura' : p.pattern ? 'pattern' : 'solid';
 
 /** Rounds up to a multiple of 4, so islands (and the gaps between them) line up with mip-level-2 texels. */
 const grid4 = (v: number) => Math.ceil(v / 4) * 4;
@@ -118,7 +122,9 @@ export function paintAtlas(design: AccessoryDesign, parts: AccessoryPart[], layo
   parts.forEach((part, k) => {
     const is = islands[k];
     if (!is) return;
-    const solid = is.kind === 'solid' ? new Color(design.palette[part.colorRole]) : null;
+    const solid = is.kind === 'solid' || is.kind === 'pattern' ? new Color(design.palette[part.colorRole]) : null;
+    const pattern = is.kind === 'pattern' ? part.pattern : undefined;
+    const second = pattern ? new Color(pattern.color) : null;
     const x0 = Math.max(0, is.x - BLEED);
     const y0 = Math.max(0, is.y - BLEED);
     const x1 = Math.min(size, is.x + is.w + BLEED);
@@ -127,7 +133,8 @@ export function paintAtlas(design: AccessoryDesign, parts: AccessoryPart[], layo
       const fv = clamp01((y - is.y) / Math.max(1, is.h - 1));
       for (let x = x0; x < x1; x++) {
         const fu = clamp01((x - is.x) / Math.max(1, is.w - 1));
-        if (solid) c.copy(solid);
+        if (pattern && solid && second) patternColor(pattern, solid, second, fu, fv, c);
+        else if (solid) c.copy(solid);
         else if (is.kind === 'hair') {
           const [shade, streak] = hairFromV(fv);
           hair(fu, clamp01(shade), streak, c);

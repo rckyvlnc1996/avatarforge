@@ -257,8 +257,8 @@ _Last updated: 2026-12-01_
 ## Roadmap after the first release
 - **3D Accessory Studio phase 1 is built** (see its section below). **Body Morph Studio phase 1 is built** (game
   characters + body-scale preview, see its section below). Still planned: Marketplace body-shape items (not built, no
-  fake morphs; the accessory studio shows an honest info card), layered clothing (cages), textures/UV
-  painting, Rthro-scale limits. Verified facts: docs/ROBLOX_REFERENCES.md → 3D accessories. Originally to verify (Roblox rules change): UGC creator eligibility and upload fees; accessory
+  fake morphs; the accessory studio shows an honest info card), layered clothing (cages), freehand texture painting (parametric surface patterns are built, see
+  "Texture patterns" under the 3D Accessory Studio), Rthro-scale limits. Verified facts: docs/ROBLOX_REFERENCES.md → 3D accessories. Originally to verify (Roblox rules change): UGC creator eligibility and upload fees; accessory
   technical requirements (size bounds, triangle and texture limits, attachment points, layered-clothing cages); and
   Marketplace policy on items that alter, imitate or hide body parts. A GLB export is never automatically
   Marketplace-ready. Meanwhile, the 2D **Illusion** templates cover the classic-clothing version of this idea.
@@ -402,6 +402,21 @@ _Last updated: 2026-12-01_
   Back, Hair clips, Body). 30 new presets (Scholar glasses, Cyber shades, Pearl earrings, Knight's back shield, Rockstar
   back guitar, Archer quiver, Cozy scarf, Bunny bow, Golden chain…) in new Neck and Hair clips categories; preset
   thumbnail cache version 2. Phone check needed: look and fit of each item on the avatar.
+
+### Texture patterns (schema v12, 2026-12-01)
+- Every solid part (not hair/auras) can have a surface **Pattern** in Edit → Pattern: Flat (default), Stripes, Checker,
+  Dots, Gradient, Scales, Weave — original parametric designs (src/modules/accessories/pattern.ts). First colour = the
+  part's colour role, second colour = its own picker; Repeats (1–16, hidden for Gradient) and Pattern rotation sliders.
+- Mapping: automatic box projection in the part's own space (each vertex uses the side its normal faces most, scaled by
+  the part's largest side). Honest limit: the pattern jumps where two projection sides meet; no UV unwrapping.
+- Preview: a 128 px sRGB DataTexture per patterned part on the studio mesh. Export: a 128 × 128 'pattern' atlas island
+  (atlas.ts) painted by the same function, with the usual 4 px grid, 16 px padding and 8 px edge dilation, so islands
+  stay apart at mip level 2. Flat parts keep the 16 px solid island.
+- Schema 11 → 12: optional `pattern` on accessory parts; absent = flat colour, so old projects look the same.
+- Not built: freehand painting (needs real UV unwrapping to be useful — not faked).
+- Phone checklist: pick a hat part → Edit → Pattern → each pattern shows on the 3D view; change second colour, repeats
+  and rotation live; Undo works; Flat removes it; export GLB and open it in a glTF viewer / Roblox Studio — the pattern
+  matches the preview and neighbouring parts don't bleed colour at a distance; reopen the project — pattern kept.
 
 ## Anime-inspired template collection ✅
 - 43 more original starters (library now 100): 17 anime-inspired Shirts (gakuran, haori, shrine-maiden-inspired wrap top,

@@ -6,7 +6,8 @@ Keep this file SHORT. It replaces re-reading old conversations. Update "Now" whe
 - Updated: 2026-12-02 (owner phone time, UTC+8)
 - No worker running. On 76f5b63 E2E journeys A–L pass; only offline-update failed (warm-up never complete within 30s).
   All 48 sw-warm.json files exist in dist (404 fix works). Fix: the test re-sends AF_WARM on each poll, as an app start does.
-- NEXT: confirm E2E + CI green on this commit. If offline-update still fails, a file really fails to download: check RUN.txt.
+- 76f5b63: journeys A–L green; only offline-update failed (warm-up never completed in 30s; all 48 sw-warm.json files exist in dist).
+  21374da: test re-posts AF_WARM on each poll (like each app start). NEXT: confirm E2E + CI green on 21374da, then new features.
 - Owner prefers LEAN mode when usage is tight: 1–2 workers, small tasks.
 
 ## Waiting on the owner

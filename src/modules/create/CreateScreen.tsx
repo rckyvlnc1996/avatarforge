@@ -157,6 +157,17 @@ export function CreateScreen() {
             </span>
           </span>
         </CardButton>
+        <a className="af-card af-type-card af-type-card--secondary" href={href('/body')} style={{ textDecoration: 'none' }}>
+          <span className="af-type-icon" aria-hidden="true">
+            🧍
+          </span>
+          <span>
+            <strong>Game character (Body Morph Studio)</strong>
+            <span className="muted small" style={{ display: 'block' }}>
+              Shape an original blocky character for your own games and export a GLB. Not a Marketplace avatar body.
+            </span>
+          </span>
+        </a>
       </div>
 
       <Dialog open={chosen !== null} onClose={() => !busy && setChosen(null)} title={chosen === 'accessory' ? 'New 3D Accessory' : chosen === 'set' ? 'New set: Shirt + Pants' : chosen?.type === 'tshirt' ? 'New T-shirt graphic' : `New ${chosen?.label.replace('Classic ', '') ?? ''}`}>

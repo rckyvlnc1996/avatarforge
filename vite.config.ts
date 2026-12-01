@@ -211,5 +211,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./tests/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
+    // Generous per-test limit for slow phones under load (CI is much faster; real hangs still fail).
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

@@ -147,3 +147,72 @@ Used by the Aura category of the 3D Accessory Studio (`src/modules/accessories/a
 - **Not stated:** any numeric coverage threshold, a rule on oversized silhouettes beyond the size boxes, or anything
   about auras, particles or glowing items. AvatarForge's "Covers too much of the avatar" check is its own estimate
   (share of the avatar's front/back silhouette inside the aura's bounding box), not a Roblox number.
+
+## Avatar bodies and body scales (checked 2026-12-01)
+Used by the 3D preview's **Shape** sliders (`src/modules/avatar-preview/avatarScales.ts`) and the **Body Morph Studio**
+(`src/modules/body/`). Re-check before relying on it.
+
+### (a) Body scale settings players can set
+- **Ranges** (Roblox's public avatar rules, https://avatar.roblox.com/v1/avatar-rules → `scales`): height **0.90–1.05**,
+  width **0.70–1.00**, head **0.95–1.00**, proportion **0–1**, bodyType **0–1**, all in **0.01** steps. There is **no
+  depth** slider in that list. Avatar types offered: R6 and R15.
+- **Meaning** (https://create.roblox.com/docs/reference/engine/classes/HumanoidDescription): BodyTypeScale
+  "determines the factor by which the shape of a Humanoid is interpolated from the standard R15 body shape (0) to a
+  taller and more slender body type (1)"; ProportionScale "how wide (0) or narrow (1)", and has no effect when
+  BodyTypeScale is 0; both clamp to 0–1. Height/Width/DepthScale also scale accessories not attached to the head;
+  HeadScale scales the head and its accessories. The page gives **no ranges or defaults** for height/width/depth/head.
+- **R15 only:** Roblox's "R15 Character Scaling" announcement (https://devforum.roblox.com/t/r15-character-scaling/30642,
+  2016: "You are now able to dynamically scale R15 Characters", NumberValues BodyDepthScale, BodyHeightScale,
+  BodyWidthScale, HeadScale) and DevForum answers (https://devforum.roblox.com/t/heightscale-doesnt-work-on-r6/1703267:
+  "Height scale only works with r15 avatars"). **The Creator Docs don't state the R6 behaviour**; AvatarForge says "R6
+  bodies don't scale" and treats every slider as ignored on R6.
+- Experience settings (https://create.roblox.com/docs/studio/avatar-settings): games can force R6/R15 and limit body
+  type, height, width, head and proportions; "classic style avatars are around 5 studs tall. More humanoid style
+  proportions are around 6 to 6.5 studs." (used as the target for our Body Type approximation).
+- **Not stated anywhere checked:** the exact mesh shapes behind Body Type/Proportions. AvatarForge's blocky preview only
+  stretches boxes (depth follows width) and labels this as an approximation.
+
+### (b) How classic clothing stretches
+- https://create.roblox.com/docs/art/classic-clothing says nothing about scaled, R15 or Rthro bodies beyond "Many
+  user-generated avatars on the Marketplace do not support 2D classic clothing" and "classic t-shirts display on the
+  front torso of a blocky character". **Unknown / not documented.** AvatarForge keeps each template face on its body
+  part and stretches it with the part (our assumption, stated in the UI as "Preview only").
+
+### (c) Publishing custom bodies and heads
+- Character body specifications (https://create.roblox.com/docs/art/characters/specifications): 15 meshes
+  `Head_Geo`, `UpperTorso_Geo`, `LowerTorso_Geo`, `Left/RightUpperArm_Geo`, `…LowerArm_Geo`, `…Hand_Geo`,
+  `Left/RightUpperLeg_Geo`, `…LowerLeg_Geo`, `…Foot_Geo`, capped and watertight; attachments (`_Att` suffix):
+  Head FaceCenter, FaceFront, Hat, Hair · UpperTorso LeftCollar, RightCollar, Neck, BodyBack, BodyFront · LowerTorso
+  Root (at 0,0,0), WaistFront, WaistBack, WaistCenter · RightUpperArm RightShoulder · RightHand RightGrip · LeftUpperArm
+  LeftShoulder · LeftHand LeftGrip · RightFoot RightFoot · LeftFoot LeftFoot (19 in all). Outer cages
+  `<Part>_OuterCage` (bodies need only an outer cage; don't change cage vertices/UVs). Triangle limits: DynamicHead
+  4000, Torso 1750, each arm/leg 1248, total 10,742. Textures ≤ 2048×2048 for the Marketplace. Per-part bounding boxes
+  (studs, W/L/D): Head 0.5–3.0 each, Arm and Leg 0.15/0.5/0.15 – 2.0/4.5/2.0, Torso 0.4/0.65/0.4 – 4.0/4.0/4.0, whole
+  body 1.0/4.0/0.5 – 8.0/10.0/4.0. Rig: LowerTorso and Root at 0,0,0, ≤ 4 bone influences, I/A/T-pose; up to 37
+  optional bones for advanced R15. Plastic, Transparency 0, VertexColor 1,1,1, no extra objects.
+- Overview (https://create.roblox.com/docs/art/characters): bodies combine meshes, textures, a rig (≥ 16 bones),
+  face animation (FaceControls), cages (WrapTarget) and attachments, exported together as .fbx or .gltf and converted
+  with Studio's **Avatar Setup** tool.
+- Publishing (https://create.roblox.com/docs/marketplace/publish-to-marketplace): "For bodies and heads, the item must
+  be a Model"; bundles "can't be updated after upload"; items go to a moderation queue before going on sale.
+- Eligibility and fees (https://create.roblox.com/docs/marketplace/marketplace-policy,
+  https://create.roblox.com/docs/marketplace/marketplace-fees-and-commissions): ID verification (or linked parent
+  account) to upload; 2-step verification, a 10–2500 Robux publishing advance and Roblox Plus or Premium 1000/2200 to
+  publish and stay on sale; standard upload fee 80 Robux per submission (bodies and heads included). **Not stated:**
+  the publishing advance for bodies/heads/bundles (only in the Creator Dashboard pricing calculator).
+
+### (d) Marketplace policy on body-altering items (https://create.roblox.com/docs/marketplace/marketplace-policy)
+- A body has only one head, torso, two arms and two legs, "and cannot have additional appendages"; "Avatar bodies cannot
+  include any accessories or clothing". Heads must be dynamic with the required FACS controls, eyes and a mouth.
+- No invisible or non-rendering parts; no exaggerated focal point on breasts, pelvis or buttocks; modesty layers rules
+  (opaque, different colour from the skin, both torso layers if the character resembles a minor).
+- Small heads must have matching attachment points, or the item can be removed as a headless exploit. Items may not
+  obscure most of the avatar or make it disappear.
+- **Not stated:** any specific rule for accessories that only reshape how the body looks.
+
+### What AvatarForge does with this
+- 3D preview **Shape**: the five sliders with exactly the ranges above, presets inside them, "ignored on R6".
+- **Body Morph Studio** makes *game characters*, never Marketplace bodies: part slider limits use the per-part boxes
+  above; the GLB has 15 meshes named like the R15 parts (without `_Geo`), no rig, cages, attachments or Humanoid, and
+  the export sheet lists what Studio still needs. Add-ons (ears, tail) aren't in the body file (bodies can't include
+  accessories).

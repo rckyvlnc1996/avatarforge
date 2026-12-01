@@ -1,6 +1,6 @@
 # Implementation status
 
-_Last updated: 2026-11-30_
+_Last updated: 2026-12-01_
 
 | # | Milestone | Status |
 |---|---|---|
@@ -255,8 +255,9 @@ _Last updated: 2026-11-30_
 | Automated tests and deployment documentation | ✅ (browser tests with Playwright still planned) |
 
 ## Roadmap after the first release
-- **3D Accessory Studio phase 1 is built** (see its section below). Still planned: **body-shape items / Body Morph
-  Studio** (not built, no fake morphs; the studio shows an honest info card), layered clothing (cages), textures/UV
+- **3D Accessory Studio phase 1 is built** (see its section below). **Body Morph Studio phase 1 is built** (game
+  characters + body-scale preview, see its section below). Still planned: Marketplace body-shape items (not built, no
+  fake morphs; the accessory studio shows an honest info card), layered clothing (cages), textures/UV
   painting, Rthro-scale limits. Verified facts: docs/ROBLOX_REFERENCES.md → 3D accessories. Originally to verify (Roblox rules change): UGC creator eligibility and upload fees; accessory
   technical requirements (size bounds, triangle and texture limits, attachment points, layered-clothing cages); and
   Marketplace policy on items that alter, imitate or hide body parts. A GLB export is never automatically
@@ -452,3 +453,32 @@ Not done: polyline/path shape, texture offset/phase.
   Flares, Bow Pleat Skirt, Clean Chinos). Set cards show the avatar wearing both (flat pair fallback); "Use this set"
   creates both projects in the shirt's colours, links them and opens the shirt; the editor header has "Switch to
   pants/shirt". Home recommends 2 sets. Preview cache v7.
+
+### Body Morph Studio, phase 1 (done, 2026-12-01)
+Facts verified first: docs/ROBLOX_REFERENCES.md → Avatar bodies and body scales. Game characters and Marketplace bodies
+are kept apart everywhere (spec §7).
+- **Body shape in the 3D preview** (`avatar-preview/avatarScales.ts`, `BodyScalePanel.tsx`): Body → "Shape" opens
+  Roblox's Height 90–105 %, Width 70–100 %, Head 95–100 %, Proportions and Body Type 0–100 % (1 % steps, from
+  avatar-rules) with presets Default, Slim, Wide, Tall, Small/Mini, Rthro-ish, Rthro narrow. R6 says it ignores all
+  five (sliders disabled, "Switch to R15"). Body Type/Proportions are a labelled blocky approximation (about 6 studs at
+  100 %). Clothing keeps its template rect on every part (stretched). Up to 3 Accessory Studio projects can be worn;
+  they follow their attachment (head items scale with the head, others with the torso). Scales are a UI pref.
+- **Rig** (`rig.ts`): `RigDims` sizes per part + shoulders/hips; `attachmentPoints()` reproduces the accessory
+  studio's positions for the default body. `uv.ts` `buildBevelBox`: rounded (chamfered) edges where each face keeps its
+  whole clothing rect and bevels repeat edge pixels.
+- **Body Morph Studio** (`src/modules/body/`, `#/body`, `#/body/<id>`, Create → "Game character"): presets Classic,
+  Chibi, Hero, Tank, Lanky, Robot, Animal (ears + tail from accessory parts); sliders for head w/h/d, torso w/h/d,
+  arm/leg length and thickness (left/right when symmetry is off), shoulders, hips, rounded edges; skin; add-ons; Wear
+  shirt/pants/T-shirt projects. Part limits = Roblox's per-part body boxes. Autosaves (500 ms) as versioned JSON
+  (`BODY_DOC_VERSION` 1, `migrateBody`) in its **own IndexedDB database `avatarforge-body`** (no project schema change;
+  local only, no cloud sync yet; not listed in Library). Export: GLB with 15 meshes/nodes named Head, UpperTorso, …
+  LeftFoot at their places, clothing as up to 3 textures (glTF V flipped), plus the note "For use in your own games …
+  Not a Marketplace body …", a size check against Roblox's body box, the R15 part/attachment checklist and "Not in
+  this file" (rig, attachments, Humanoid, cages, dynamic head, add-ons).
+- Full-screen views: shared `.af-fullscreen` (styles/ui.css) so app banners never cover headers (preview route, Body
+  Morph Studio; Accessory Studio via its own rule; coach marks move below banners). Playwright:
+  `tests/e2e/fullscreen-banners.spec.ts`.
+- Phone checklist: Create → Game character → New (Tank) → drag sliders (smooth?), symmetry off, rounded edges, Wear a
+  shirt + pants (template lines up on arms/legs?), Export → Download GLB opens in a glTF viewer with 15 named parts;
+  any project → 3D preview → R15 → Shape → presets/sliders, wear a hat + hair accessory and try Tall/Mini/Rthro (stays
+  on the head?); go offline: banner must not cover the preview's ← button.

@@ -995,6 +995,10 @@ function BodyShapeCard() {
         <li>Items may not hide most of the avatar, make it partly or fully disappear, or block other players or the screen.</li>
         <li>Bodies can’t have invisible parts, or sizes exaggerated so the chest, hips or bottom becomes the focus.</li>
         <li>The policy doesn’t spell out rules for accessories that only change how the body’s shape looks, so AvatarForge doesn’t guess.</li>
+        <li>
+          For your own games, the <a href="#/body">Body Morph Studio</a> shapes an original blocky character (a game character, not a Marketplace
+          body). To see clothing on Roblox’s body scales, use “Shape” in the 3D preview.
+        </li>
       </ul>
       <a className="small" href={POLICY_URL} target="_blank" rel="noreferrer">
         Read Roblox’s Marketplace policy

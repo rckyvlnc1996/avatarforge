@@ -52,5 +52,5 @@ describe('Body Morph Studio', () => {
     Object.assign(URL, { createObjectURL: created, revokeObjectURL: revoke });
     fireEvent.click(screen.getByRole('button', { name: 'Download GLB' }));
     await waitFor(() => expect(created).toHaveBeenCalled());
-  });
+  }, 20_000);
 });

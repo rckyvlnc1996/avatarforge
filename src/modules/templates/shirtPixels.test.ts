@@ -6,7 +6,7 @@ import { clearRenderCaches, createCanvas } from '../editor/render';
 import { DETAIL_GROUP_NAME } from './detailKit';
 import { getRegion, regionAt } from './geometry';
 import { instantiateTemplate, STARTER_TEMPLATES } from './library';
-import { renderVectorDesign, templatePreviewUrl } from './preview';
+import { renderTemplateThumbCanvas, renderVectorDesign, THUMB_MAX_SIDE } from './preview';
 
 /**
  * Regression guard for "the shirt has no pattern": every Shirt template is rendered to real pixels (a small software
@@ -89,8 +89,12 @@ describe('every Shirt template really shows its patterns and graphics', () => {
     },
   );
 
-  it('the template preview path renders (and caches) a picture for every shirt', { timeout: 300_000 }, () => {
-    for (const tpl of SHIRTS) expect(templatePreviewUrl(tpl), tpl.id).toMatch(/^data:image\/png/);
+  it('the template thumbnail path renders a thumbnail-sized picture for every shirt', { timeout: 300_000 }, () => {
+    for (const tpl of SHIRTS) {
+      const c = renderTemplateThumbCanvas(tpl);
+      expect(c, tpl.id).not.toBeNull();
+      expect(Math.max(c!.width, c!.height), tpl.id).toBe(THUMB_MAX_SIDE);
+    }
   });
 
   it('on the avatar the shirt is worn over pants: the torso front shows the shirt, not the pants', { timeout: 60_000 }, () => {

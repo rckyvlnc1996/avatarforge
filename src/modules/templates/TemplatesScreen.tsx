@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CLOTHING_TYPES } from '../core/clothing';
 import type { Palette } from '../core/palette';
 import { navigate, useRoute } from '../shared/router';
 import { BottomSheet, Button, EmptyState, useToast } from '../shared/ui';
 import { filterTemplates, getTemplate, STARTER_TEMPLATES, styleLabel, TEMPLATE_STYLES, type StarterTemplate, type TemplateStyle } from './library';
-import { templatePreviewUrl } from './preview';
+import { loadTemplatePreview, peekTemplatePreview, previewCacheKey } from './preview';
 import { filterSets, getSet, SETS, setTemplates, type OutfitSet } from './sets';
 import { createProjectFromTemplate, createProjectsFromSet } from './useTemplate';
 import { SetAvatarThumb } from '../avatar-preview/AvatarThumb';
@@ -25,17 +25,79 @@ export function tabItems(tab: TemplateTab, style: TemplateStyle | 'all' | 'new')
   return tab === 'set' ? filterSets(SETS, style) : filterTemplates(STARTER_TEMPLATES, tab, style);
 }
 
-/** Template preview image (rendered on the phone from the template's layers), with a text fallback. */
+/**
+ * Thumbnail URL for a template, loaded once the element is near the viewport. Rendering happens off the React
+ * render path, one card per idle slice (see preview.ts); pending work is cancelled when the card unmounts.
+ * `undefined` while loading, `null` when it can't be drawn.
+ */
+function useTemplatePreview(tpl: StarterTemplate, palette: Partial<Palette> | undefined, ref: React.RefObject<HTMLElement | null>) {
+  const key = previewCacheKey(tpl, palette);
+  const [state, setState] = useState<{ key: string; url: string | null } | null>(() => {
+    const hit = peekTemplatePreview(tpl, palette);
+    return hit ? { key, url: hit } : null;
+  });
+  const args = useRef({ tpl, palette });
+  useEffect(() => {
+    args.current = { tpl, palette };
+  });
+
+  useEffect(() => {
+    if (state?.key === key) return;
+    const ctrl = new AbortController();
+    const load = () => {
+      const { tpl: t, palette: p } = args.current;
+      loadTemplatePreview(t, p, ctrl.signal).then(
+        (url) => !ctrl.signal.aborted && setState({ key, url }),
+        (err: unknown) => {
+          if (ctrl.signal.aborted) return;
+          // Another card sharing this render was cancelled: try again for this one.
+          if (err instanceof Error && err.name === 'AbortError') load();
+          else setState({ key, url: null });
+        },
+      );
+    };
+    const el = ref.current;
+    let observer: IntersectionObserver | null = null;
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            observer?.disconnect();
+            load();
+          }
+        },
+        { rootMargin: '200px' },
+      );
+      observer.observe(el);
+    } else load();
+    return () => {
+      ctrl.abort();
+      observer?.disconnect();
+    };
+    // `state` is deliberately left out: it only changes as a result of this effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, ref]);
+
+  return state?.key === key ? state.url : undefined;
+}
+
+/** Template preview image (rendered on the phone from the template's layers), a skeleton while it loads, and a text fallback. */
 export function TemplateThumb({ tpl, palette }: { tpl: StarterTemplate; palette?: Partial<Palette> }) {
-  const url = useMemo(() => templatePreviewUrl(tpl, palette), [tpl, palette]);
+  const ref = useRef<HTMLDivElement>(null);
+  const url = useTemplatePreview(tpl, palette, ref);
   const info = CLOTHING_TYPES[tpl.clothingType];
   return (
     <div
-      className={`af-thumb${tpl.clothingType === 'tshirt' ? ' af-thumb--transparent' : ''}`}
+      ref={ref}
+      className={`af-thumb${tpl.clothingType === 'tshirt' ? ' af-thumb--transparent' : ''}${url === undefined ? ' af-thumb--loading' : ''}`}
       style={{ aspectRatio: `${info.width} / ${info.height}` }}
       aria-hidden="true"
     >
-      {url ? <img className="af-thumb-img" src={url} alt="" /> : <span className="af-thumb-label">{info.label.replace('Classic ', '')}</span>}
+      {url ? (
+        <img className="af-thumb-img" src={url} alt="" decoding="async" />
+      ) : url === null ? (
+        <span className="af-thumb-label">{info.label.replace('Classic ', '')}</span>
+      ) : null}
     </div>
   );
 }

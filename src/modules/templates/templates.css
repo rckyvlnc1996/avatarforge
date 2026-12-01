@@ -45,3 +45,20 @@
 .af-set-flat { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); align-items: center; }
 .af-set-thumb { aspect-ratio: 1; display: grid; place-items: center; }
 .af-set-thumb img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Template thumbnail skeleton while the picture renders in the idle queue. */
+.af-thumb--loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.07) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: af-thumb-shimmer 1.4s linear infinite;
+}
+@keyframes af-thumb-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .af-thumb--loading::after { animation: none; }
+}

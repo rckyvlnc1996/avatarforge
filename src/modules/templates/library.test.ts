@@ -201,7 +201,7 @@ describe('bigger starter library', () => {
   it('keys previews by library version, template version, id and colours', () => {
     const tpl = STARTER_TEMPLATES.at(-1)!;
     const key = previewCacheKey(tpl);
-    expect(key).toMatch(/^v\d+\.\d+\|/);
+    expect(key).toMatch(/^p\w+\|v\d+\.\d+\|/);
     expect(key).toContain(tpl.id);
     expect(previewCacheKey({ ...tpl, version: 9 })).not.toBe(key);
     expect(previewCacheKey(tpl, { primary: '#000000' })).not.toBe(key);

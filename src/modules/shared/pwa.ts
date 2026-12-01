@@ -46,3 +46,16 @@ export function usePwaStatus() {
     getSnapshot,
   );
 }
+
+/**
+ * Asks the active service worker, in an idle moment after start-up, to download every screen's code for offline
+ * use (see `warmScript` in vite.config.ts). The worker skips network downloads on Save-Data/2g connections and
+ * already cached files, so repeating this on each start is cheap.
+ */
+export function requestOfflineWarmup(sw: Pick<ServiceWorkerContainer, 'ready'> = navigator.serviceWorker) {
+  const idle = (fn: () => void) =>
+    typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 10_000 }) : setTimeout(fn, 3_000);
+  return sw.ready.then((reg) => {
+    idle(() => reg.active?.postMessage({ type: 'AF_WARM' }));
+  });
+}

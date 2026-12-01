@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { applyTheme } from './modules/shared/theme';
-import { markNeedRefresh, markOfflineReady, setPwaUpdater } from './modules/shared/pwa';
+import { markNeedRefresh, markOfflineReady, requestOfflineWarmup, setPwaUpdater } from './modules/shared/pwa';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/ui.css';
@@ -25,6 +25,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
         onOfflineReady: markOfflineReady,
       });
       setPwaUpdater(update);
+      // Keep every screen usable offline, also right after an update (screens are code-split per version).
+      void requestOfflineWarmup().catch(() => undefined);
     })
     .catch((err: unknown) => console.warn('Offline support unavailable:', err));
 }

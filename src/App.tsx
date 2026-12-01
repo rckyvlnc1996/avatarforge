@@ -9,7 +9,7 @@ import { navigate, useRoute, type Route } from './modules/shared/router';
 import { useOnline } from './modules/shared/useOnline';
 import { useSync } from './modules/shared/syncContext';
 import { SyncProvider } from './modules/sync/SyncProvider';
-import { Button, EmptyState, ErrorBoundary, Spinner, ToastProvider } from './modules/shared/ui';
+import { Button, EmptyState, ErrorBoundary, ScreenLoadBoundary, Spinner, ToastProvider } from './modules/shared/ui';
 import { HomeScreen } from './modules/home/HomeScreen';
 
 // Screens other than Home load on demand to keep startup light on low-end phones.
@@ -201,7 +201,9 @@ export function App() {
         <ToastProvider>
           <div className="af-app">
             <Banners />
-            <Suspense fallback={<Spinner />}>{screen}</Suspense>
+            <ScreenLoadBoundary key={route.path}>
+              <Suspense fallback={<Spinner />}>{screen}</Suspense>
+            </ScreenLoadBoundary>
           </div>
           {!fullScreen && <BottomNav active={tab} />}
           <TutorialOverlay />

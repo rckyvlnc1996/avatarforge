@@ -135,13 +135,30 @@ Configured in `vite.config.ts` (vite-plugin-pwa, Workbox `generateSW`, `register
   imports and CSS (found from the Rollup bundle graph by the `avatarforge-pwa-assets` plugin), the font, icons and
   the manifest — ~10 files, ~160 KB gzipped (was 66–71 files, ~559 KB, including Three.js, GLB export, the
   accessory studio and the template library). `tests/pwaConfig.test.ts` guards this.
-- **Runtime cache.** Every same-origin `/assets/*.{js,css,woff2,png,svg,webp}` is served CacheFirst from
-  `af-assets-v1` (file names are content-hashed; max 100 entries, purged on a quota error). A lazy screen opened once
-  keeps working offline. Bump the version in `ASSET_CACHE` to start a fresh cache; old `af-assets-*` caches are
-  deleted on activation.
-- **Editor warm-up.** The build emits `sw-warm.js` (imported by the service worker) listing the editor's chunks;
-  on activation the worker fetches them into the runtime cache, so a design can be edited offline even if the
-  editor was never opened online. Other screens (3D preview, accessory studio, export) need one online visit.
+- **Runtime cache, versioned per build.** Every same-origin `/assets/*.{js,css,woff2,png,svg,webp}` is served
+  CacheFirst from `af-assets-<buildId>` (`BUILD_ID` env, else the commit SHA on GitHub Actions, else the build time;
+  file names are content-hashed; max 160 entries, purged on a quota error). A lazy screen opened once keeps working offline.
+- **Screen warm-up.** The `avatarforge-pwa-assets` plugin reads the lazy `import()`s of `src/App.tsx` from the module
+  graph and emits `sw-warm.json` (the static import closure of every screen chunk, editor first, minus the precached
+  shell) and `sw-warm.js` (imported by the service worker). After a version activates (and on each start, when the
+  page sends `AF_WARM` in an idle moment) the worker fills its cache in the background, one low-priority request at
+  a time, never inside `activate`'s `waitUntil` (page loads are not held up): unchanged file names are copied
+  from the previous version's cache, the rest are downloaded. So after an update every screen still opens offline.
+- **Cleanup.** Older `af-assets-*` caches are deleted only once the warm-up has finished without errors (offline keeps
+  working mid-update); then the cache is trimmed to 160 entries (oldest first, warm-list files last), because
+  warm-up writes bypass Workbox's expiration.
+- **Save-Data / 2g fallback.** With `navigator.connection.saveData` or an `effectiveType` of `2g`/`slow-2g` the
+  warm-up downloads nothing (it still copies unchanged files from the previous version and cleans up); screens are
+  then cached on first use as before. Browsers without the Network Information API warm normally.
+- **Chunk-load failures.** `ScreenLoadBoundary` (shared/ui) wraps the lazy screen in `App.tsx`: if a screen's code
+  can't be downloaded it shows “This screen isn’t available offline yet. Connect once to download it.” with Retry
+  (reloads the page; a failed `import()` is not retried by the browser) instead of a blank screen. Other errors go
+  on to the app `ErrorBoundary`.
+- Tests: `tests/pwaConfig.test.ts` (precache, route list, cache naming/cleanup, and the generated `sw-warm.js` run
+  against fake caches), `ScreenLoadBoundary.test.tsx`, `tests/e2e/offline-update.spec.ts`. A real update (two builds
+  with different `BUILD_ID` swapped under a running browser) is not simulated end to end.
+- **Navigation fallback.** Offline navigations get `index.html`, except under `<base>graph/` (the static Graphify code
+  map the deploy publishes; `navigateFallbackDenylist`), which must never be answered with the app shell.
 - Template thumbnails are cached separately in the `avatarforge-thumbs` IndexedDB database
   (`src/modules/templates/thumbStore.ts`); avatar pictures in the main database's `avatarThumbs` store.
 

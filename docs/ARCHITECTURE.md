@@ -145,6 +145,19 @@ Configured in `vite.config.ts` (vite-plugin-pwa, Workbox `generateSW`, `register
 - Template thumbnails are cached separately in the `avatarforge-thumbs` IndexedDB database
   (`src/modules/templates/thumbStore.ts`); avatar pictures in the main database's `avatarThumbs` store.
 
+## Rendering performance (low-end phones)
+- **3D preview** (`avatar-preview/scene.ts`): on-demand render loop. A frame is requested only on `invalidate`
+  (any setter, `requestRender()`, resize), orbit `start`/`change` events and while damping still moves the camera;
+  an idle preview schedules no `requestAnimationFrame` at all. Pixel ratio is capped at 1.5 (1 when
+  `navigator.deviceMemory` ≤ 4 or `hardwareConcurrency` ≤ 4); MSAA is off at ratio ≥ 1.5. Thumbnails pass a fixed
+  ratio of 1 and keep antialiasing.
+- **Template thumbnails** (`templates/preview.ts`, `thumbQueue.ts`, `thumbStore.ts`): rendered only when a card
+  nears the viewport, one per idle slice (`requestIdleCallback`, timeout fallback), at 256 px, cancelled when the
+  card unmounts. Results are PNG Blobs → object URLs in an LRU of 200 (revoked on eviction), persisted in the
+  `avatarforge-thumbs` IndexedDB keyed by preview version + library/template version + id + palette hash.
+- **Home showcase** (`AvatarThumb.tsx`): on a first visit a static SVG avatar shows; the 3D picture (Three.js +
+  template library) is rendered after the first interaction or 4 s, in an idle moment, then cached.
+
 ## Cloud sync (Milestone 10)
 Local-first: the phone keeps working offline and the cloud is a backup and a way to move between devices.
 - **Engine** (`src/modules/sync/engine.ts`, pure TS, network behind the `SyncRemote` interface): one run claims

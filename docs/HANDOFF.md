@@ -3,13 +3,11 @@
 Keep this file SHORT. It replaces re-reading old conversations. Update "Now" whenever work starts or finishes.
 
 ## Now
-- Updated: 2026-12-01 16:30 (owner's phone time, UTC+8)
-- No worker running. Session hooks added (scripts/session-snapshot.mjs + .claude/settings.json): every finished
-  reply and session end write .claude/session-state.md; a new session loads it automatically.
-- Just landed: editor title in Sets + card label-in-name (a33315b), PWA offline-after-update (595296f),
-  export colours (7e16cd0), Graphify code map on GitHub (5609b3a).
-- NEXT: confirm e2e.yml and ci.yml are green on the latest commit (e2e #32 failed on 595296f, maybe fixed by a33315b):
-  https://github.com/rckyvlnc1996/avatarforge/actions. Fix anything red before new features.
+- Updated: 2026-12-01 (owner phone time, UTC+8)
+- No worker running. E2E was red since 595296f/a33315b; fixes in 11a797b:
+  1) template/set cards: .visually-hidden text was positioned against the page and widened Home (nav taps missed) -> card is position:relative.
+  2) sw-warm.json listed the deleted .js of a CSS-only chunk, so the offline warm-up never finished -> pwa plugin enforce:post.
+- NEXT: confirm E2E + CI green on 11a797b (failure details: e2e-results branch, see below). Then new features.
 - Owner prefers LEAN mode when usage is tight: 1–2 workers, small tasks.
 
 ## Waiting on the owner

@@ -39,9 +39,9 @@
   border-bottom: 1px solid var(--border);
   background: var(--bg-2);
 }
-.af-editor-save { min-height: 40px; padding: 0 var(--space-4); margin-left: var(--space-1); }
+.af-editor-save { min-height: var(--touch); padding: 0 var(--space-4); margin-left: var(--space-1); }
 .af-editor-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.af-editor-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-editor-name { margin: 0; font-size: var(--text-md); line-height: 1.3; letter-spacing: normal; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .af-editor-title .af-save { font-size: 12px; }
 .af-editor-alert { padding: var(--space-2) var(--space-3); }
 
@@ -146,7 +146,8 @@
 .af-color-btn span { display: block; width: 100%; height: 100%; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.25); }
 
 .af-size { display: flex; flex-direction: column; gap: 2px; min-width: 120px; }
-.af-range { width: 100%; min-height: 32px; accent-color: var(--primary-2); }
+/* The input box is the touch area (≥ 44px); the browser still draws a thin track centred in it. */
+.af-range { width: 100%; height: var(--touch); min-height: var(--touch); margin: 0; accent-color: var(--primary-2); cursor: pointer; }
 
 /* Tool rail (left edge). */
 .af-tools {
@@ -224,7 +225,7 @@
   border-radius: var(--radius-sm);
 }
 .af-layer-row[aria-current='true'] { background: var(--primary-soft); outline: 1px solid var(--primary-2); }
-.af-layer-row .af-icon-btn { flex: none; width: 40px; min-height: 44px; font-size: 16px; }
+.af-layer-row .af-icon-btn { flex: none; width: var(--touch); min-height: var(--touch); font-size: 16px; }
 .af-layer-name {
   flex: 1;
   min-width: 0;

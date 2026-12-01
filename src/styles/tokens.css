@@ -26,6 +26,8 @@
   --surface-3: #30245e;
   --border: #3a2d6e;
   --border-soft: rgb(168 139 250 / 0.16);
+  /* Boundaries of form controls and other UI that must be seen (WCAG 1.4.11: ≥ 3:1 on --bg … --surface-2). */
+  --border-strong: #7a6bb0;
 
   /* Text (AA on every surface above). */
   --text: #f6f3ff;
@@ -38,8 +40,9 @@
   --primary-strong: #6d28d9;
   --primary-soft: rgb(124 58 237 / 0.22);
   --primary-text: #ffffff;
-  --gradient: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
-  --gradient-hero: linear-gradient(135deg, #5b21b6 0%, #7c3aed 45%, #a855f7 100%);
+  /* Gradients that carry white text stay ≥ 4.5:1 at every point (#7c3aed 5.7:1, #6d28d9 7.1:1, #7e22ce 7.0:1). */
+  --gradient: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+  --gradient-hero: linear-gradient(135deg, #5b21b6 0%, #7c3aed 45%, #7e22ce 100%);
   --gradient-card: linear-gradient(160deg, #241a4a 0%, #1b1438 100%);
 
   --accent: #c4b5fd; /* links and highlights: light violet */

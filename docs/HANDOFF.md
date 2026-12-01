@@ -4,9 +4,10 @@ Keep this file SHORT. It replaces re-reading old conversations. Update "Now" whe
 
 ## Now
 - Updated: 2026-12-02 (owner phone time, UTC+8)
-- Worker RUNNING (started 2026-12-01): Accessory Studio texture painting (patterns, schema bump, atlas bake). Owns src/modules/accessories, core/schema.ts, IMPLEMENTATION_STATUS.md.
-  Owner closed VSCodroid right after start: worker was likely KILLED. On resume: no claude process running -> check git status/log for its partial work, then restart it from there.
-  Owner: human-input items wait; focus on milestones.
+- No worker running. Texture patterns (schema v12) DONE: 006dabf (+ schema part landed in 22e9da6 by mistake). Phone checklist in IMPLEMENTATION_STATUS.
+- Offline e2e still red; c560ee6 makes it list the files that never cache -> read e2e-results, fix.
+- Owner: human-input items wait; focus on milestones.
+- Earlier:  Owner: human-input items wait; focus on milestones.
 - Earlier: On 76f5b63 E2E journeys A–L pass; only offline-update failed (warm-up never complete within 30s).
   All 48 sw-warm.json files exist in dist (404 fix works). Fix: the test re-sends AF_WARM on each poll, as an app start does.
 - 76f5b63: journeys A–L green; only offline-update failed (warm-up never completed in 30s; all 48 sw-warm.json files exist in dist).

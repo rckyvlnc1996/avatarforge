@@ -4,6 +4,10 @@ AvatarForge is a mobile-first PWA for designing Roblox classic clothing (T-shirt
 The full product specification is `docs/PRODUCT_SPEC.md` (condensed from the owner's blueprint PDF). It is the source of truth.
 
 ## Before each work session
+0. A SessionStart hook loads docs/HANDOFF.md's "Now" section and the last git snapshot (.claude/session-state.md).
+   Start NEW sessions instead of resuming long ones; that context is enough to continue.
+   Keep docs/HANDOFF.md "Now" current: update it whenever a worker starts, finishes, fails or is interrupted
+   (usage limit, network error, VSCodroid killed), and before ending a turn with work in flight.
 1. Read this file and `docs/IMPLEMENTATION_STATUS.md`.
 2. Check `git status` / `git log --oneline -10`.
 3. Continue from the last completed milestone. Do not rebuild working modules.

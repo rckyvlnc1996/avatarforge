@@ -15,7 +15,7 @@ test('Journey K: Advanced mode blend Multiply and clip persist after a reload', 
 
   await page.getByRole('button', { name: /^Editor mode: .*\. Change mode$/ }).click();
   const menu = page.getByRole('dialog', { name: 'Editor options' });
-  const advanced = menu.getByRole('radiogroup', { name: 'Editor mode' }).getByRole('radio', { name: /^Advanced\b/ });
+  const advanced = menu.getByRole('radiogroup', { name: 'Editor mode' }).getByRole('radio', { name: /\bAdvanced\b/ });
   await advanced.click();
   await expect(advanced).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');

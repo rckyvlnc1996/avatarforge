@@ -58,13 +58,13 @@ select throws_ok($$
 $$, '23514', null, 'an unknown clothing type is still rejected');
 
 -- Game characters (Body Morph Studio) sync as project_type 'body' with no clothing type, like accessories.
-select lives_ok($
+select lives_ok($$
   insert into public.projects (id, owner_id, name, project_type, clothing_type, schema_version, document)
   values ('aaaaaaaa-0000-4000-8000-000000000006', '11111111-1111-4111-8111-111111111111', 'A hero', 'body', null, 11, '{"projectType":"body","body":{"skin":"#e0ac69"}}')
-$, 'a game character project may have no clothing type');
-select lives_ok($
+$$, 'a game character project may have no clothing type');
+select lives_ok($$
   update public.projects set document = '{"projectType":"body","body":{"skin":"#8d5524"}}', version = 2 where id = 'aaaaaaaa-0000-4000-8000-000000000006'
-$, 'A can update their game character');
+$$, 'A can update their game character');
 select is((select count(*)::int from public.project_versions where project_id = 'aaaaaaaa-0000-4000-8000-000000000006'), 1, 'a game character update keeps cloud history too');
 
 -- Collections, export history and Academy progress (20261201090000_library_sync.sql).
@@ -102,8 +102,8 @@ select results_eq(
 set local request.jwt.claims = '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}';
 
 select is_empty($$ select id from public.projects where id = 'aaaaaaaa-0000-4000-8000-000000000001' $$, 'B cannot read A''s project');
-select is_empty($ select id from public.projects where project_type = 'body' $, 'B cannot read A''s game characters');
-select is_empty($ select id from public.assets $, 'B cannot read A''s assets');
+select is_empty($$ select id from public.projects where project_type = 'body' $$, 'B cannot read A''s game characters');
+select is_empty($$ select id from public.assets $$, 'B cannot read A''s assets');
 select is_empty($$ select id from public.project_versions $$, 'B cannot read A''s cloud history');
 select is_empty($$ select id from public.profiles where id = '11111111-1111-4111-8111-111111111111' $$, 'B cannot read A''s profile');
 select is_empty($$ select name from storage.objects where bucket_id = 'assets' $$, 'B cannot list A''s files');

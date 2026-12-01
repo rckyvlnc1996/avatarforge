@@ -159,7 +159,7 @@ describe('3D accessory projects (schema v6)', () => {
     const v5 = { ...JSON.parse(JSON.stringify(createProjectDocument('shirt', 'Old'))), schemaVersion: 5 } as Record<string, unknown>;
     delete v5.accessory;
     const doc = migrateProject(v5);
-    expect(CURRENT_SCHEMA_VERSION).toBe(11);
+    expect(CURRENT_SCHEMA_VERSION).toBe(12);
     expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(doc.projectType).toBe('classic-clothing');
     expect(doc.accessory).toBeNull();

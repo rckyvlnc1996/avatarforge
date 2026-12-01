@@ -7,7 +7,7 @@ import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type Clothing
  *
  * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
  */
-export const CURRENT_SCHEMA_VERSION = 11;
+export const CURRENT_SCHEMA_VERSION = 12;
 
 /**
  * 'accessory' (schema v6) = a 3D accessory built in the Accessory Studio (src/modules/accessories).
@@ -202,6 +202,20 @@ export interface HairColor {
 }
 export const DEFAULT_HAIR_COLOR: HairColor = { root: '#3b2416', tip: null, highlight: null };
 
+/** Surface patterns of a solid part (schema v12), original parametric designs painted in src/modules/accessories/pattern.ts. */
+export const SURFACE_PATTERN_KINDS = ['stripes', 'checker', 'dots', 'gradient', 'scales', 'weave'] as const;
+export type SurfacePatternKind = (typeof SURFACE_PATTERN_KINDS)[number];
+/** Pattern repeats across the part (gradient: ignored) and rotation in degrees. */
+export const PATTERN_RANGES = { scale: [1, 16], rotation: [-180, 180] } as const;
+export interface PartPattern {
+  kind: SurfacePatternKind;
+  /** The second colour (hex); the first is the part's colour role. */
+  color: string;
+  scale: number;
+  rotation: number;
+}
+export const DEFAULT_PART_PATTERN: PartPattern = { kind: 'stripes', color: '#ffffff', scale: 4, rotation: 0 };
+
 export interface AccessoryPart {
   id: string;
   name: string;
@@ -226,6 +240,8 @@ export interface AccessoryPart {
   hair?: HairShape;
   /** Aura kinds only (schema v8); absent on other kinds. */
   aura?: AuraShape;
+  /** Solid (non-hair, non-aura) parts only (schema v12); absent = flat colour. */
+  pattern?: PartPattern;
 }
 
 export interface AccessoryDesign {
@@ -590,6 +606,9 @@ export const MIGRATIONS: Record<number, Migration> = {
   // live in their own 'avatarforge-body' database; body/legacy.ts moves them over once). Other projects get body: null
   // from normalize(). Bumped so older app versions refuse characters instead of opening them as T-shirts.
   10: (doc) => doc,
+  // 11 → 12 (accessory texture patterns): optional `pattern` on solid accessory parts. Absent = flat colour, so
+  // older projects look the same; bumped so older app versions refuse v12 files instead of dropping patterns.
+  11: (doc) => doc,
 };
 
 export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {
@@ -836,6 +855,18 @@ export function normalizeAccessoryPart(raw: unknown): AccessoryPart | null {
     visible: bool(raw.visible, true),
     ...(isHairKind(kind) ? { hair: normalizeHairShape(raw.hair) } : {}),
     ...(isAuraKind(kind) ? { aura: normalizeAuraShape(raw.aura) } : {}),
+    ...(!isHairKind(kind) && !isAuraKind(kind) && isObj(raw.pattern) ? { pattern: normalizePartPattern(raw.pattern) } : {}),
+  };
+}
+
+export function normalizePartPattern(raw: unknown): PartPattern {
+  const p = isObj(raw) ? raw : {};
+  const R = PATTERN_RANGES;
+  return {
+    kind: oneOf(p.kind, SURFACE_PATTERN_KINDS, DEFAULT_PART_PATTERN.kind),
+    color: typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color.toLowerCase() : DEFAULT_PART_PATTERN.color,
+    scale: Math.round(clampNum(p.scale, R.scale, DEFAULT_PART_PATTERN.scale)),
+    rotation: Math.round(clampNum(p.rotation, R.rotation, 0)),
   };
 }
 

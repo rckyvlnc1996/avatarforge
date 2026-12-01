@@ -148,6 +148,15 @@ Used by the Aura category of the 3D Accessory Studio (`src/modules/accessories/a
   about auras, particles or glowing items. AvatarForge's "Covers too much of the avatar" check is its own estimate
   (share of the avatar's front/back silhouette inside the aura's bounding box), not a Roblox number.
 
+### How the phase 2 items use these rows (no new Roblox facts)
+- Glasses, eye patch, earrings and bandana sit on `FaceFrontAttachment` (Classic Face box 3 × 2 × 2, centred): it
+  reaches only 1 stud behind the face, so the eye patch strap ends behind the ears instead of circling the head.
+- Ribbon tie, tie, chain and scarf use `NeckAttachment` (Neck 3 × 3 × 2); back sword, shield, guitar and quiver use
+  `BodyBackAttachment` (Back, 1.5 front / 3 behind); hats, headphones, hood and orbit crown use `HatAttachment`; bows
+  and hair clips use `HairAttachment` (Hair, 2 up / 3 down, 1.5 front / 2 behind).
+- Every item is scaled to fit its row at any slider value (src/modules/accessories/items.ts, tested). Earrings have no
+  ear attachment on Roblox, so they are a Face item here.
+
 ## Avatar bodies and body scales (checked 2026-12-01)
 Used by the 3D preview's **Shape** sliders (`src/modules/avatar-preview/avatarScales.ts`) and the **Body Morph Studio**
 (`src/modules/body/`). Re-check before relying on it.

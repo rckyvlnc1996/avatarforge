@@ -480,9 +480,13 @@ are kept apart everywhere (spec §7).
 - **Body Morph Studio** (`src/modules/body/`, `#/body`, `#/body/<id>`, Create → "Game character"): presets Classic,
   Chibi, Hero, Tank, Lanky, Robot, Animal (ears + tail from accessory parts); sliders for head w/h/d, torso w/h/d,
   arm/leg length and thickness (left/right when symmetry is off), shoulders, hips, rounded edges; skin; add-ons; Wear
-  shirt/pants/T-shirt projects. Part limits = Roblox's per-part body boxes. Autosaves (500 ms) as versioned JSON
-  (`BODY_DOC_VERSION` 1, `migrateBody`) in its **own IndexedDB database `avatarforge-body`** (no project schema change;
-  local only, no cloud sync yet; not listed in Library). Export: GLB with 15 meshes/nodes named Head, UpperTorso, …
+  shirt/pants/T-shirt projects. Part limits = Roblox's per-part body boxes. Since schema v11 every character is a
+  **project of type 'body'** (design in the `body` field, `core/body.ts`): autosave and version history through the
+  shared project session, Library filter "Game characters" with 3D card pictures (the studio saves its view as the
+  thumbnail, like the Accessory Studio), rename/duplicate/favorite/archive/delete, and cloud sync (`project_type`
+  'body', `clothing_type` null; pgTAP covers it). Phase 1 characters in the old `avatarforge-body` database are moved
+  into projects once on start (`body/legacy.ts`, idempotent; the old database is deleted only after every character
+  was stored). GLB downloads are not added to export history (it records PNG/JSON files only). Export: GLB with 15 meshes/nodes named Head, UpperTorso, …
   LeftFoot at their places, clothing as up to 3 textures (glTF V flipped), plus the note "For use in your own games …
   Not a Marketplace body …", a size check against Roblox's body box, the R15 part/attachment checklist and "Not in
   this file" (rig, attachments, Humanoid, cages, dynamic head, add-ons).

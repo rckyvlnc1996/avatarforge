@@ -45,6 +45,12 @@ export function RenameDialog({ doc, open, onClose, onRenamed }: { doc: ProjectDo
 
 type Pending = 'rename' | 'delete' | null;
 
+const OPEN_LABEL: Record<ProjectDocument['projectType'], string> = {
+  'classic-clothing': 'Open in editor',
+  accessory: 'Open in 3D Accessory Studio',
+  body: 'Open in Body Morph Studio',
+};
+
 /**
  * Options for one project (bottom sheet). Used from the project list (⋯ / long-press) and the project screen.
  * `onRenamed` lets an open editing session apply the rename itself so autosave can't overwrite it.
@@ -99,12 +105,12 @@ export function ProjectActionsSheet({
       <BottomSheet open={pending === null} onClose={onClose} title={doc.name}>
         <div className="af-sheet-list">
           <button type="button" className="af-sheet-item" onClick={() => navigate(editPath(doc))}>
-            {doc.projectType === 'accessory' ? 'Open in 3D Accessory Studio' : 'Open in editor'}
+            {OPEN_LABEL[doc.projectType]}
           </button>
           <button type="button" className="af-sheet-item" onClick={() => navigate(`/projects/${doc.id}`)}>
             Details and version history
           </button>
-          {doc.projectType !== 'accessory' && (
+          {doc.projectType === 'classic-clothing' && (
             <button type="button" className="af-sheet-item" data-tour="project-product" onClick={() => navigate(`/product/${doc.id}`)}>
               Product page: pictures, variations, outfits
             </button>

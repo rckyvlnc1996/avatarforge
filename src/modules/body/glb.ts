@@ -53,7 +53,7 @@ export function hexToLinear(hex: string): [number, number, number, number] {
 const SLOTS: TextureSlot[] = ['upper', 'legs', 'head'];
 
 /** Builds the glTF JSON and binary buffer. */
-export function buildBodyGltf(design: BodyDesign, textures: BodyTextures = {}): { json: Record<string, unknown>; bin: Uint8Array } {
+export function buildBodyGltf(design: BodyDesign, textures: BodyTextures = {}, name = 'Character'): { json: Record<string, unknown>; bin: Uint8Array } {
   const pieces = buildRig('R15', dimsFromShape(design.shape));
   const chunks: { bytes: Uint8Array; target?: number }[] = [];
   const accessors: Record<string, unknown>[] = [];
@@ -116,7 +116,7 @@ export function buildBodyGltf(design: BodyDesign, textures: BodyTextures = {}): 
   const json: Record<string, unknown> = {
     asset: { version: '2.0', generator: 'AvatarForge Body Morph Studio', extras: { note: BODY_EXPORT_NOTE } },
     scene: 0,
-    scenes: [{ name: design.name, nodes: nodes.map((_, i) => i) }],
+    scenes: [{ name, nodes: nodes.map((_, i) => i) }],
     nodes,
     meshes,
     materials,
@@ -133,8 +133,8 @@ export function buildBodyGltf(design: BodyDesign, textures: BodyTextures = {}): 
 }
 
 /** Binary glTF: header, JSON chunk (space-padded), BIN chunk (zero-padded). */
-export function writeBodyGlb(design: BodyDesign, textures: BodyTextures = {}): ArrayBuffer {
-  const { json, bin } = buildBodyGltf(design, textures);
+export function writeBodyGlb(design: BodyDesign, textures: BodyTextures = {}, name?: string): ArrayBuffer {
+  const { json, bin } = buildBodyGltf(design, textures, name);
   const text = new TextEncoder().encode(JSON.stringify(json));
   const jsonLen = pad4(text.length);
   const binLen = pad4(bin.length);

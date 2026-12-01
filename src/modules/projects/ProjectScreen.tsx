@@ -113,11 +113,17 @@ function ProjectDetails({ session }: { session: ProjectSessionApi }) {
       <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
         <Card className="stack">
           <p className="muted small" style={{ margin: 0 }}>
-            {doc.accessory
+            {doc.body
+              ? `${projectTypeLabel(doc)} · made in the Body Morph Studio`
+              : doc.accessory
               ? `${projectTypeLabel(doc)} · ${doc.accessory.parts.length} part${doc.accessory.parts.length === 1 ? '' : 's'}`
               : `${info.label} · ${doc.canvas.width} × ${doc.canvas.height} px · ${doc.layers.length} layer${doc.layers.length === 1 ? '' : 's'}`}
           </p>
-          {doc.accessory ? (
+          {doc.body ? (
+            <Button block size="lg" onClick={() => void session.flush().then(() => navigate(editPath(doc)))}>
+              Open in Body Morph Studio
+            </Button>
+          ) : doc.accessory ? (
             <Button block size="lg" onClick={() => void session.flush().then(() => navigate(editPath(doc)))}>
               Open in 3D Accessory Studio
             </Button>
@@ -171,6 +177,7 @@ function ProjectDetails({ session }: { session: ProjectSessionApi }) {
               onChange={(e) => update((d) => ({ ...d, description: e.target.value }))}
             />
           </div>
+          {!doc.body && (
           <div className="af-field">
             <label htmlFor={colorId}>Background colour</label>
             <div className="row">
@@ -190,6 +197,7 @@ function ProjectDetails({ session }: { session: ProjectSessionApi }) {
               </Button>
             </div>
           </div>
+          )}
         </Card>
 
         <Button variant="secondary" block onClick={() => setSheet('history')}>

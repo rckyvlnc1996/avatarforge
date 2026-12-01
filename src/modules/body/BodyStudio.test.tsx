@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
-import { getBody } from './store';
+import { getProject } from '../core/projects';
+import { listVersions } from '../core/storage';
+
+const getBody = async (id: string) => (await getProject(id))?.body ?? null;
 
 async function go(hash: string) {
   await act(async () => {
@@ -41,6 +44,12 @@ describe('Body Morph Studio', () => {
       expect(saved?.shape.leftLeg.thickness).toBe(0.5);
       expect(saved?.shape.rightLeg.thickness).toBe(1.4);
     }, { timeout: 3000 });
+
+    // A real project: in the Library under “Game characters”, with a first version in its history.
+    const project = await getProject(id);
+    expect(project).toMatchObject({ projectType: 'body', name: 'Big Tank' });
+    expect((await listVersions(id)).some((v) => v.reason === 'created')).toBe(true);
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Export' }));
     expect(screen.getByText(/Not a Marketplace body: publishing avatar bodies needs rigging, cages/)).toBeTruthy();

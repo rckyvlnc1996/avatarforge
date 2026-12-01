@@ -3,22 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { readGlbJson } from '../accessories/gltf';
 import { buildRig, DEFAULT_DIMS } from '../avatar-preview/rig';
 import { R15_ATTACHMENT_CHECKLIST, sizeChecks } from './checklist';
-import {
-  applyPreset,
-  BODY_DOC_VERSION,
-  BODY_PRESETS,
-  clampShape,
-  DEFAULT_SHAPE,
-  dimsFromShape,
-  LIMB_RANGES,
-  migrateBody,
-  mirrorRightToLeft,
-  newBodyDesign,
-  setLimb,
-  SHAPE_RANGES,
-} from './design';
+import { applyPreset, BODY_PRESETS, clampShape, DEFAULT_SHAPE, dimsFromShape, LIMB_RANGES, mirrorRightToLeft, newBody, normalizeBody, setLimb, SHAPE_RANGES } from './design';
 import { bodyFileName, buildBodyGltf, R15_PART_NAMES, writeBodyGlb } from './glb';
-import { deleteBody, getBody, listBodies, putBody } from './store';
 
 describe('body design', () => {
   it('the classic shape is exactly the preview avatar', () => {
@@ -29,7 +15,7 @@ describe('body design', () => {
     expect(new Set(BODY_PRESETS.map((p) => p.id)).size).toBe(BODY_PRESETS.length);
     for (const p of BODY_PRESETS) {
       expect(clampShape(p.shape), p.id).toEqual(p.shape);
-      expect(sizeChecks(newBodyDesign('x', p)).every((c) => c.ok), p.id).toBe(true);
+      expect(sizeChecks(newBody(p)).every((c) => c.ok), p.id).toBe(true);
     }
     const animal = BODY_PRESETS.find((p) => p.id === 'animal')!;
     expect(animal.addons).toContain('cat-ears');
@@ -53,37 +39,23 @@ describe('body design', () => {
     expect(mirrorRightToLeft({ ...one, rightLeg: { length: 2.5, thickness: 0.5 } }).leftLeg).toEqual({ length: 2.5, thickness: 0.5 });
   });
 
-  it('presets keep the name and clothing', () => {
-    const doc = { ...newBodyDesign('Mine'), wear: { shirtId: 's', pantsId: null, tshirtId: null } };
+  it('presets keep the clothing', () => {
+    const doc = { ...newBody(), wear: { shirtId: 's', pantsId: null, tshirtId: null } };
     const robot = applyPreset(doc, BODY_PRESETS.find((p) => p.id === 'robot')!);
-    expect(robot.name).toBe('Mine');
     expect(robot.wear.shirtId).toBe('s');
     expect(robot.skin).toBe('#a3a2a5');
   });
 
-  it('migrateBody repairs old or broken documents', () => {
-    expect(migrateBody(null)).toBeNull();
-    expect(migrateBody({ name: 'no id' })).toBeNull();
-    const m = migrateBody({ id: 'a', shape: { torsoWidth: 50 }, skin: 'red', addons: ['tail', 'wings', 'tail'], wear: { shirtId: 3 } })!;
-    expect(m.version).toBe(BODY_DOC_VERSION);
+  it('normalizeBody repairs old or broken designs', () => {
+    const m = normalizeBody({ shape: { torsoWidth: 50 }, skin: 'red', addons: ['tail', 'wings', 'tail'], wear: { shirtId: 3 } });
     expect(m.shape.torsoWidth).toBe(4);
     expect(m.skin).toBe('#e0ac69');
     expect(m.addons).toEqual(['tail']);
     expect(m.wear).toEqual({ shirtId: null, pantsId: null, tshirtId: null });
     expect(m.symmetry).toBe(true);
-    const fresh = newBodyDesign('Hero', BODY_PRESETS[2]);
-    expect(migrateBody(JSON.parse(JSON.stringify(fresh)))).toEqual(fresh);
-  });
-});
-
-describe('body storage (own IndexedDB database)', () => {
-  it('saves, lists, reloads and deletes', async () => {
-    const a = await putBody(newBodyDesign('One'));
-    const b = await putBody(newBodyDesign('Two', BODY_PRESETS[1]));
-    expect((await listBodies()).map((d) => d.id)).toEqual(expect.arrayContaining([a.id, b.id]));
-    expect((await getBody(b.id))?.shape).toEqual(b.shape);
-    await deleteBody(a.id);
-    expect(await getBody(a.id)).toBeNull();
+    expect(normalizeBody(null)).toEqual(normalizeBody({}));
+    const fresh = newBody(BODY_PRESETS[2]);
+    expect(normalizeBody(JSON.parse(JSON.stringify(fresh)))).toEqual(fresh);
   });
 });
 
@@ -91,7 +63,7 @@ describe('GLB export', () => {
   const nodes = (json: Record<string, unknown>) => json.nodes as { name: string; mesh: number; translation: number[] }[];
 
   it('has one node and mesh per R15 part, named like Roblox', () => {
-    const doc = newBodyDesign('Tank', BODY_PRESETS.find((p) => p.id === 'tank'));
+    const doc = newBody(BODY_PRESETS.find((p) => p.id === 'tank'));
     const buf = writeBodyGlb(doc);
     const json = readGlbJson(buf);
     const names = nodes(json).map((n) => n.name);
@@ -103,7 +75,7 @@ describe('GLB export', () => {
   });
 
   it('places parts where the preview draws them and flips V for glTF', () => {
-    const doc = newBodyDesign('Lanky', BODY_PRESETS.find((p) => p.id === 'lanky'));
+    const doc = newBody(BODY_PRESETS.find((p) => p.id === 'lanky'));
     const { json, bin } = buildBodyGltf(doc);
     const pieces = buildRig('R15', dimsFromShape(doc.shape));
     for (const p of pieces) expect(nodes(json).find((n) => n.name === p.name)!.translation).toEqual(p.position);
@@ -117,7 +89,7 @@ describe('GLB export', () => {
   });
 
   it('uses textures only when clothing is worn', () => {
-    const doc = newBodyDesign('Plain');
+    const doc = newBody();
     expect(buildBodyGltf(doc).json.images).toBeUndefined();
     const withShirt = buildBodyGltf(doc, { upper: new Uint8Array([137, 80, 78, 71]) }).json;
     expect((withShirt.images as unknown[]).length).toBe(1);

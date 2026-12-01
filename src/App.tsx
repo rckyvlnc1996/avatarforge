@@ -58,7 +58,7 @@ export function resolveRoute(route: Route): Resolved {
       if (route.segments[1]) return { tab: null, screen: <ProjectTypeGate key={route.segments[1]} id={route.segments[1]} route="accessory"><AccessoryStudio id={route.segments[1]} /></ProjectTypeGate>, fullScreen: true };
       return notFound();
     case 'body':
-      if (route.segments[1]) return { tab: null, screen: <BodyStudio key={route.segments[1]} id={route.segments[1]} />, fullScreen: true };
+      if (route.segments[1]) return { tab: null, screen: <ProjectTypeGate key={route.segments[1]} id={route.segments[1]} route="body"><BodyStudio id={route.segments[1]} /></ProjectTypeGate>, fullScreen: true };
       return { tab: 'create', screen: <BodyListScreen /> };
     case 'preview':
       if (route.segments[1]) {
@@ -91,11 +91,11 @@ export function resolveRoute(route: Route): Resolved {
 }
 
 /**
- * Sends `#/edit/<id>` of a 3D accessory to the Accessory Studio and `#/accessory/<id>` of a clothing design to the
- * editor (old links and bookmarks), before either screen opens the project. Missing projects fall through so the
+ * Sends `#/edit/<id>` of a 3D accessory to the Accessory Studio, of a game character to the Body Morph Studio, and
+ * `#/accessory/<id>` or `#/body/<id>` of another project type to its own screen (old links and bookmarks), before either screen opens the project. Missing projects fall through so the
  * screen shows its own "not found" message.
  */
-function ProjectTypeGate({ id, route, children }: { id: string; route: 'edit' | 'accessory'; children: ReactNode }) {
+function ProjectTypeGate({ id, route, children }: { id: string; route: 'edit' | 'accessory' | 'body'; children: ReactNode }) {
   const [checked, setChecked] = useState(false);
   useEffect(() => {
     let live = true;
@@ -188,6 +188,12 @@ export function App() {
   useEffect(() => {
     emitAppEvent({ type: 'route', path: route.path });
   }, [route.path]);
+  // Once: move Body Morph Studio characters from their phase 1 database into the Library (does nothing afterwards).
+  useEffect(() => {
+    import('./modules/body/legacy')
+      .then((m) => m.migrateLegacyBodies())
+      .catch((err: unknown) => console.warn('Moving old characters failed; will retry next start', err));
+  }, []);
   return (
     <ErrorBoundary>
       <AuthProvider>

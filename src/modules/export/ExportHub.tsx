@@ -66,7 +66,7 @@ export function ExportHub() {
         )}
         <div className="stack">
           {projects.map((p) => (
-            <a key={p.id} className="af-card row" href={href(p.projectType === 'accessory' ? `${editPath(p)}?tab=export` : `/export/${p.id}`)} style={{ textDecoration: 'none', flexWrap: 'nowrap' }}>
+            <a key={p.id} className="af-card row" href={href(p.projectType !== 'classic-clothing' ? `${editPath(p)}?tab=export` : `/export/${p.id}`)} style={{ textDecoration: 'none', flexWrap: 'nowrap' }}>
               <span style={{ width: 64, flex: 'none' }}>
                 <ProjectThumb doc={p} />
               </span>

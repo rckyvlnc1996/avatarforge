@@ -17,6 +17,7 @@ const FILTERS: { value: ProjectFilter; label: string }[] = [
   { value: 'shirt', label: 'Shirts' },
   { value: 'pants', label: 'Pants' },
   { value: 'accessory', label: '3D Accessories' },
+  { value: 'body', label: 'Game characters' },
   { value: 'archived', label: 'Archived' },
 ];
 

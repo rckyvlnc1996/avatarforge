@@ -1,8 +1,11 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
+import { createBodyProject, deleteProject } from '../core/projects';
+import type { ProjectDocument } from '../core/schema';
+import { ProjectThumb, relativeTime } from '../shared/ProjectCard';
 import { href, navigate } from '../shared/router';
 import { Button, buttonClass, ConfirmDialog, Dialog, EmptyState, Spinner, useToast } from '../shared/ui';
-import { BODY_PRESETS, newBodyDesign, type BodyDesign, type BodyPreset } from './design';
-import { deleteBody, listBodies, putBody } from './store';
+import { useProjectList } from '../shared/useProjects';
+import { BODY_PRESETS, newBody, type BodyPreset } from './design';
 import './body.css';
 
 /** Copy shared by the list and the studio: what these characters are, and what they are not. */
@@ -22,29 +25,23 @@ export function GameCharacterNotice() {
 /** `#/body`: the Body Morph Studio's character list and "New character". */
 export function BodyListScreen() {
   const toast = useToast();
-  const [list, setList] = useState<BodyDesign[] | null>(null);
+  const projects = useProjectList();
+  const list = useMemo(
+    () => (projects.status === 'ready' ? projects.data.filter((p) => p.projectType === 'body' && !p.metadata.archived) : projects.status === 'error' ? [] : null),
+    [projects],
+  );
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('My character');
   const [preset, setPreset] = useState<BodyPreset>(BODY_PRESETS[0]!);
   const [busy, setBusy] = useState(false);
-  const [toDelete, setToDelete] = useState<BodyDesign | null>(null);
+  const [toDelete, setToDelete] = useState<ProjectDocument | null>(null);
   const nameId = useId();
-
-  useEffect(() => {
-    let alive = true;
-    listBodies()
-      .then((l) => alive && setList(l))
-      .catch(() => alive && setList([]));
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
-      const doc = await putBody(newBodyDesign(name, preset));
+      const doc = await createBodyProject(name, newBody(preset));
       navigate(`/body/${doc.id}`);
     } catch {
       toast.show('Couldn’t save the character on this device.', 'error');
@@ -57,8 +54,7 @@ export function BodyListScreen() {
     setToDelete(null);
     if (!doc) return;
     try {
-      await deleteBody(doc.id);
-      setList((l) => l?.filter((d) => d.id !== doc.id) ?? null);
+      await deleteProject(doc.id);
       toast.show(`Deleted “${doc.name}”.`);
     } catch {
       toast.show('Couldn’t delete the character.', 'error');
@@ -77,7 +73,10 @@ export function BodyListScreen() {
       <Button block onClick={() => setCreating(true)}>
         New character
       </Button>
-      <p className="small muted">Characters are saved on this device only (no cloud backup yet).</p>
+      <p className="small muted">
+        Characters are projects: they appear in <a href={href('/projects')}>My Library</a> under “Game characters”, keep a version history and
+        back up to the cloud when you’re signed in.
+      </p>
       {list === null ? (
         <Spinner label="Loading characters" />
       ) : list.length === 0 ? (
@@ -89,11 +88,13 @@ export function BodyListScreen() {
           {list.map((d) => (
             <li key={d.id} className="af-card row body-list-item">
               <a className="body-list-link" href={href(`/body/${d.id}`)}>
-                <span className="body-swatch" style={{ background: d.skin }} aria-hidden="true" />
+                <span className="body-list-thumb">
+                  <ProjectThumb doc={d} />
+                </span>
                 <span>
                   <strong>{d.name}</strong>
                   <span className="small muted" style={{ display: 'block' }}>
-                    Edited {new Date(d.updatedAt).toLocaleDateString()}
+                    Edited {relativeTime(d.updatedAt)}
                   </span>
                 </span>
               </a>
@@ -132,7 +133,7 @@ export function BodyListScreen() {
       <ConfirmDialog
         open={toDelete !== null}
         title="Delete character?"
-        message={`“${toDelete?.name ?? ''}” will be removed from this device. This can’t be undone.`}
+        message={`“${toDelete?.name ?? ''}” and its version history will be removed from this device (and from the cloud backup at the next sync). This can’t be undone.`}
         confirmLabel="Delete"
         danger
         onConfirm={() => void remove()}

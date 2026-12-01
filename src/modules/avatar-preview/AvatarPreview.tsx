@@ -311,7 +311,7 @@ export function AvatarPreview({ doc, liveDesign, onClose, initialPairId, inline 
   };
 
   const set = <K extends keyof Prefs>(key: K, value: Prefs[K]) => setPrefs((p) => ({ ...p, [key]: value }));
-  const candidates = projects.status === 'ready' ? projects.data.filter((p) => p.projectType !== 'accessory' && p.id !== doc.id && p.clothingType !== doc.clothingType && !p.metadata.archived) : [];
+  const candidates = projects.status === 'ready' ? projects.data.filter((p) => p.projectType === 'classic-clothing' && p.id !== doc.id && p.clothingType !== doc.clothingType && !p.metadata.archived) : [];
   const accessories = projects.status === 'ready' ? projects.data.filter((p) => p.projectType === 'accessory' && !p.metadata.archived) : [];
   const toggleAccessory = (id: string) =>
     setAccIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ids.length >= MAX_WORN ? ids : [...ids, id]));

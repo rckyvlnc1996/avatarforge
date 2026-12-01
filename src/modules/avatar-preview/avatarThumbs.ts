@@ -46,8 +46,8 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
  * Resolves to null when this browser can't render it (no WebGL) or rendering failed.
  */
 export async function getAvatarThumbBlob(doc: ProjectDocument, render: AvatarRenderer = renderDesignOnAvatar): Promise<Blob | null> {
-  // 3D accessories: the Accessory Studio saves its own picture (avatar wearing the accessory) as the thumbnail.
-  if (doc.projectType === 'accessory') return doc.thumbnailAssetId ? ((await getAsset(doc.thumbnailAssetId).catch(() => null))?.blob ?? null) : null;
+  // 3D accessories and game characters: their studio saves its own 3D picture as the thumbnail.
+  if (doc.projectType !== 'classic-clothing') return doc.thumbnailAssetId ? ((await getAsset(doc.thumbnailAssetId).catch(() => null))?.blob ?? null) : null;
   const key = avatarThumbKey(doc);
   const cached = await getAvatarThumb(doc.id).catch(() => null);
   if (cached && cached.sourceKey === key) return cached.blob;

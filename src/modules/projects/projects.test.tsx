@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
-import { createProject, getProject, listProjects } from '../core/projects';
+import { createBodyProject, createProject, getProject, listProjects } from '../core/projects';
 import { closeDatabase } from '../core/storage';
 
 async function go(hash: string) {
@@ -88,4 +88,40 @@ describe('Projects list', () => {
     expect(card.getAttribute('href')).toBe(`#/edit/${p.id}`);
     expect(card.textContent).toMatch(/Continue/);
   });
+
+  it('lists game characters under their own filter, opens them in the Body Morph Studio and offers the usual actions', async () => {
+    await createProject('shirt', 'Hero Shirt');
+    const hero = await createBodyProject('Hero Body');
+    render(<App />);
+    await go('#/projects');
+    expect(await screen.findByText('Hero Body', {}, { timeout: 5000 })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Game characters' }));
+    expect(screen.queryByText('Hero Shirt')).toBeNull();
+    expect(screen.getByRole('link', { name: /Hero Body/ }).getAttribute('href')).toBe(`#/body/${hero.id}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Shirts' }));
+    expect(screen.queryByText('Hero Body')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Game characters' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Options for Hero Body' }));
+    expect(await screen.findByRole('button', { name: 'Open in Body Morph Studio' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Product page/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add to favorites' }));
+    await waitFor(async () => expect((await getProject(hero.id))?.metadata.favorite).toBe(true));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Options for Hero Body' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Duplicate' }));
+    await waitFor(async () => expect((await listProjects()).filter((p) => p.projectType === 'body')).toHaveLength(2));
+    const copy = (await listProjects()).find((p) => p.name === 'Hero Body (copy)')!;
+    expect(copy.body).toEqual(hero.body);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Options for Hero Body (copy)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    await waitFor(async () => expect((await getProject(copy.id))?.metadata.archived).toBe(true));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Options for Hero Body' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: /delete “hero body”/i })).getByRole('button', { name: 'Delete' }));
+    await waitFor(async () => expect(await getProject(hero.id)).toBeNull());
+  }, 20000);
 });

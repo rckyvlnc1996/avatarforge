@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Outfit } from '../avatar-preview/compose';
 import { hasWebGL, renderProjectFlat } from '../avatar-preview/flatten';
-import { getProject } from '../core/projects';
-import type { ProjectDocument } from '../core/schema';
-import { href } from '../shared/router';
+import { getProject, isClothingProject } from '../core/projects';
+import { newId, type ProjectDocument } from '../core/schema';
+import { putAsset } from '../core/storage';
+import { SaveIndicator } from '../shared/ProjectCard';
+import { href, navigate, useRoute } from '../shared/router';
 import { Button, buttonClass, EmptyState, Spinner, useToast } from '../shared/ui';
-import { useProjectList } from '../shared/useProjects';
+import { useProjectList, useProjectSession, type ProjectSessionApi } from '../shared/useProjects';
 import { NOT_IN_FILE, R15_ATTACHMENT_CHECKLIST, sizeChecks } from './checklist';
 import {
   applyPreset,
@@ -27,11 +29,14 @@ import {
 } from './design';
 import { BODY_EXPORT_NOTE, bodyFileName, writeBodyGlb } from './glb';
 import { GameCharacterNotice } from './BodyListScreen';
-import { getBody, putBody } from './store';
 import type { BodyView } from './view';
 import './body.css';
 
 type Tab = 'shape' | 'wear' | 'export';
+const TABS: Tab[] = ['shape', 'wear', 'export'];
+/** Card picture: taken this long after the last change, at most this many pixels per side. */
+const THUMB_DELAY_MS = 2500;
+const THUMB_MAX_SIDE = 320;
 
 const ADDON_LABELS: Record<BodyAddon, string> = { 'cat-ears': 'Ears', horns: 'Horns', tail: 'Tail' };
 const WEAR_SLOTS: { key: keyof BodyWear; type: ProjectDocument['clothingType']; label: string }[] = [
@@ -63,12 +68,56 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** `#/body/<id>`: shape an original blocky game character, dress it in clothing projects, export a GLB. */
+async function downscale(blob: Blob): Promise<{ blob: Blob; width: number; height: number }> {
+  if (typeof createImageBitmap !== 'function') return { blob, width: 0, height: 0 };
+  const img = await createImageBitmap(blob);
+  const k = Math.min(1, THUMB_MAX_SIDE / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * k));
+  c.height = Math.max(1, Math.round(img.height * k));
+  c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+  img.close();
+  const out = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
+  const size = { width: c.width, height: c.height };
+  c.width = 0;
+  c.height = 0;
+  return out ? { blob: out, ...size } : { blob, width: 0, height: 0 };
+}
+
+/**
+ * `#/body/<id>`: shape an original blocky game character, dress it in clothing projects, export a GLB. The character
+ * is a projectType 'body' project: autosave, version history and cloud sync come from the shared project session.
+ */
 export function BodyStudio({ id }: { id: string }) {
+  const session = useProjectSession(id, { pruneOnClose: true });
+  if (session.status === 'loading') return <Spinner label="Opening character" />;
+  if (session.status === 'error' || !session.data.doc.body) {
+    return (
+      <main className="af-screen">
+        <EmptyState
+          icon="🧭"
+          title="Character not found"
+          action={
+            <a className={buttonClass({ variant: 'primary' })} href={href('/body')}>
+              Go to Body Morph Studio
+            </a>
+          }
+        >
+          {session.status === 'error' ? session.message : 'This project isn’t a game character.'}
+        </EmptyState>
+      </main>
+    );
+  }
+  return <Studio session={session.data} />;
+}
+
+function Studio({ session }: { session: ProjectSessionApi }) {
   const toast = useToast();
-  const [doc, setDoc] = useState<BodyDesign | null | 'missing'>(null);
-  const [tab, setTab] = useState<Tab>('shape');
-  const [saving, setSaving] = useState<'saved' | 'saving' | 'error'>('saved');
+  const route = useRoute();
+  const { doc: project, update: updateProject } = session;
+  // Studio is only rendered for body projects (checked above).
+  const doc = project.body!;
+  const [tab, setTab] = useState<Tab>(() => (TABS.includes(route.query.get('tab') as Tab) ? (route.query.get('tab') as Tab) : 'shape'));
   const [view3d, setView3d] = useState<'loading' | 'ready' | 'nogl' | 'error'>(() => (hasWebGL() ? 'loading' : 'nogl'));
   const [outfit, setOutfit] = useState<{ key: string; outfit: Outfit }>({ key: '', outfit: {} });
   const [exporting, setExporting] = useState(false);
@@ -77,38 +126,9 @@ export function BodyStudio({ id }: { id: string }) {
   const viewRef = useRef<BodyView | null>(null);
   const flatCache = useRef(new Map<string, HTMLCanvasElement>());
   const projects = useProjectList();
-  const loaded = doc !== null && doc !== 'missing';
-
+  // One 3D scene for the whole screen.
   useEffect(() => {
-    let alive = true;
-    getBody(id)
-      .then((d) => alive && setDoc(d ?? 'missing'))
-      .catch(() => alive && setDoc('missing'));
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-
-  // Autosave half a second after the last change.
-  const firstSave = useRef(true);
-  useEffect(() => {
-    if (!loaded) return;
-    if (firstSave.current) {
-      firstSave.current = false;
-      return;
-    }
-    setSaving('saving');
-    const t = setTimeout(() => {
-      putBody(doc)
-        .then(() => setSaving('saved'))
-        .catch(() => setSaving('error'));
-    }, 500);
-    return () => clearTimeout(t);
-  }, [doc, loaded]);
-
-  // One 3D scene for the whole screen, created once the character is loaded.
-  useEffect(() => {
-    if (!loaded || view3d === 'nogl' || !canvasRef.current) return;
+    if (view3d === 'nogl' || !canvasRef.current) return;
     let alive = true;
     const canvas = canvasRef.current;
     let observer: ResizeObserver | null = null;
@@ -137,13 +157,12 @@ export function BodyStudio({ id }: { id: string }) {
     };
     // Created once per screen; later changes go through setBody below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded]);
+  }, []);
 
   // Flatten the worn clothing projects (cached per project for this visit).
-  const wear = loaded ? doc.wear : null;
-  const wearKey = wear ? `${wear.shirtId}|${wear.pantsId}|${wear.tshirtId}` : '';
+  const wear = doc.wear;
+  const wearKey = `${wear.shirtId}|${wear.pantsId}|${wear.tshirtId}`;
   useEffect(() => {
-    if (!wear) return;
     let alive = true;
     const run = async () => {
       const out: Outfit = {};
@@ -153,7 +172,7 @@ export function BodyStudio({ id }: { id: string }) {
         let flat = flatCache.current.get(pid) ?? null;
         if (!flat) {
           const p = await getProject(pid);
-          flat = p && p.projectType !== 'accessory' && p.clothingType === slot.type ? await renderProjectFlat(p) : null;
+          flat = p && isClothingProject(p) && p.clothingType === slot.type ? await renderProjectFlat(p) : null;
           if (flat) flatCache.current.set(pid, flat);
         }
         if (flat) out[slot.type] = flat;
@@ -170,31 +189,38 @@ export function BodyStudio({ id }: { id: string }) {
   }, [wearKey, toast]);
 
   useEffect(() => {
-    if (view3d === 'ready' && loaded) viewRef.current?.setBody(doc, outfit.outfit, outfit.key);
-  }, [view3d, doc, loaded, outfit]);
+    if (view3d === 'ready') viewRef.current?.setBody(doc, outfit.outfit, outfit.key);
+  }, [view3d, doc, outfit]);
 
-  const checks = useMemo(() => (loaded ? sizeChecks(doc) : []), [doc, loaded]);
+  // Saved picture for Library cards (the shared thumbnail pipeline uses thumbnailAssetId, like accessories).
+  const designKey = useMemo(() => JSON.stringify(doc), [doc]);
+  const pictured = useRef<string | null>(project.thumbnailAssetId ? designKey : null);
+  useEffect(() => {
+    // Wait for the worn clothing, so the picture shows it.
+    if (view3d !== 'ready' || outfit.key !== wearKey || pictured.current === designKey) return;
+    const timer = setTimeout(() => {
+      const view = viewRef.current;
+      if (!view || document.visibilityState === 'hidden') return;
+      pictured.current = designKey;
+      view.scene
+        .screenshot()
+        .then(downscale)
+        .then(async ({ blob, width, height }) => {
+          const assetId = newId();
+          await putAsset({ id: assetId, projectId: project.id, ownerId: null, blob, format: 'png', width, height, size: blob.size, assetType: 'thumbnail', createdAt: new Date().toISOString() });
+          updateProject((d) => ({ ...d, thumbnailAssetId: assetId }));
+        })
+        .catch(() => {
+          // Only the card picture is affected; try again after the next change.
+          pictured.current = null;
+        });
+    }, THUMB_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [designKey, view3d, outfit.key, wearKey, project.id, updateProject]);
 
-  if (doc === null) return <Spinner label="Opening character" />;
-  if (doc === 'missing') {
-    return (
-      <main className="af-screen">
-        <EmptyState
-          icon="🧭"
-          title="Character not found"
-          action={
-            <a className={buttonClass({ variant: 'primary' })} href={href('/body')}>
-              Go to Body Morph Studio
-            </a>
-          }
-        >
-          This character isn’t on this device. It may have been deleted.
-        </EmptyState>
-      </main>
-    );
-  }
-
-  const update = (fn: (d: BodyDesign) => BodyDesign) => setDoc((d) => (d && d !== 'missing' ? fn(d) : d));
+  const checks = useMemo(() => sizeChecks(doc), [doc]);
+  const update = useCallback((fn: (d: BodyDesign) => BodyDesign) => updateProject((p) => (p.body ? { ...p, body: fn(p.body) } : p)), [updateProject]);
+  const back = () => void session.flush().catch(() => undefined).then(() => navigate('/body'));
   const setShape = (k: ShapeKey, v: number) => update((d) => ({ ...d, shape: { ...d.shape, [k]: v } }));
   const setLimbValue = (part: 'Arm' | 'Leg', side: 'right' | 'left', key: keyof LimbShape, v: number) =>
     update((d) => ({ ...d, shape: setLimb(d.shape, part, side, key, v, d.symmetry) }));
@@ -219,7 +245,7 @@ export function BodyStudio({ id }: { id: string }) {
     setExporting(true);
     try {
       const textures = viewRef.current ? await viewRef.current.textures() : {};
-      download(new Blob([writeBodyGlb(doc, textures)], { type: 'model/gltf-binary' }), bodyFileName(doc.name));
+      download(new Blob([writeBodyGlb(doc, textures, project.name)], { type: 'model/gltf-binary' }), bodyFileName(project.name));
       toast.show('GLB saved to your downloads.');
     } catch {
       toast.show('Couldn’t make the GLB on this device.', 'error');
@@ -229,31 +255,43 @@ export function BodyStudio({ id }: { id: string }) {
   };
 
   const clothing = (type: ProjectDocument['clothingType']) =>
-    projects.status === 'ready' ? projects.data.filter((p) => p.projectType !== 'accessory' && p.clothingType === type && !p.metadata.archived) : [];
+    projects.status === 'ready' ? projects.data.filter((p) => isClothingProject(p) && p.clothingType === type && !p.metadata.archived) : [];
 
   return (
     <main className="body-studio af-fullscreen">
       <header className="body-header">
-        <a className={buttonClass({ variant: 'ghost', icon: true })} href={href('/body')} aria-label="Back to characters">
+        <Button variant="ghost" icon aria-label="Back to characters" onClick={back}>
           ←
-        </a>
+        </Button>
         <div className="body-title">
-          <input className="body-name" aria-label="Character name" value={doc.name} maxLength={80} onChange={(e) => update((d) => ({ ...d, name: e.target.value }))} />
-          <span className="small muted" role="status">
-            {saving === 'saving' ? 'Saving…' : saving === 'error' ? 'Couldn’t save on this device' : 'Saved on this device'}
-          </span>
+          <h1 className="body-h1">
+            <input
+              className="body-name"
+              aria-label="Character name"
+              value={project.name}
+              maxLength={80}
+              onChange={(e) => updateProject((d) => ({ ...d, name: e.target.value }))}
+              onBlur={() => {
+                if (!project.name.trim()) updateProject((d) => ({ ...d, name: 'My character' }));
+              }}
+            />
+          </h1>
+          <SaveIndicator state={session.saveState} error={session.saveError} />
         </div>
+        <a className={buttonClass({ variant: 'ghost', icon: true })} href={href(`/projects/${project.id}`)} aria-label="Details and version history">
+          ⋯
+        </a>
       </header>
 
       <div className="body-stage" ref={stageRef}>
-        {view3d !== 'nogl' && <canvas ref={canvasRef} className="body-canvas" aria-label={`3D view of ${doc.name}. Drag to turn, pinch to zoom.`} />}
+        {view3d !== 'nogl' && <canvas ref={canvasRef} className="body-canvas" role="img" aria-label={`3D view of the character ${project.name}. Drag to turn, pinch to zoom.`} />}
         {view3d === 'loading' && <p className="body-stage-msg">Loading 3D…</p>}
         {view3d === 'nogl' && <p className="body-stage-msg">This browser has no 3D support (WebGL). You can still shape the character and export the GLB.</p>}
         {view3d === 'error' && <p className="body-stage-msg">The 3D view couldn’t start. Close other apps and reopen this screen.</p>}
       </div>
 
       <div className="af-chips body-tabs" role="tablist" aria-label="Body Morph Studio">
-        {(['shape', 'wear', 'export'] as Tab[]).map((t) => (
+        {TABS.map((t) => (
           <button key={t} type="button" role="tab" className="af-chip" aria-selected={tab === t} aria-pressed={tab === t} onClick={() => setTab(t)}>
             {t === 'shape' ? 'Shape' : t === 'wear' ? 'Wear' : 'Export'}
           </button>
@@ -350,7 +388,7 @@ export function BodyStudio({ id }: { id: string }) {
             <Button block disabled={exporting} onClick={() => void exportGlb()}>
               {exporting ? 'Making GLB…' : 'Download GLB'}
             </Button>
-            <h3 className="body-h3">Size compared with Roblox’s avatar body box</h3>
+            <h2 className="body-h2">Size compared with Roblox’s avatar body box</h2>
             <ul className="body-checks">
               {checks.map((c) => (
                 <li key={c.label} className={c.ok ? 'ok' : 'warn'}>
@@ -359,7 +397,7 @@ export function BodyStudio({ id }: { id: string }) {
               ))}
             </ul>
             <p className="small muted">Informational: a game character can be any size, but avatar bodies must fit this box.</p>
-            <h3 className="body-h3">R15 parts and attachments checklist</h3>
+            <h2 className="body-h2">R15 parts and attachments checklist</h2>
             <p className="small muted">
               The file has the 15 parts below, named like Roblox’s R15 parts, each at its place on the body. Add the attachments in Studio (from
               Roblox’s character body specifications).
@@ -380,7 +418,7 @@ export function BodyStudio({ id }: { id: string }) {
                 ))}
               </tbody>
             </table>
-            <h3 className="body-h3">Not in this file</h3>
+            <h2 className="body-h2">Not in this file</h2>
             <ul className="small body-not">
               {NOT_IN_FILE.map((t) => (
                 <li key={t}>{t}</li>

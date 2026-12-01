@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createAccessoryProject, createProject, deleteProject, getProject, saveProject, updateProject } from '../core/projects';
+import { createAccessoryProject, createBodyProject, createProject, deleteProject, getProject, saveProject, updateProject } from '../core/projects';
 import { getAsset, getSyncState, listProjects, listVersions, putAsset, resetDatabaseForTests } from '../core/storage';
-import { createAccessoryDocument, type ProjectDocument } from '../core/schema';
+import { createAccessoryDocument, createBodyDocument, type ProjectDocument } from '../core/schema';
+import { emptyBody } from '../core/body';
 import { rowFields } from './supabaseRemote';
 import {
   MAX_DOCUMENT_CHARS,
@@ -199,6 +200,32 @@ describe('cloud sync engine', () => {
       expect(local?.projectType).toBe('accessory');
       expect(local?.accessory?.attachment).toBe('BodyBackAttachment');
       expect(local?.clothingType).toBe('tshirt');
+    });
+
+    it('sends project_type body and no clothing type for a game character, also after edits', async () => {
+      const doc = await createBodyProject('Big Tank', { ...emptyBody(), skin: '#8d5524' });
+      await sync();
+      await updateProject(doc.id, (d) => ({ ...d, body: d.body && { ...d.body, addons: ['tail'] } }));
+      await sync();
+      expect(cloud.sent).toHaveLength(2);
+      for (const row of cloud.sent) {
+        expect(row.projectType).toBe('body');
+        expect(row.clothingType).toBeNull();
+        expect(rowFields(row)).toMatchObject({ project_type: 'body', clothing_type: null });
+      }
+      expect(cloud.sent.at(-1)!.document.body).toMatchObject({ skin: '#8d5524', addons: ['tail'] });
+      expect((await getSyncState(doc.id))?.remoteVersion).toBe(2);
+    });
+
+    it('pulls a game character row onto a new phone as a body project', async () => {
+      const doc = createBodyDocument('Cloud hero', { ...emptyBody(), symmetry: false, addons: ['horns'] });
+      cloud.rows.set(doc.id, { id: doc.id, version: 1, updatedAt: new Date().toISOString(), deletedAt: null, document: { ...doc, ownerId: USER } });
+      expect((await sync()).pulled).toBe(1);
+      const local = await getProject(doc.id);
+      expect(local?.projectType).toBe('body');
+      expect(local?.body).toMatchObject({ symmetry: false, addons: ['horns'] });
+      expect(local?.accessory).toBeNull();
+      expect((await listProjects()).filter((p) => p.projectType === 'body')).toHaveLength(1);
     });
 
     it('still pulls a clothing row created before project_type was synced', async () => {

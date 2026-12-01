@@ -466,7 +466,7 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
   // The other half of a Shirt + Pants set, so the header can jump straight to it.
   const partner =
     projects.status === 'ready'
-      ? outfitMembers(doc, projects.data).find((p) => p.projectType !== 'accessory' && p.clothingType !== doc.clothingType && p.clothingType !== 'tshirt')
+      ? outfitMembers(doc, projects.data).find((p) => p.projectType === 'classic-clothing' && p.clothingType !== doc.clothingType && p.clothingType !== 'tshirt')
       : undefined;
   const switchToPartner = () => {
     if (!partner) return;

@@ -7,6 +7,10 @@ The full product specification is `docs/PRODUCT_SPEC.md` (condensed from the own
 1. Read this file and `docs/IMPLEMENTATION_STATUS.md`.
 2. Check `git status` / `git log --oneline -10`.
 3. Continue from the last completed milestone. Do not rebuild working modules.
+4. For orientation, read the Graphify code map instead of grepping broadly:
+   `git fetch -q origin graph && git show origin/graph:GRAPH_REPORT.md` (god nodes, communities, surprising links).
+   Built on GitHub by `.github/workflows/graphify.yml` (Graphify can't install on the phone: no C compiler).
+   The raw graph is `git show origin/graph:graph.json`; the browsable map is https://rckyvlnc1996.github.io/avatarforge/graph/.
 
 ## Non-negotiable rules
 - Real functionality only. No placeholder buttons, fake data, fake logins, fake AI output or fake success states.

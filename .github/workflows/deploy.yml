@@ -35,6 +35,14 @@ jobs:
       - name: No secrets in the built app
         run: npm run check:secrets
       - run: cp dist/index.html dist/404.html
+      - name: Add the Graphify code map (optional)
+        # Built by graphify.yml on the `graph` branch; served at /avatarforge/graph/ for the owner to browse.
+        run: |
+          if git fetch --depth 1 origin graph 2>/dev/null && git show origin/graph:graph.html > /tmp/graph.html 2>/dev/null; then
+            mkdir -p dist/graph && mv /tmp/graph.html dist/graph/index.html && echo "code map added"
+          else
+            echo "no code map yet"
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

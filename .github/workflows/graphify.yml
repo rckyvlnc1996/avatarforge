@@ -39,6 +39,18 @@ jobs:
             --exclude 'node_modules' --exclude 'dist' --exclude 'dev-dist' --exclude 'public' \
             --exclude 'package-lock.json' --exclude '.claude' --exclude 'coverage'
           ls -la graphify-out
+      - name: Cluster and write GRAPH_REPORT.md + graph.html
+        env:
+          GRAPHIFY_BACKEND: none
+          GRAPHIFY_QUERY_LOG_DISABLE: '1'
+        run: |
+          # extract stops at graph.json; cluster-only writes the report (and graph.html when small enough).
+          graphify cluster-only .
+          if [ ! -f graphify-out/graph.html ]; then
+            graphify export html --graph graphify-out/graph.json --node-limit 20000 || echo "graph.html skipped"
+          fi
+          ls -la graphify-out
+          head -60 graphify-out/GRAPH_REPORT.md
       - name: Publish to the graph branch
         run: |
           mkdir -p /tmp/out && cp -r graphify-out/. /tmp/out/

@@ -391,6 +391,17 @@ _Last updated: 2026-12-01_
   (smooth, tapered to a soft point, even lengths with ±2.5% variation); long/wavy styles use 2–3 staggered rows (crown,
   mid, under-layer); spikes are chunky lens spikes. Preset versions bumped to 2 (thumbnails re-render). An empty
   accessory shows a neutral "Add a part to start" badge. Phone check needed: hair look, .gltf import in Studio.
+- **Phase 2 rigid items (schema v10, migration 9 → 10)**: 24 original parametric kinds in src/modules/accessories/items.ts —
+  round/square glasses, visor shades, eye patch, earrings/ear cuffs, headphones, bow, ribbon tie, tie, chain with pendant
+  (coin/gem/heart), rigid scarf, bandana, back sword (sheath + hilt), back shield (round/heater/hex), back guitar (original
+  offset body), quiver with arrows, top hat, ranch hat, beret, bucket hat, rigid hood shell, orbit crown and hair clips
+  (barrettes, flower clips). Closed solids only (capped lathes, closed/capped tubes, boxes, extrusions, ellipsoids); size
+  and thickness sliders are relative and mapped per item, and the shape is scaled to stay inside the verified box of its
+  suggested attachment (Face, Neck, Back, Hat, Hair) at any slider value — tested at every slider corner (0 open edges,
+  ≤ 2,400 triangles). Crisp items use the hard-edge normals. The "Add a part" picker is grouped (Headwear, Face, Neck,
+  Back, Hair clips, Body). 30 new presets (Scholar glasses, Cyber shades, Pearl earrings, Knight's back shield, Rockstar
+  back guitar, Archer quiver, Cozy scarf, Bunny bow, Golden chain…) in new Neck and Hair clips categories; preset
+  thumbnail cache version 2. Phone check needed: look and fit of each item on the avatar.
 
 ## Anime-inspired template collection ✅
 - 43 more original starters (library now 100): 17 anime-inspired Shirts (gakuran, haori, shrine-maiden-inspired wrap top,

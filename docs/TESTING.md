@@ -138,6 +138,11 @@ PR). The workflow builds the app with `CI=1` (base `/`), serves `dist/` with `vi
   inside them and can’t compute contrast behind them). Each run attaches `axe-violations.json` with every finding,
   including minor/moderate ones that don’t fail the test.
 - App bugs a journey exposes are written as `test.fixme` with a precise description until the app is fixed.
+  Open ones: (1) `journey-e-sets.spec.ts`: in a set’s editor on a 412 px phone the header’s “Switch to pants” chip
+  squeezes `.af-editor-title` to zero width, so the project name (and Saved status) can’t be seen. (2)
+  `journey-l-a11y.spec.ts`: template cards’ aria-label (“Star Baby, Y2K Classic Shirt”) doesn’t contain their visible
+  text (“Y2K · Shirt”), axe `label-content-name-mismatch`, WCAG 2.5.3; that rule is disabled in the screen checks
+  until fixed. Remove the fixme (and re-enable the rule) when the app is fixed.
 - On a computer: `npm run build && npx playwright install chromium && npm run test:e2e`.
 - Typechecked by `tsconfig.e2e.json` (part of `npm run typecheck`), linted by `npm run lint`.
 

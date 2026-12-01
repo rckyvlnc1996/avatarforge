@@ -25,27 +25,6 @@ test('every bottom-nav tab loads without console errors', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('Templates → Sets → Use this set creates a linked shirt and pants', async ({ page }) => {
-  const errors = watchErrors(page);
-  await page.goto('/#/templates');
-  await expect(page.getByRole('heading', { name: 'Templates', level: 1 })).toBeVisible();
-  const setsChip = page.getByRole('group', { name: 'Clothing type' }).getByRole('button', { name: 'Sets', exact: true });
-  test.skip((await setsChip.count()) === 0, 'Outfit sets are not in this build yet (no "Sets" filter on the Templates screen).');
-
-  await setsChip.click();
-  await page.getByRole('button', { name: / shirt \+ .+ pants/ }).first().click();
-  await page.getByRole('button', { name: 'Use this set' }).click();
-  await expect(page).toHaveURL(/#\/edit\//);
-  await expect(page.getByRole('button', { name: /Switch to pants/ })).toBeVisible();
-
-  await expect.poll(async () => (await storedProjects(page)).length).toBe(2);
-  const [a, b] = await storedProjects(page);
-  expect([a!.clothingType, b!.clothingType].sort()).toEqual(['pants', 'shirt']);
-  expect(a!.product.outfitId).toBeTruthy();
-  expect(a!.product.outfitId).toBe(b!.product.outfitId);
-  expect(errors).toEqual([]);
-});
-
 test('3D Accessory: add a preset and download a GLB', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Create' }).click();

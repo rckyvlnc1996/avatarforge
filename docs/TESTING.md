@@ -111,8 +111,16 @@ PR). The workflow builds the app with `CI=1` (base `/`), serves `dist/` with `vi
 | `journey-a-first-design.spec.ts` | Journey A: Create → Shirt, Fill → Whole part on front and back, + Add → Text, Saved, reload, reopen from Library: same layers |
 | `journey-b-mobile-editing.spec.ts` | Journey B: real touch (CDP) drag of a colour block, Undo/Redo, two-finger pinch zoom; the page never scrolls or zooms; the move survives a reload |
 | `journey-c-export.spec.ts` | Journey C: Library → editor → Export PNG, checks show, Create PNG file, Save to phone: PNG signature, IHDR 585 × 559, RGBA |
-| `journey-d-offline.spec.ts` | Journey D (device side): service worker serves the app offline; edits made offline survive an offline reload and reconnecting |
-| `smoke.spec.ts` | Every bottom-nav tab loads with no console errors; Templates → Sets → Use this set makes a linked shirt + pants (skipped if the build has no Sets); 3D Accessory → preset → Download GLB has the glTF header |
+| `journey-d-offline.spec.ts` | Journey D (device side): service worker serves the app offline; edits made offline survive an offline reload and reconnecting; Templates (a lazy screen outside the lean precache), visited once online, opens offline |
+| `journey-e-sets.spec.ts` | Journey E: Templates → Sets → Use this set: shirt + pants linked by one `outfitId`, editor opens the shirt, Switch to pants, reload, both in Library |
+| `journey-f-create.spec.ts` | Journey F: Create offers Shirt, Pants, Set, T-shirt graphic; an empty T-shirt draws the chest guide hint; Pants draw the “Waist & belt area” label |
+| `journey-g-hair.spec.ts` | Journey G: 3D Accessory → Hair preset → hair colour swatch persists over a reload; GLB: one mesh “Handle”, base-colour texture, no `COLOR_0` |
+| `journey-h-aura.spec.ts` | Journey H: glowing Aura preset → Checks show the 500 Robux emissive note; GLB material has an `emissiveTexture` |
+| `journey-i-body.spec.ts` | Journey I: Body Morph Studio → Tank → slider to max, autosaved; Library “Game characters” filter → reopen keeps it; GLB has the 15 R15 meshes |
+| `journey-j-body-scale.spec.ts` | Journey J: editor 3D preview → R15 → Shape → Tall sets Height/Width/Head sliders; on R6 the sliders are disabled with the note |
+| `journey-k-advanced-layers.spec.ts` | Journey K: Advanced mode → Layers → Edit → Blend Multiply + “Show only on: the layer below”; both persist after a reload |
+| `journey-l-a11y.spec.ts` | Journey L: axe-core (`@axe-core/playwright`, WCAG 2.0–2.2 A/AA tags) on Home, Templates, Library, Create, Profile; fails on serious/critical |
+| `smoke.spec.ts` | Every bottom-nav tab loads with no console errors; 3D Accessory → preset → Download GLB has the glTF header |
 
 - Selectors are roles and labels (what a screen reader sees); assertions are web-first or `expect.poll`; no fixed sleeps.
 - Each test gets a fresh browser context, so it owns its IndexedDB data. Tests read the app's IndexedDB
@@ -122,6 +130,14 @@ PR). The workflow builds the app with `CI=1` (base `/`), serves `dist/` with `vi
 - Service workers are blocked except in Journey D, so the one-time "works offline" banner can't shift the editor mid-test.
 - Bug found by these tests and fixed: app banners (offline, update, "works offline") covered the full-screen editor's
   header, so Save / Close / ⋯ couldn't be tapped (`editor.css` now lays the editor out below the banners).
+- Canvas-drawn text (template guide labels) isn’t in the accessibility tree: `recordCanvasText` (helpers) wraps
+  `CanvasRenderingContext2D.fillText` in an init script and the test reads what was actually drawn.
+- GLB files are checked by parsing the JSON chunk (`parseGlb`): mesh names, materials, attributes.
+- Range sliders are moved with the keyboard (focus, `End`), which fires real input events React sees.
+- A11y: axe excludes `<canvas>` (WebGL avatar renders and the drawing surface carry an aria-label; axe can’t see
+  inside them and can’t compute contrast behind them). Each run attaches `axe-violations.json` with every finding,
+  including minor/moderate ones that don’t fail the test.
+- App bugs a journey exposes are written as `test.fixme` with a precise description until the app is fixed.
 - On a computer: `npm run build && npx playwright install chromium && npm run test:e2e`.
 - Typechecked by `tsconfig.e2e.json` (part of `npm run typecheck`), linted by `npm run lint`.
 

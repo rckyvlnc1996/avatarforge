@@ -14,6 +14,8 @@ export interface StoredLayer {
   color?: string;
   text?: string;
   regionId?: string | null;
+  blend?: string;
+  clip?: string;
 }
 export interface StoredProject {
   id: string;
@@ -22,7 +24,8 @@ export interface StoredProject {
   projectType?: string;
   layers: StoredLayer[];
   product: { outfitId: string | null };
-  accessory?: { parts: unknown[] } | null;
+  accessory?: { parts: { kind: string; material: string }[]; hairColor: { root: string; tip: string | null; highlight: string | null } } | null;
+  body?: { shape: Record<string, number | { length: number; thickness: number }> } | null;
 }
 
 /** Reads the saved projects straight from the app's IndexedDB: what a reload would load. */
@@ -176,3 +179,72 @@ export async function saveNow(page: Page) {
   await save.click();
   await expectSaved(page);
 }
+
+/** Home → Create → a "make" card (e.g. /^Pants\b/) → name it in the dialog → Create. */
+export async function createFromCard(page: Page, card: RegExp, dialogTitle: string, name: string) {
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Create' }).click();
+  await expect(page.getByRole('heading', { name: 'Create', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: card }).click();
+  const dialog = page.getByRole('dialog', { name: dialogTitle });
+  await dialog.getByLabel(/^(Project|Outfit) name$/).fill(name);
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** Create → 3D Accessory → name → Create. Ends in the studio with the "Start from a preset" sheet open. */
+export async function createAccessory(page: Page, name: string) {
+  await createFromCard(page, /^3D Accessory\b/, 'New 3D Accessory', name);
+  await expect(page).toHaveURL(/#\/accessory\//);
+  const presets = page.getByRole('dialog', { name: 'Start from a preset' });
+  await expect(presets).toBeVisible();
+  return presets;
+}
+
+/** The studio's or body screen's save indicator (role=status in the header). */
+export function headerSaveStatus(page: Page, headerClass: '.acc-header' | '.body-header'): Locator {
+  return page.locator(headerClass).getByRole('status');
+}
+
+export interface GltfJson {
+  meshes?: { name?: string; primitives: { attributes: Record<string, number> }[] }[];
+  materials?: { name?: string; pbrMetallicRoughness?: { baseColorTexture?: { index: number } }; emissiveTexture?: { index: number } }[];
+  nodes?: { name?: string; mesh?: number }[];
+}
+
+/** Checks the GLB header (magic "glTF", version 2, total length) and returns the parsed JSON chunk. */
+export function parseGlb(glb: Buffer): GltfJson {
+  expect(glb.subarray(0, 4).toString('ascii'), 'glTF magic').toBe('glTF');
+  expect(glb.readUInt32LE(4), 'glTF version').toBe(2);
+  expect(glb.readUInt32LE(8), 'GLB length').toBe(glb.length);
+  const jsonLength = glb.readUInt32LE(12);
+  expect(glb.subarray(16, 20).toString('ascii'), 'first chunk is JSON').toBe('JSON');
+  return JSON.parse(glb.subarray(20, 20 + jsonLength).toString('utf8')) as GltfJson;
+}
+
+/**
+ * Records every string drawn with fillText on 2D canvases (window.__canvasText). The editor draws its template guide
+ * labels on the canvas, where the accessibility tree can't see them; this reads what was actually drawn.
+ */
+export async function recordCanvasText(page: Page) {
+  await page.addInitScript(() => {
+    const seen = new Set<string>();
+    (window as unknown as { __canvasText: Set<string> }).__canvasText = seen;
+    const orig = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth?: number) {
+      seen.add(String(text));
+      return maxWidth === undefined ? orig.call(this, text, x, y) : orig.call(this, text, x, y, maxWidth);
+    };
+  });
+}
+
+export async function canvasText(page: Page): Promise<string[]> {
+  return page.evaluate(() => [...(window as unknown as { __canvasText?: Set<string> }).__canvasText ?? []]);
+}
+
+export function clearCanvasText(page: Page) {
+  return page.evaluate(() => (window as unknown as { __canvasText?: Set<string> }).__canvasText?.clear());
+}
+
+/** A RegExp matching `text` literally (project names can contain regex characters). */
+export const literal = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));

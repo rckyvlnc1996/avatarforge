@@ -25,6 +25,9 @@ async function warmedUp(page: Page) {
     .poll(
       () =>
         page.evaluate(async ({ cache, urls }) => {
+          // Like each app start: ask again. A first pass at activation can fail before the page is controlled;
+          // a file that never downloads still fails this check.
+          (await navigator.serviceWorker.ready).active?.postMessage({ type: 'AF_WARM' });
           const c = await caches.open(cache);
           let n = 0;
           for (const u of urls) if (await c.match(new URL(u, location.href).href)) n++;

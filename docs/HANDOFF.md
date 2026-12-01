@@ -3,11 +3,10 @@
 Keep this file SHORT. It replaces re-reading old conversations. Update "Now" whenever work starts or finishes.
 
 ## Now
-- Updated: 2026-12-01 (owner phone time, UTC+8)
-- No worker running. E2E was red since 595296f/a33315b; fixes in 11a797b:
-  1) template/set cards: .visually-hidden text was positioned against the page and widened Home (nav taps missed) -> card is position:relative.
-  2) sw-warm.json listed the deleted .js of a CSS-only chunk, so the offline warm-up never finished -> pwa plugin enforce:post.
-- NEXT: confirm E2E + CI green on 11a797b (failure details: e2e-results branch, see below). Then new features.
+- Updated: 2026-12-02 (owner phone time, UTC+8)
+- No worker running. On 76f5b63 E2E journeys A–L pass; only offline-update failed (warm-up never complete within 30s).
+  All 48 sw-warm.json files exist in dist (404 fix works). Fix: the test re-sends AF_WARM on each poll, as an app start does.
+- NEXT: confirm E2E + CI green on this commit. If offline-update still fails, a file really fails to download: check RUN.txt.
 - Owner prefers LEAN mode when usage is tight: 1–2 workers, small tasks.
 
 ## Waiting on the owner

@@ -1,6 +1,16 @@
 import type { ReactNode } from 'react';
 
-export function EmptyState({ icon, title, children, action }: { icon?: string; title: string; children?: ReactNode; action?: ReactNode }) {
+interface EmptyStateProps {
+  icon?: string;
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+  /** Empty states usually stand in for a whole screen under its h1, so the title is an h2; use 1 when it is the whole page, 3 inside an h2 section. */
+  headingLevel?: 1 | 2 | 3;
+}
+
+export function EmptyState({ icon, title, children, action, headingLevel = 2 }: EmptyStateProps) {
+  const Heading = `h${headingLevel}` as const;
   return (
     <div className="af-empty">
       {icon && (
@@ -8,7 +18,7 @@ export function EmptyState({ icon, title, children, action }: { icon?: string; t
           {icon}
         </div>
       )}
-      <h3>{title}</h3>
+      <Heading className="af-empty-title">{title}</Heading>
       {children && <p className="muted">{children}</p>}
       {action}
     </div>

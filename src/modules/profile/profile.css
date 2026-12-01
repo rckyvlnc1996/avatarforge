@@ -27,3 +27,6 @@
 .af-stats div { display: flex; flex-direction: column-reverse; gap: 2px; }
 .af-stats dt { font-size: var(--text-xs); color: var(--text-muted); }
 .af-stats dd { margin: 0; font-size: var(--text-xl); font-weight: 800; }
+/* Section titles on Profile are h2 (after the page h1) but keep the card-title size. */
+.af-profile-screen .af-card h2 { font-size: var(--text-lg); }
+.af-profile-screen .af-card h3 { font-size: var(--text-md); }

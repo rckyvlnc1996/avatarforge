@@ -31,7 +31,7 @@ export function CloudCard() {
 
   return (
     <Card className="stack">
-      <h3 style={{ margin: 0 }}>Cloud backup</h3>
+      <h2 style={{ margin: 0 }}>Cloud backup</h2>
       <p className="muted small" style={{ margin: 0 }}>
         Your designs are saved on this phone first and backed up to your account, so you can get them back on a new phone. Only you can see
         them.
@@ -63,7 +63,7 @@ export function CloudCard() {
 
       {sync.conflicts.length > 0 && (
         <>
-          <h4 style={{ margin: 'var(--space-2) 0 0' }}>Choose which version to keep</h4>
+          <h3 style={{ margin: 'var(--space-2) 0 0' }}>Choose which version to keep</h3>
           <ul className="af-sync-list">
             {sync.conflicts.map((c) => (
               <li key={c.projectId}>

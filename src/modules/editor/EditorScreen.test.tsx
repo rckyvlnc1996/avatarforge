@@ -45,6 +45,14 @@ describe('Editor screen', () => {
   it('shows a clear message for a project that does not exist', async () => {
     render(<App />);
     await go('#/edit/does-not-exist');
-    expect(await screen.findByRole('heading', { name: 'Project not found' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Project not found' })).toBeTruthy();
   });
+
+  it('titles the editor with the project name as its h1', async () => {
+    const doc = await createProject('shirt', 'Heading Shirt');
+    render(<App />);
+    await go(`#/edit/${doc.id}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Heading Shirt' }, { timeout: 10000 })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  }, 20_000);
 });

@@ -490,7 +490,7 @@ function Editor({ session, initialMode, startStep }: { session: ProjectSessionAp
           ←
         </Button>
         <div className="af-editor-title">
-          <span className="af-editor-name">{doc.name}</span>
+          <h1 className="af-editor-name">{doc.name}</h1>
           <SaveIndicator state={session.saveState} error={session.saveError} />
         </div>
         {partner && (
@@ -834,6 +834,7 @@ export function EditorScreen({ id }: { id: string }) {
         <EmptyState
           icon="🗂️"
           title="Project not found"
+          headingLevel={1}
           action={
             <Button variant="primary" onClick={() => navigate('/projects')}>
               Back to projects

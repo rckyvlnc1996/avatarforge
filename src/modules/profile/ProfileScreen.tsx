@@ -44,7 +44,7 @@ function StorageInfo() {
 
   return (
     <Card>
-      <h3>Storage on this device</h3>
+      <h2>Storage on this device</h2>
       {estimate === null && <p className="muted">Checking…</p>}
       {estimate === 'unsupported' && <p className="muted">This browser doesn’t report storage usage.</p>}
       {estimate && estimate !== 'unsupported' && (
@@ -73,7 +73,7 @@ function AccountCard() {
   if (auth.status === 'local') {
     return (
       <Card>
-        <h3>Account</h3>
+        <h2>Account</h2>
         <p className="muted">
           Accounts aren’t set up for this copy of AvatarForge yet, so there’s nothing to sign in to. Everything you make is saved on
           this device and works offline.
@@ -93,7 +93,7 @@ function AccountCard() {
   if (auth.status === 'signed-in' && auth.user) {
     return (
       <Card className="stack">
-        <h3 style={{ margin: 0 }}>Account</h3>
+        <h2 style={{ margin: 0 }}>Account</h2>
         <p className="muted" style={{ margin: 0 }}>
           Signed in as <strong>{auth.user.email}</strong>
         </p>
@@ -112,7 +112,7 @@ function AccountCard() {
   }
   return (
     <Card>
-      <h3>Account</h3>
+      <h2>Account</h2>
       <p className="muted small">You can design without an account. Sign in to back up your designs to the cloud and get them back on another phone.</p>
       <AuthForms />
     </Card>
@@ -157,7 +157,7 @@ function ProfileHero() {
 
 export function ProfileScreen() {
   return (
-    <main className="af-screen">
+    <main className="af-screen af-profile-screen">
       <header className="af-screen-header">
         <h1>Profile</h1>
       </header>
@@ -166,7 +166,7 @@ export function ProfileScreen() {
         <AccountCard />
         <CloudCard />
         <Card>
-          <h3>Forge Academy</h3>
+          <h2>Forge Academy</h2>
           <p className="muted small">Hands-on tutorials that run inside the app. Your progress is saved on this device.</p>
           <a className="af-btn af-btn--secondary" href="#/academy">
             Open Forge Academy
@@ -174,7 +174,7 @@ export function ProfileScreen() {
         </Card>
         <StorageInfo />
         <Card>
-          <h3>About</h3>
+          <h2>About</h2>
           <p className="muted small">
             AvatarForge is an independent tool and isn’t made by or affiliated with Roblox. Roblox decides creator eligibility, upload
             fees, moderation and Marketplace publishing.

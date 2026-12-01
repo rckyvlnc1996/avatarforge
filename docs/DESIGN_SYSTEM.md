@@ -22,9 +22,9 @@ System/Dark/Light setting was removed. `applyTheme()` sets the status-bar colour
 ## Tokens
 | Group | Tokens |
 |---|---|
-| Surfaces | `--bg` #0e0a1f, `--bg-2` #160f2e, `--surface` #1b1438, `--surface-2` #251b4a, `--surface-3` #30245e, `--border` #3a2d6e, `--border-soft` (violet 16%) |
+| Surfaces | `--bg` #0e0a1f, `--bg-2` #160f2e, `--surface` #1b1438, `--surface-2` #251b4a, `--surface-3` #30245e, `--border` #3a2d6e (decorative), `--border-strong` #7a6bb0 (form controls, ≥ 3:1), `--border-soft` (violet 16%) |
 | Text | `--text` #f6f3ff, `--text-muted` #bdb3e0, `--text-faint` #9a8fc4 (all AA on every surface) |
-| Brand | `--primary` #7c3aed, `--primary-2` #a855f7, `--primary-strong`, `--primary-soft` (22% tint), `--gradient`, `--gradient-hero`, `--gradient-card` |
+| Brand | `--primary` #7c3aed, `--primary-2` #a855f7, `--primary-strong`, `--primary-soft` (22% tint), `--gradient` (#7c3aed → #6d28d9), `--gradient-hero` (… → #7e22ce), `--gradient-card`. Every stop under white text is ≥ 4.5:1 (`src/styles/a11y.test.ts` checks the tokens) |
 | Status | `--accent` #c4b5fd (links), `--success`, `--warning`, `--danger`, `--danger-strong`, `--focus` #fde68a |
 | Effects | `--glow`, `--glow-sm` (violet shadows), `--shadow`, `--overlay` |
 | Spacing (4px scale) | `--space-1`…`--space-8` = 4, 8, 12, 16, 20, 24, 32, 40px |
@@ -60,8 +60,8 @@ Full-screen views (editor, 3D preview) hide the nav.
 | `AvatarThumb` (`af-avatar-thumb`) | the design on the 3D avatar (cached), flat thumbnail fallback |
 | `af-segmented` / `af-chip` | pill tabs and filter chips; selected = gradient |
 | `BottomSheet` / `Dialog` / `ConfirmDialog` | rounded 26px, bordered surface; ConfirmDialog before destructive actions |
-| `EmptyState` | icon tile, title, one next action |
-| `Toast` | raised surface with border; errors in red |
+| `EmptyState` | icon tile, title (h2 by default; `headingLevel` 1 when it is the whole page), one next action |
+| `Toast` | raised surface with a close button; never takes focus. Info: polite `status` region, closes after 6 s, paused while touched/hovered/focused. Errors: `alert`, stay until dismissed |
 | `BottomNav` | five tabs, Create raised in the middle |
 
 ## Avatar pictures

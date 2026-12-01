@@ -71,7 +71,7 @@ export function stableStringify(value: unknown): string {
  * defaults as loading from storage) and keys are sorted, so saving and reopening never looks like a change.
  */
 export function designHash(doc: ProjectDocument): string {
-  let design: Pick<ProjectDocument, 'clothingType' | 'canvas' | 'layers'> & { accessory?: ProjectDocument['accessory'] } = doc;
+  let design: Pick<ProjectDocument, 'clothingType' | 'canvas' | 'layers'> & { accessory?: ProjectDocument['accessory']; body?: ProjectDocument['body'] } = doc;
   try {
     design = migrateProject(doc);
   } catch {
@@ -80,6 +80,8 @@ export function designHash(doc: ProjectDocument): string {
   // Accessories add their 3D design; clothing hashes stay exactly as before (no accessory entry).
   const parts: unknown[] = [design.clothingType, design.canvas, design.layers];
   if (design.accessory) parts.push(design.accessory);
+  // Game characters likewise add their body design.
+  if (design.body) parts.push(design.body);
   return fnv1a(stableStringify(parts));
 }
 

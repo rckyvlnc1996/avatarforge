@@ -1,3 +1,4 @@
+import { emptyBody, normalizeBody, type BodyDesign } from './body';
 import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type ClothingType } from './clothing';
 
 /**
@@ -6,10 +7,13 @@ import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type Clothing
  *
  * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
  */
-export const CURRENT_SCHEMA_VERSION = 10;
+export const CURRENT_SCHEMA_VERSION = 11;
 
-/** 'accessory' (schema v6) = a 3D accessory built in the Accessory Studio (src/modules/accessories). */
-export const PROJECT_TYPES = ['classic-clothing', 'accessory'] as const;
+/**
+ * 'accessory' (schema v6) = a 3D accessory built in the Accessory Studio (src/modules/accessories).
+ * 'body' (schema v11) = a game character built in the Body Morph Studio (src/modules/body).
+ */
+export const PROJECT_TYPES = ['classic-clothing', 'accessory', 'body'] as const;
 export type ProjectType = (typeof PROJECT_TYPES)[number];
 
 // ---------- 3D accessories (schema v6) ----------
@@ -494,12 +498,14 @@ export interface ProjectDocument {
   description: string;
   projectType: ProjectType;
   /**
-   * For accessory projects this is always 'tshirt' and unused (check projectType first). It stays a valid clothing
+   * For accessory and body projects this is always 'tshirt' and unused (check projectType first). It stays a valid clothing
    * type so older code paths and the cloud table's clothing_type check keep working unchanged.
    */
   clothingType: ClothingType;
   /** The 3D accessory (projectType 'accessory' only; null for clothing). */
   accessory: AccessoryDesign | null;
+  /** The game character (projectType 'body' only, schema v11; null for every other type). */
+  body: BodyDesign | null;
   /** Identifier of the template geometry used (see core/clothing.ts). */
   templateVersion: string | null;
   canvas: {
@@ -580,6 +586,10 @@ export const MIGRATIONS: Record<number, Migration> = {
   // 9 → 10 (accessory phase 2): new rigid part kinds (glasses, earrings, ties, back items, hats, hair clips…).
   // Nothing to convert; bumped so older app versions refuse v10 files instead of dropping these parts.
   9: (doc) => doc,
+  // 10 → 11 (game characters): projectType 'body' and the 'body' field (Body Morph Studio characters, which used to
+  // live in their own 'avatarforge-body' database; body/legacy.ts moves them over once). Other projects get body: null
+  // from normalize(). Bumped so older app versions refuse characters instead of opening them as T-shirts.
+  10: (doc) => doc,
 };
 
 export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {
@@ -764,7 +774,8 @@ function normalize(doc: Json): ProjectDocument {
   const sync = isObj(doc.sync) ? doc.sync : {};
   const now = new Date().toISOString();
   const publishStatus = PUBLISH_STATUSES.includes(meta.publishStatus as PublishStatus) ? (meta.publishStatus as PublishStatus) : 'draft';
-  const isAccessory = doc.projectType === 'accessory';
+  const projectType: ProjectType = doc.projectType === 'accessory' || doc.projectType === 'body' ? doc.projectType : 'classic-clothing';
+  const isAccessory = projectType === 'accessory';
   const cloud = ['local-only', 'pending', 'synced', 'conflict'].includes(sync.cloud as string) ? (sync.cloud as CloudSyncStatus) : 'local-only';
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -772,9 +783,10 @@ function normalize(doc: Json): ProjectDocument {
     ownerId: typeof doc.ownerId === 'string' ? doc.ownerId : null,
     name: str(doc.name, 'Untitled design').slice(0, 80) || 'Untitled design',
     description: str(doc.description, '').slice(0, 1000),
-    projectType: isAccessory ? 'accessory' : 'classic-clothing',
-    clothingType: isAccessory ? 'tshirt' : doc.clothingType,
+    projectType,
+    clothingType: projectType === 'classic-clothing' ? doc.clothingType : 'tshirt',
     accessory: isAccessory ? normalizeAccessory(doc.accessory) : null,
+    body: projectType === 'body' ? normalizeBody(doc.body) : null,
     templateVersion: typeof doc.templateVersion === 'string' ? doc.templateVersion : null,
     canvas: { width, height, background: typeof canvas.background === 'string' ? canvas.background : null },
     layers: Array.isArray(doc.layers)
@@ -930,6 +942,7 @@ export function createProjectDocument(clothingType: ClothingType, name: string, 
     projectType: 'classic-clothing',
     clothingType,
     accessory: null,
+    body: null,
     templateVersion: info.templateVersion,
     canvas: { width: info.width, height: info.height, background: clothingType === 'tshirt' ? null : '#ffffff' },
     layers: [],
@@ -955,5 +968,18 @@ export function createAccessoryDocument(name: string, attachment: AccessoryAttac
     templateVersion: null,
     canvas: { width: 512, height: 512, background: null },
     accessory: emptyAccessory(attachment),
+  };
+}
+
+/** A new game character project (schema v11). The canvas fields are unused by characters but kept valid. */
+export function createBodyDocument(name: string, body: BodyDesign = emptyBody(), now = new Date()): ProjectDocument {
+  const doc = createProjectDocument('tshirt', name, now);
+  return {
+    ...doc,
+    name: name.trim().slice(0, 80) || 'My character',
+    projectType: 'body',
+    templateVersion: null,
+    canvas: { width: 512, height: 512, background: null },
+    body: normalizeBody(body),
   };
 }

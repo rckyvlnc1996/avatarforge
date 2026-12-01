@@ -2,7 +2,8 @@ import type { ClothingType } from './clothing';
 import { CLOTHING_TYPES } from './clothing';
 import { reconcileAfterEdit, resetPublishing } from './publishing';
 import { emitAppEvent } from './events';
-import { createAccessoryDocument, createProjectDocument, newId, type AccessoryAttachment, productForCopy, type ProjectDocument, type PublishStatus } from './schema';
+import type { BodyDesign } from './body';
+import { createAccessoryDocument, createBodyDocument, createProjectDocument, newId, type AccessoryAttachment, productForCopy, type ProjectDocument, type PublishStatus } from './schema';
 import {
   deleteAssets,
   deleteProjectRecords,
@@ -36,14 +37,23 @@ function notify() {
   listeners.forEach((l) => l());
 }
 
-/** Owner-facing name of what a project is ("3D Accessory", "Classic Shirt", …). */
+/** Owner-facing name of what a project is ("3D Accessory", "Game character", "Classic Shirt", …). */
 export function projectTypeLabel(doc: Pick<ProjectDocument, 'projectType' | 'clothingType'>): string {
-  return doc.projectType === 'accessory' ? '3D Accessory' : CLOTHING_TYPES[doc.clothingType].label;
+  if (doc.projectType === 'accessory') return '3D Accessory';
+  if (doc.projectType === 'body') return 'Game character';
+  return CLOTHING_TYPES[doc.clothingType].label;
 }
 
-/** Route that edits a project: the accessory studio or the clothing editor. */
+/** Classic clothing (T-shirt, Shirt, Pants): the only projects with a 2D template, PNG export and Roblox publishing. */
+export function isClothingProject(doc: Pick<ProjectDocument, 'projectType'>): boolean {
+  return doc.projectType === 'classic-clothing';
+}
+
+/** Route that edits a project: the accessory studio, the Body Morph Studio or the clothing editor. */
 export function editPath(doc: Pick<ProjectDocument, 'id' | 'projectType'>): string {
-  return doc.projectType === 'accessory' ? `/accessory/${doc.id}` : `/edit/${doc.id}`;
+  if (doc.projectType === 'accessory') return `/accessory/${doc.id}`;
+  if (doc.projectType === 'body') return `/body/${doc.id}`;
+  return `/edit/${doc.id}`;
 }
 
 // ---------- operations ----------
@@ -77,6 +87,15 @@ export async function createProject(type: ClothingType, name: string): Promise<P
  */
 export async function createAccessoryProject(name: string, attachment: AccessoryAttachment = 'HatAttachment'): Promise<ProjectDocument> {
   const doc = createAccessoryDocument(name, attachment);
+  await putProject(doc);
+  await snapshotVersion(doc, 'created');
+  notify();
+  return doc;
+}
+
+/** New game character project (Body Morph Studio). Like accessories, no clothing 'project-created' event. */
+export async function createBodyProject(name: string, body?: BodyDesign): Promise<ProjectDocument> {
+  const doc = createBodyDocument(name, body);
   await putProject(doc);
   await snapshotVersion(doc, 'created');
   notify();
@@ -229,7 +248,7 @@ export async function pruneUnusedAssets(projectId: string, keep: Iterable<string
 
 // ---------- search & filter (pure) ----------
 
-export type ProjectFilter = 'all' | 'favorites' | 'archived' | 'accessory' | ClothingType;
+export type ProjectFilter = 'all' | 'favorites' | 'archived' | 'accessory' | 'body' | ClothingType;
 
 export function filterProjects(projects: ProjectDocument[], query: string, filter: ProjectFilter, status: PublishStatus | 'any' = 'any'): ProjectDocument[] {
   const q = query.trim().toLowerCase();
@@ -241,7 +260,8 @@ export function filterProjects(projects: ProjectDocument[], query: string, filte
       if (p.metadata.archived) return false;
       if (filter === 'favorites' && !p.metadata.favorite) return false;
       if (filter === 'accessory' && p.projectType !== 'accessory') return false;
-      if ((filter === 'tshirt' || filter === 'shirt' || filter === 'pants') && (p.projectType === 'accessory' || p.clothingType !== filter)) return false;
+      if (filter === 'body' && p.projectType !== 'body') return false;
+      if ((filter === 'tshirt' || filter === 'shirt' || filter === 'pants') && (p.projectType !== 'classic-clothing' || p.clothingType !== filter)) return false;
     }
     if (!q) return true;
     return (

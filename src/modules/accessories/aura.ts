@@ -590,8 +590,9 @@ export function buildAuraGeometry(kind: AuraPartKind, part: AccessoryPart, count
 
 /** Aura colour (linear) from core (0) to edge (1). Used for the preview and painted into the export's texture. */
 export function auraPalette(color: GlowColor): (t: number, out: Color) => Color {
-  const core = new Color(color.core).convertSRGBToLinear();
-  const edge = color.edge ? new Color(color.edge).convertSRGBToLinear() : null;
+  // `new Color(hex)` already converts the sRGB hex to linear (ColorManagement is on): no second conversion.
+  const core = new Color(color.core);
+  const edge = color.edge ? new Color(color.edge) : null;
   return (t, out) => {
     out.copy(core);
     if (edge) out.lerp(edge, smooth(0.1, 0.95, t));

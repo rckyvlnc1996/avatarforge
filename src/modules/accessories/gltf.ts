@@ -91,6 +91,7 @@ function build(mesh: GltfMesh, tex: GltfTextures, embed: boolean): Built {
     nodes: [{ name: mesh.name, mesh: 0 }],
     meshes: [{ name: mesh.name, primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 }, indices: 3, material: 0, mode: 4 }] }],
     materials: [material],
+    // Mipmaps stay on (Roblox builds its own anyway); the atlas's 16 px padding + edge dilation keeps islands apart.
     samplers: [{ magFilter: LINEAR, minFilter: LINEAR_MIPMAP_LINEAR, wrapS: CLAMP_TO_EDGE, wrapT: CLAMP_TO_EDGE }],
     textures: images.map((_, i) => ({ sampler: 0, source: i })),
     images: images.map((png, i) => (embed ? { mimeType: 'image/png', uri: `data:image/png;base64,${toBase64(png)}` } : { mimeType: 'image/png', bufferView: 4 + i })),

@@ -11,7 +11,13 @@ import { hairPalette } from './hair';
  * - hair: u runs roots → tips (two-tone gradient), v runs across each clump (darker underneath, a lighter "bevel"
  *   band near the top ridge); the lower half is ordinary hair, the upper half highlight streaks;
  * - auras: u runs core → edge.
- * Islands are 4 px apart; each is painted 2 px past its edge so texture filtering never mixes neighbours.
+ * Colours: hex → `new Color(hex)` is linear (three.js ColorManagement); every pixel written here is converted back to
+ * sRGB, because the PNG is an sRGB base-colour texture.
+ * Bleed: Roblox (and most glTF viewers) mipmap the texture, so 2 px of padding isn't enough at a distance. Islands sit
+ * on a 4 px grid with sizes that are multiples of 4 and are ATLAS_PADDING = 16 px apart; each island's border pixels
+ * are copied outward 8 px (edge dilation) into the padding. A mip-level-2 texel (a 4 × 4 block) therefore never mixes
+ * two islands, and bilinear sampling one mip-2 texel out from an island's edge still reads only its own colours.
+ * UVs sit on pixel centres (half a texel inside each island), see islandUv.
  * UVs follow glTF: (0, 0) is the image's top-left corner.
  */
 
@@ -30,9 +36,9 @@ export interface AtlasLayout {
   islands: Island[];
 }
 
-/** Space between islands (px). */
-export const ATLAS_PADDING = 4;
-/** How far each island's colours are painted past its edge (half the padding). */
+/** Space between islands, and from the image border (px). Enough to keep islands apart down to mip level 2. */
+export const ATLAS_PADDING = 16;
+/** How far each island's border pixels are copied past its edge (edge dilation; half the padding). */
 const BLEED = ATLAS_PADDING / 2;
 /** Default largest atlas side (Roblox's Marketplace limit is 2048). */
 export const DEFAULT_ATLAS_MAX = 1024;
@@ -40,14 +46,17 @@ const BASE: Record<IslandKind, [number, number]> = { solid: [16, 16], hair: [128
 
 export const islandKind = (p: Pick<AccessoryPart, 'kind'>): IslandKind => (isHairKind(p.kind) ? 'hair' : isAuraKind(p.kind) ? 'aura' : 'solid');
 
+/** Rounds up to a multiple of 4, so islands (and the gaps between them) line up with mip-level-2 texels. */
+const grid4 = (v: number) => Math.ceil(v / 4) * 4;
+
 function pack(kinds: IslandKind[], size: number, scale: number): Island[] | null {
   let x = ATLAS_PADDING;
   let y = ATLAS_PADDING;
   let rowH = 0;
   const out: Island[] = [];
   for (const kind of kinds) {
-    const w = Math.max(8, Math.round(BASE[kind][0] * scale));
-    const h = Math.max(8, Math.round(BASE[kind][1] * scale));
+    const w = grid4(Math.max(8, BASE[kind][0] * scale));
+    const h = grid4(Math.max(8, BASE[kind][1] * scale));
     if (x + w + ATLAS_PADDING > size) {
       x = ATLAS_PADDING;
       y += rowH + ATLAS_PADDING;
@@ -119,13 +128,12 @@ export function paintAtlas(design: AccessoryDesign, parts: AccessoryPart[], layo
       for (let x = x0; x < x1; x++) {
         const fu = clamp01((x - is.x) / Math.max(1, is.w - 1));
         if (solid) c.copy(solid);
-        else {
-          if (is.kind === 'hair') {
-            const [shade, streak] = hairFromV(fv);
-            hair(fu, clamp01(shade), streak, c);
-          } else aura(fu, c);
-          c.convertLinearToSRGB();
-        }
+        else if (is.kind === 'hair') {
+          const [shade, streak] = hairFromV(fv);
+          hair(fu, clamp01(shade), streak, c);
+        } else aura(fu, c);
+        // Every colour above is linear; the PNG is sRGB.
+        c.convertLinearToSRGB();
         const o = (y * size + x) * 4;
         pixels[o] = Math.round(clamp01(c.r) * 255);
         pixels[o + 1] = Math.round(clamp01(c.g) * 255);

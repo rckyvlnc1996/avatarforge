@@ -25,6 +25,18 @@ const HAIR_FOCUS = { y: 4.35, distance: 5.2 };
 /** Camera framing for auras: the whole avatar and the space around it. */
 export const AURA_FOCUS = { y: 2.9, distance: 13 };
 
+/**
+ * A preview part's material colour and emissive (linear, like everything three.js renders). Hex strings are sRGB and
+ * `new Color(hex)` already converts them to linear (ColorManagement is on), so they're used as is: no second
+ * conversion. Hair and auras take their colours from vertex colours (also linear), so their base colour is white.
+ */
+export function partMaterialColors(design: AccessoryDesign, part: AccessoryPart, tint: 'solid' | 'hair' | 'aura'): { color: Color; emissive: Color } {
+  const color = tint === 'solid' ? new Color(design.palette[part.colorRole]) : new Color(1, 1, 1);
+  // Emissive can't follow vertex colours, so a glowing aura gets a soft, static tint between core and edge.
+  const glow = tint === 'hair' ? new Color(design.hairColor.root) : tint === 'aura' ? new Color(glowMid(design.glowColor)).multiplyScalar(0.6) : color.clone();
+  return { color, emissive: glow.multiplyScalar(MATERIAL[part.material].emissive) };
+}
+
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
   c.width = w;
@@ -144,14 +156,12 @@ export class AccessoryView {
       mesh.visible = part.visible;
       mesh.matrix.copy(partMatrix(part));
       mesh.matrixWorldNeedsUpdate = true;
-      const color = tinted ? new Color(0xffffff) : new Color(design.palette[part.colorRole]);
       const m = MATERIAL[part.material];
+      const { color, emissive } = partMaterialColors(design, part, hair ? 'hair' : aura ? 'aura' : 'solid');
       mesh.material.color.copy(color);
       mesh.material.roughness = m.roughness;
       mesh.material.metalness = m.metalness;
-      // Emissive can't follow vertex colours, so a glowing aura gets a soft, static tint between core and edge.
-      const glow = hair ? new Color(design.hairColor.root) : aura ? new Color(glowMid(design.glowColor)).multiplyScalar(0.6) : color;
-      mesh.material.emissive.copy(glow).multiplyScalar(m.emissive);
+      mesh.material.emissive.copy(emissive);
     }
     for (const [id, entry] of this.parts) {
       if (keep.has(id)) continue;

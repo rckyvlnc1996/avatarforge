@@ -891,7 +891,9 @@ export const HAIR_GENERATORS: Record<HairPartKind, HairGen> = {
       const v = j / nv;
       const a = thetaA(v);
       const th = a + (i / nu) * (Math.PI * 2 - 2 * a);
-      const ridge = n > 0 ? 0.02 * Math.abs(Math.sin((n * th) / 2)) : 0;
+      // No ridges on the top row: it sits on the pole, where every column must meet in one point (a closed fan).
+      // With ridges there, the columns became distinct points along the axis and some ridge counts (14) left holes.
+      const ridge = n > 0 && j > 0 ? 0.02 * Math.abs(Math.sin((n * th) / 2)) : 0;
       const tuck = h.curl * 0.12 * smooth(0.82, 1, v);
       const bulge = 0.06 * h.volume * Math.sin(Math.PI * v);
       return fall(th, v * (HALF + drop), r + ridge + bulge - tuck, 0.08 * h.volume - h.curl * 0.15 * smooth(0.8, 1, v));
@@ -1097,9 +1099,10 @@ export function hairShapeOf(part: Pick<AccessoryPart, 'hair'>): HairShape {
  * the clump is a highlight streak. Used for the preview's vertex colours and painted into the export's texture.
  */
 export function hairPalette(color: HairColor): (t: number, shade: number, streak: boolean, out: Color) => Color {
-  const root = new Color(color.root).convertSRGBToLinear();
-  const tip = color.tip ? new Color(color.tip).convertSRGBToLinear() : null;
-  const hi = color.highlight ? new Color(color.highlight).convertSRGBToLinear() : null;
+  // Hex strings are sRGB; with ColorManagement on, `new Color(hex)` already stores linear values (no second conversion).
+  const root = new Color(color.root);
+  const tip = color.tip ? new Color(color.tip) : null;
+  const hi = color.highlight ? new Color(color.highlight) : null;
   const sheen = new Color(1, 1, 1);
   return (t, shade, streak, out) => {
     out.copy(root);

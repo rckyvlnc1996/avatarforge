@@ -186,7 +186,7 @@ describe('GLB export', () => {
 });
 
 describe('texture atlas', () => {
-  it('gives every part its own island, 4 px apart, inside the smallest fitting square', () => {
+  it('gives every part its own island, ATLAS_PADDING apart, inside the smallest fitting square', () => {
     const kinds = ['solid', 'hair', 'aura', 'solid', 'hair', 'hair', 'aura', 'solid', 'hair', 'hair', 'aura', 'solid'] as const;
     const { size, islands } = layoutAtlas([...kinds]);
     expect(size).toBeLessThanOrEqual(1024);

@@ -28,3 +28,5 @@ Keep this file SHORT. It replaces re-reading old conversations. Update "Now" whe
 - Start a NEW session instead of resuming a long one. This file + .claude/session-state.md give the context.
 - Before starting a worker: `ps -ef | awk '/native-binary\/claude/'` and file mtimes, so you never run two writers on the same files.
 - Run long test output into a log file and read only the summary lines.
+- E2E failure details (screenshots + page snapshots): `git fetch -q origin e2e-results && git show origin/e2e-results:RUN.txt`
+  then `git ls-tree -r --name-only origin/e2e-results`. Written by e2e.yml on every failed run on main.

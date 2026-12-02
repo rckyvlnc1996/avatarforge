@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { Vector3 } from 'three';
 import { hasWebGL } from '../avatar-preview/flatten';
 import type { AccessoryDesign, Vec3Tuple } from '../core/schema';
-import type { AccessoryView } from './view';
+import type { AccessoryView, PaintHit } from './view';
 
-export type GestureMode = 'view' | 'move' | 'turn' | 'size';
+export type GestureMode = 'view' | 'move' | 'turn' | 'size' | 'paint';
 
 export interface Gesture {
-  mode: Exclude<GestureMode, 'view'>;
+  mode: Exclude<GestureMode, 'view' | 'paint'>;
   /** Total drag since the finger went down, in pixels. */
   dx: number;
   dy: number;
@@ -33,8 +33,11 @@ export function Viewport({
   onGestureStart,
   onGesture,
   onReady,
+  onPaint,
   name = 'Accessory',
 }: {
+  /** Paint mode: called with each touched paint pixel of the selected part (`first` = the finger just went down). */
+  onPaint?: (hit: PaintHit, first: boolean) => void;
   design: AccessoryDesign;
   /** The accessory (project) name, for the 3D view’s accessible label. */
   name?: string;
@@ -109,11 +112,25 @@ export function Viewport({
     drag.current = { x: e.clientX, y: e.clientY, pointer: e.pointerId };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     onGestureStart();
+    if (mode === 'paint') paintAt(e, true);
+  };
+  const paintAt = (e: ReactPointerEvent, first: boolean) => {
+    const view = viewRef.current;
+    const canvas = canvasRef.current;
+    if (!view || !canvas || !selectedId) return;
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const hit = view.paintHit(selectedId, ((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    if (hit) onPaint?.(hit, first);
   };
   const move = (e: ReactPointerEvent) => {
     const d = drag.current;
     const view = viewRef.current;
     if (!d || d.pointer !== e.pointerId || mode === 'view') return;
+    if (mode === 'paint') {
+      paintAt(e, false);
+      return;
+    }
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     let world: Vec3Tuple = [0, 0, 0];

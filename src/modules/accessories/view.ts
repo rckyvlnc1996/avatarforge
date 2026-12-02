@@ -1,4 +1,4 @@
-import { Box3, Box3Helper, BufferGeometry, Color, DataTexture, Float32BufferAttribute, LinearMipmapLinearFilter, SRGBColorSpace, Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3, MeshBasicMaterial } from 'three';
+import { Box3, Box3Helper, BufferGeometry, Color, DataTexture, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter, Raycaster, SRGBColorSpace, Vector2, Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3, MeshBasicMaterial } from 'three';
 import { composeLegs, composeUpper, drawHead, TEX_H, TEX_W } from '../avatar-preview/compose';
 import { HEAD_TEXTURE_SIZE } from '../avatar-preview/rig';
 import { AvatarScene } from '../avatar-preview/scene';
@@ -7,14 +7,29 @@ import { ATTACHMENTS } from './attachments';
 import { AURA_TONE, auraVertexColors, glowMid } from './aura';
 import { HAIR_TONE, hairVertexColors } from './hair';
 import { buildPartGeometry, partMatrix } from './parts';
+import { paintBox, paintedPixels, paintPixel, paintPreviewGeometry, pointUv, triangleSide } from './paint';
 import { boxUv, patternPixels } from './pattern';
 
 /** Side of a part's preview pattern texture (px). */
 const PATTERN_TEX = 128;
+/** Side of one box side's cell in a painted part's preview texture (px; the texture is 3 × 2 cells). */
+const PAINT_CELL = 128;
 
-/** The part's preview geometry: solid kinds also get box-projected pattern UVs (pattern.ts). */
+/** Where a finger touched a part: box side and paint pixel. */
+export interface PaintHit {
+  side: number;
+  x: number;
+  y: number;
+}
+
+/** The part's preview geometry: solid kinds also get box-projected pattern UVs (pattern.ts), painted ones per-side cell UVs (paint.ts). */
 function previewGeometry(part: AccessoryPart): BufferGeometry {
   const geo = buildPartGeometry(part);
+  if (part.paint && !isHairKind(part.kind) && !isAuraKind(part.kind)) {
+    const sided = paintPreviewGeometry(geo, PAINT_CELL).geometry;
+    geo.dispose();
+    return sided;
+  }
   if (!isHairKind(part.kind) && !isAuraKind(part.kind)) geo.setAttribute('uv', new Float32BufferAttribute(boxUv(geo), 2));
   return geo;
 }
@@ -65,7 +80,7 @@ interface PartMesh {
   texture: DataTexture | null;
 }
 
-const shapeKey = (p: AccessoryPart) => `${p.kind}|${p.size}|${p.curve}|${p.count}|${p.thickness}|${p.hair ? JSON.stringify(p.hair) : ''}|${p.aura ? JSON.stringify(p.aura) : ''}`;
+const shapeKey = (p: AccessoryPart) => `${p.paint ? 'P' : ''}|${p.kind}|${p.size}|${p.curve}|${p.count}|${p.thickness}|${p.hair ? JSON.stringify(p.hair) : ''}|${p.aura ? JSON.stringify(p.aura) : ''}`;
 
 /**
  * The studio's 3D view: the avatar-preview scene (plain avatar) plus the accessory, attached at the chosen point.
@@ -173,11 +188,20 @@ export class AccessoryView {
       const m = MATERIAL[part.material];
       const { color, emissive } = partMaterialColors(design, part, hair ? 'hair' : aura ? 'aura' : 'solid');
       const pattern = !hair && !aura ? part.pattern : undefined;
-      const pKey = pattern ? `${JSON.stringify(pattern)}|${design.palette[part.colorRole]}` : '';
+      const paint = !hair && !aura ? part.paint : undefined;
+      const pKey = pattern || paint ? `${JSON.stringify(pattern ?? null)}|${paint ? paint.sides.join('/') : ''}|${design.palette[part.colorRole]}` : '';
       if (pKey !== entry.patternKey) {
         entry.texture?.dispose();
         entry.texture = null;
-        if (pattern) {
+        if (paint) {
+          const tex = new DataTexture(paintedPixels(part, design.palette[part.colorRole], PAINT_CELL), PAINT_CELL * 3, PAINT_CELL * 2);
+          tex.colorSpace = SRGBColorSpace;
+          // No mipmaps: they would blend neighbouring side cells.
+          tex.generateMipmaps = false;
+          tex.minFilter = LinearFilter;
+          tex.needsUpdate = true;
+          entry.texture = tex;
+        } else if (pattern) {
           const tex = new DataTexture(patternPixels(pattern, design.palette[part.colorRole], PATTERN_TEX), PATTERN_TEX, PATTERN_TEX);
           tex.colorSpace = SRGBColorSpace;
           tex.generateMipmaps = true;
@@ -217,6 +241,22 @@ export class AccessoryView {
       this.selectHelper.visible = false;
     }
     this.scene.requestRender();
+  }
+
+  /** The paint pixel of part `partId` under a point of the view (normalised device coordinates), or null on a miss. */
+  paintHit(partId: string, ndcX: number, ndcY: number): PaintHit | null {
+    const entry = this.parts.get(partId);
+    if (!entry || !entry.mesh.visible) return null;
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2(ndcX, ndcY), this.scene.viewCamera);
+    const hit = ray.intersectObject(entry.mesh, false)[0];
+    if (!hit || !hit.face) return null;
+    const geo = entry.mesh.geometry;
+    const side = triangleSide(geo, hit.face.a, hit.face.b, hit.face.c);
+    const p = entry.mesh.worldToLocal(hit.point.clone());
+    const [u, v] = pointUv(paintBox(geo), side, p.x, p.y, p.z);
+    const [x, y] = paintPixel(u, v);
+    return { side, x, y };
   }
 
   /** A transparent PNG of the avatar wearing the accessory, without the helper boxes. */

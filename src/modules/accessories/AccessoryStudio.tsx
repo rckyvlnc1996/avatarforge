@@ -36,10 +36,11 @@ import { EMISSIVE_STRENGTH_RANGE, EXPORT_NOTE, HANDLE, exportAccessoryGlb, expor
 import { UndoStack } from './history';
 import { overallStatus, runChecks, type CheckResult, type CheckStatus } from './limits';
 import { auraDefaultsFor, AURA_KIND_LIST, clampCount, createPart, HAIR_KIND_LIST, hairDefaultsFor, PART_KIND_GROUPS, PART_KINDS, SUGGESTED_ATTACHMENT } from './parts';
+import { blankSide, brushRgb, decodePaint, encodePaint, strokeLine, type PaintPixels } from './paint';
 import { PATTERN_LABEL } from './pattern';
 import { glowNote, PresetSheet } from './PresetPicker';
 import { applyPreset, GLOW_COLORS, HAIR_COLORS, type AccessoryPreset, type PresetMode } from './presets';
-import type { AccessoryView } from './view';
+import type { AccessoryView, PaintHit } from './view';
 import { Viewport, type Gesture, type GestureMode } from './Viewport';
 import './accessories.css';
 
@@ -55,7 +56,23 @@ const MODES: { id: GestureMode; label: string }[] = [
   { id: 'move', label: 'Move' },
   { id: 'turn', label: 'Rotate' },
   { id: 'size', label: 'Resize' },
+  { id: 'paint', label: 'Paint' },
 ];
+
+/** Freehand paint brush (studio state, not saved in the project). */
+export interface Brush {
+  color: string;
+  /** Radius in paint pixels (0 = one pixel). */
+  size: number;
+  eraser: boolean;
+}
+const BRUSH_SIZES: { size: number; label: string }[] = [
+  { size: 0, label: 'Fine' },
+  { size: 1, label: 'Small' },
+  { size: 3, label: 'Medium' },
+  { size: 6, label: 'Large' },
+];
+const paintable = (p: AccessoryPart | null) => p !== null && !isHairKind(p.kind) && !isAuraKind(p.kind);
 const MATERIAL_LABEL: Record<AccessoryMaterial, string> = { matte: 'Matte', gloss: 'Gloss', metal: 'Metal', emissive: 'Glow', sheen: 'Soft sheen' };
 /** Materials offered for hair parts (the others make little sense on hair). */
 const HAIR_MATERIALS: AccessoryMaterial[] = ['matte', 'sheen', 'gloss'];
@@ -126,6 +143,10 @@ function Studio({ session }: { session: ProjectSessionApi }) {
   const syncHist = useCallback(() => setHist({ canUndo: history.canUndo, canRedo: history.canRedo }), [history]);
 
   const selected = design.parts.find((p) => p.id === selectedId) ?? null;
+  const [brush, setBrush] = useState<Brush>({ color: '#ff3366', size: 1, eraser: false });
+  const [confirmClear, setConfirmClear] = useState(false);
+  // Paint only applies to solid parts; with hair or an aura selected the view just turns.
+  const activeMode: GestureMode = mode === 'paint' && !paintable(selected) ? 'view' : mode;
 
   /** Applies a change. `key` merges rapid repeats (one slider drag) into one undo step; `record: false` skips undo. */
   const change = useCallback(
@@ -214,8 +235,11 @@ function Studio({ session }: { session: ProjectSessionApi }) {
 
   // ---------- touch gestures on the 3D view ----------
   const gestureBase = useRef<AccessoryPart | null>(null);
+  /** The stroke in progress: decoded sides of the part being painted and the last touched pixel. */
+  const stroke = useRef<{ partId: string; sides: (PaintPixels | null)[]; last: PaintHit | null } | null>(null);
   const onGestureStart = useCallback(() => {
     gestureBase.current = selected;
+    stroke.current = selected ? { partId: selected.id, sides: decodePaint(selected.paint), last: null } : null;
     if (selected) {
       history.record(design, null);
       syncHist();
@@ -240,6 +264,19 @@ function Studio({ session }: { session: ProjectSessionApi }) {
       changePart(base.id, patch, null, false);
     },
     [changePart],
+  );
+
+  const onPaint = useCallback(
+    (hit: PaintHit) => {
+      const st = stroke.current;
+      if (!st) return;
+      const layer = (st.sides[hit.side] ??= blankSide());
+      const from = st.last && st.last.side === hit.side ? st.last : hit;
+      strokeLine(layer, from.x, from.y, hit.x, hit.y, brush.size, brush.eraser ? null : brushRgb(brush.color));
+      st.last = hit;
+      changePart(st.partId, { paint: encodePaint(st.sides) }, null, false);
+    },
+    [brush, changePart],
   );
 
   // ---------- saved picture for cards (the avatar wearing the accessory) ----------
@@ -301,14 +338,15 @@ function Studio({ session }: { session: ProjectSessionApi }) {
           name={doc.name}
           selectedId={selectedId}
           showLimit={showLimit}
-          mode={mode}
+          mode={activeMode}
           onGestureStart={onGestureStart}
           onGesture={onGesture}
+          onPaint={onPaint}
           onReady={(v) => (viewRef.current = v)}
         />
         <div className="acc-modes af-segmented" role="group" aria-label="What dragging on the 3D view does">
           {MODES.map((m) => (
-            <button key={m.id} type="button" aria-pressed={mode === m.id} disabled={m.id !== 'view' && !selected} onClick={() => setMode(m.id)}>
+            <button key={m.id} type="button" aria-pressed={mode === m.id} disabled={m.id !== 'view' && (m.id === 'paint' ? !paintable(selected) : !selected)} onClick={() => setMode(m.id)}>
               {m.label}
             </button>
           ))}
@@ -323,7 +361,19 @@ function Studio({ session }: { session: ProjectSessionApi }) {
           </button>
         )}
       </div>
-      {mode !== 'view' && selected && <p className="acc-hint small">Drag on the 3D view to {mode === 'move' ? 'move' : mode === 'turn' ? 'rotate' : 'resize'} “{selected.name}”.</p>}
+      {activeMode === 'paint' && selected && (
+        <div className="acc-hint acc-paint-bar small">
+          <span>Touch “{selected.name}” to {brush.eraser ? 'erase' : 'paint'}. Turn view to orbit.</span>
+          <label className="af-chip acc-pattern-color">
+            <input type="color" value={brush.color} aria-label="Brush colour" onChange={(e) => setBrush({ ...brush, color: e.target.value, eraser: false })} />
+            Colour
+          </label>
+          <button type="button" className="af-chip" aria-pressed={brush.eraser} onClick={() => setBrush({ ...brush, eraser: !brush.eraser })}>
+            Eraser
+          </button>
+        </div>
+      )}
+      {activeMode !== 'view' && activeMode !== 'paint' && selected && <p className="acc-hint small">Drag on the 3D view to {activeMode === 'move' ? 'move' : activeMode === 'turn' ? 'rotate' : 'resize'} “{selected.name}”.</p>}
       {hasHair && <HairColorRow color={design.hairColor} onChange={(c, key) => change((d) => ({ ...d, hairColor: c }), key)} />}
       {hasAura && <GlowColorRow color={design.glowColor} onChange={(c, key) => change((d) => ({ ...d, glowColor: c }), key)} />}
 
@@ -358,7 +408,12 @@ function Studio({ session }: { session: ProjectSessionApi }) {
         )}
         {tab === 'edit' &&
           (selected ? (
-            <EditPanel part={selected} design={design} onChange={(patch, key) => changePart(selected.id, patch, key)} />
+            <EditPanel
+              part={selected}
+              design={design}
+              onChange={(patch, key) => changePart(selected.id, patch, key)}
+              paint={{ brush, setBrush, painting: activeMode === 'paint', setPainting: (on) => setMode(on ? 'paint' : 'view'), onClear: () => setConfirmClear(true) }}
+            />
           ) : (
             <EmptyState icon="👆" title="No part selected" action={<Button onClick={() => setTab('parts')}>Choose or add a part</Button>}>
               Pick a part in Parts to change its shape, place and colour.
@@ -368,6 +423,18 @@ function Studio({ session }: { session: ProjectSessionApi }) {
         {tab === 'export' && <ExportPanel design={design} name={doc.name} overall={overall} onChecks={() => setTab('checks')} />}
       </section>
 
+      <ConfirmDialog
+        open={confirmClear && selected !== null}
+        title={`Clear the paint on “${selected?.name ?? ''}”?`}
+        message="This removes everything painted on this part (its colour and pattern stay). You can undo it while the studio is open."
+        confirmLabel="Clear paint"
+        danger
+        onCancel={() => setConfirmClear(false)}
+        onConfirm={() => {
+          if (selected) changePart(selected.id, { paint: undefined });
+          setConfirmClear(false);
+        }}
+      />
       <ConfirmDialog
         open={confirmDelete !== null}
         title={`Delete “${confirmDelete?.name ?? ''}”?`}
@@ -646,7 +713,15 @@ function PresetChoiceDialog({
   );
 }
 
-function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: AccessoryDesign; onChange: (patch: Partial<AccessoryPart>, key: string) => void }) {
+interface PaintControls {
+  brush: Brush;
+  setBrush: (b: Brush) => void;
+  painting: boolean;
+  setPainting: (on: boolean) => void;
+  onClear: () => void;
+}
+
+function EditPanel({ part, design, onChange, paint }: { part: AccessoryPart; design: AccessoryDesign; onChange: (patch: Partial<AccessoryPart>, key: string) => void; paint?: PaintControls }) {
   const info = PART_KINDS[part.kind];
   const nameId = useId();
   const R = PART_RANGES;
@@ -717,6 +792,7 @@ function EditPanel({ part, design, onChange }: { part: AccessoryPart; design: Ac
         </Group>
       )}
       {!isHairKind(part.kind) && !isAuraKind(part.kind) && <PatternGroup part={part} onChange={onChange} />}
+      {paint && paintable(part) && <PaintGroup part={part} {...paint} />}
       <Group title="Material">
         <div className="af-chips" role="group" aria-label="Material">
           {(isHairKind(part.kind) ? HAIR_MATERIALS : ACCESSORY_MATERIALS.filter((m) => m !== 'sheen')).map((m) => (
@@ -757,6 +833,38 @@ function PatternGroup({ part, onChange }: { part: AccessoryPart; onChange: (patc
           <span className="muted small">The first colour is the part’s colour role. The pattern is projected from the part’s sides, so it can jump where two sides meet. It’s baked into the exported texture.</span>
         </>
       )}
+    </Group>
+  );
+}
+
+function PaintGroup({ part, brush, setBrush, painting, setPainting, onClear }: { part: AccessoryPart } & PaintControls) {
+  return (
+    <Group title="Paint">
+      <Button variant={painting ? 'primary' : 'secondary'} aria-pressed={painting} onClick={() => setPainting(!painting)}>
+        {painting ? 'Painting: touch the 3D view (tap to stop)' : 'Paint on the 3D view'}
+      </Button>
+      <div className="af-chips" role="group" aria-label="Brush">
+        <label className="af-chip acc-pattern-color">
+          <input type="color" value={brush.color} aria-label="Brush colour" onChange={(e) => setBrush({ ...brush, color: e.target.value, eraser: false })} />
+          Brush colour
+        </label>
+        <button type="button" className="af-chip" aria-pressed={brush.eraser} onClick={() => setBrush({ ...brush, eraser: !brush.eraser })}>
+          Eraser
+        </button>
+      </div>
+      <div className="af-chips" role="group" aria-label="Brush size">
+        {BRUSH_SIZES.map((b) => (
+          <button key={b.size} type="button" className="af-chip" aria-pressed={brush.size === b.size} onClick={() => setBrush({ ...brush, size: b.size })}>
+            {b.label}
+          </button>
+        ))}
+      </div>
+      <Button variant="secondary" disabled={!part.paint} onClick={onClear}>
+        Clear paint
+      </Button>
+      <span className="muted small">
+        Paint goes on top of the colour and pattern. While painting, one finger paints; switch to Turn view to orbit. Each of the part’s six box sides has its own 64 × 64 px layer, so a stroke stops where two sides meet (seams). It’s baked into the exported texture.
+      </span>
     </Group>
   );
 }

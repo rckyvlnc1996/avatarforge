@@ -35,6 +35,8 @@ jobs:
       - name: No secrets in the built app
         run: npm run check:secrets
       - run: cp dist/index.html dist/404.html
+      - name: Keep the live version's files (open tabs on the old version still load screens)
+        run: node scripts/keep-previous-assets.mjs https://rckyvlnc1996.github.io/avatarforge/ dist
       - name: Add the Graphify code map (optional)
         # Built by graphify.yml on the `graph` branch; served at /avatarforge/graph/ for the owner to browse.
         run: |

@@ -6,6 +6,7 @@ Keep this file SHORT. It replaces re-reading old conversations. Update "Now" whe
 - Updated: 2026-12-02 09:15 (UTC+8). No worker running.
 - ae3547a status showed the warm-up DONE (48/48, 0 failed) yet 11 page-loaded shared chunks "missing": likely Vary mismatch
   (module requests carry Origin). Fix: all cache lookups use ignoreVary. NEXT: confirm E2E green.
+- Deploy now keeps the live version's assets (scripts/keep-previous-assets.mjs) so old open tabs never 404.
 - Owner hit "This screen couldn't load" on Profile after a deploy: old shell (prompt update) asks for deleted chunks.
   Retry now activates a waiting update (SKIP_WAITING) before reloading (retryScreenLoad in shared/pwa.ts).
 - Owner prefers LEAN mode when usage is tight. Human-input items wait; focus on milestones.

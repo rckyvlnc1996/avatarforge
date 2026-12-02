@@ -1,6 +1,6 @@
 import { BoxGeometry, Color } from 'three';
 import { describe, expect, it } from 'vitest';
-import { createAccessoryDocument, migrateProject, SURFACE_PATTERN_KINDS, type AccessoryDesign, type PartPattern } from '../core/schema';
+import { createAccessoryDocument, CURRENT_SCHEMA_VERSION, migrateProject, SURFACE_PATTERN_KINDS, type AccessoryDesign, type PartPattern } from '../core/schema';
 import { ATLAS_PADDING, islandKind, layoutAtlas, paintAtlas } from './atlas';
 import { bakeAccessory } from './exportGlb';
 import { createPart } from './parts';
@@ -125,7 +125,7 @@ describe('pattern schema (v12)', () => {
     doc.accessory!.parts = [createPart('crown')];
     const v11 = { ...JSON.parse(JSON.stringify(doc)), schemaVersion: 11 };
     const migrated = migrateProject(v11);
-    expect(migrated.schemaVersion).toBe(12);
+    expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(migrated.accessory!.parts[0]!.pattern).toBeUndefined();
 
     const raw = JSON.parse(JSON.stringify(doc));

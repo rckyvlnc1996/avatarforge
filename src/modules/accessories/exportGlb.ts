@@ -1,10 +1,11 @@
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AccessoryDesign } from '../core/schema';
-import { hairV, islandKind, islandUv, layoutAtlas, paintAtlas, type AtlasImage, type AtlasLayout } from './atlas';
+import { hairV, islandKind, islandUv, layoutAtlas, paintAtlas, paintIslandUv, type AtlasImage, type AtlasLayout } from './atlas';
 import { AURA_TONE } from './aura';
 import { writeGlb, writeGltfJson, type GltfMesh, type GltfTextures } from './gltf';
 import { HAIR_TONE } from './hair';
+import { sidedGeometry } from './paint';
 import { boxUv } from './pattern';
 import { buildPartGeometry, partMatrix } from './parts';
 import { encodePng } from './png';
@@ -38,8 +39,12 @@ export function bakeAccessory(design: AccessoryDesign): BakedAccessory | null {
   if (parts.length === 0) return null;
   const layout = layoutAtlas(parts.map(islandKind));
   const pieces = parts.map((part, k) => {
-    const geo = buildPartGeometry(part);
     const island = layout.islands[k]!;
+    // Painted parts: split per triangle so each triangle samples one box side's cell (paint.ts).
+    const built = buildPartGeometry(part);
+    const sided = island.kind === 'paint' ? sidedGeometry(built) : null;
+    if (sided) built.dispose();
+    const geo = sided ? sided.geometry : built;
     // Pattern coordinates come from the part's own space, before it is moved into place.
     const puv = island.kind === 'pattern' ? boxUv(geo) : null;
     geo.applyMatrix4(partMatrix(part));
@@ -48,8 +53,9 @@ export function bakeAccessory(design: AccessoryDesign): BakedAccessory | null {
     const hair = geo.getAttribute(HAIR_TONE);
     const aura = geo.getAttribute(AURA_TONE);
     for (let i = 0; i < n; i++) {
-      const [u, v] =
-        island.kind === 'hair' && hair
+      const [u, v] = sided
+        ? paintIslandUv(island, layout.size, sided.sides[Math.floor(i / 3)]!, sided.uv[i * 2]!, sided.uv[i * 2 + 1]!)
+        : island.kind === 'hair' && hair
           ? islandUv(island, layout.size, hair.getX(i), hairV(hair.getY(i), hair.getZ(i) > 0.5))
           : island.kind === 'aura' && aura
             ? islandUv(island, layout.size, aura.getX(i), 0.5)

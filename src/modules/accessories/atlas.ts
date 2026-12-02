@@ -3,6 +3,7 @@ import type { AccessoryDesign, AccessoryPart } from '../core/schema';
 import { isAuraKind, isHairKind } from '../core/schema';
 import { auraPalette } from './aura';
 import { hairPalette } from './hair';
+import { compositeTexel, decodePaint, surfaceSampler } from './paint';
 import { patternColor } from './pattern';
 
 /**
@@ -13,7 +14,10 @@ import { patternColor } from './pattern';
  *   band near the top ridge); the lower half is ordinary hair, the upper half highlight streaks;
  * - auras: u runs core → edge;
  * - patterned solid parts (schema v12): a larger square with the pattern painted over the part's box-projected
- *   pattern coordinates (pattern.ts); the same edge dilation keeps it apart from its neighbours.
+ *   pattern coordinates (pattern.ts); the same edge dilation keeps it apart from its neighbours;
+ * - painted solid parts (schema v13): a 192 × 128 island of 3 × 2 cells, one per box side (paint.ts), each holding
+ *   the flat/pattern colour with the side's paint on top. Cells touch each other inside the island (the seams between
+ *   sides are the documented limit); the island's outer edge gets the usual dilation.
  * Colours: hex → `new Color(hex)` is linear (three.js ColorManagement); every pixel written here is converted back to
  * sRGB, because the PNG is an sRGB base-colour texture.
  * Bleed: Roblox (and most glTF viewers) mipmap the texture, so 2 px of padding isn't enough at a distance. Islands sit
@@ -24,7 +28,7 @@ import { patternColor } from './pattern';
  * UVs follow glTF: (0, 0) is the image's top-left corner.
  */
 
-export type IslandKind = 'solid' | 'hair' | 'aura' | 'pattern';
+export type IslandKind = 'solid' | 'hair' | 'aura' | 'pattern' | 'paint';
 
 export interface Island {
   kind: IslandKind;
@@ -45,10 +49,23 @@ export const ATLAS_PADDING = 16;
 const BLEED = ATLAS_PADDING / 2;
 /** Default largest atlas side (Roblox's Marketplace limit is 2048). */
 export const DEFAULT_ATLAS_MAX = 1024;
-const BASE: Record<IslandKind, [number, number]> = { solid: [16, 16], hair: [128, 64], aura: [128, 16], pattern: [128, 128] };
+const BASE: Record<IslandKind, [number, number]> = { solid: [16, 16], hair: [128, 64], aura: [128, 16], pattern: [128, 128], paint: [192, 128] };
 
-export const islandKind = (p: Pick<AccessoryPart, 'kind' | 'pattern'>): IslandKind =>
-  isHairKind(p.kind) ? 'hair' : isAuraKind(p.kind) ? 'aura' : p.pattern ? 'pattern' : 'solid';
+export const islandKind = (p: Pick<AccessoryPart, 'kind' | 'pattern' | 'paint'>): IslandKind =>
+  isHairKind(p.kind) ? 'hair' : isAuraKind(p.kind) ? 'aura' : p.paint ? 'paint' : p.pattern ? 'pattern' : 'solid';
+
+/** Width (= height) of one side's cell in a paint island. */
+export const paintCell = (is: Island) => Math.floor(Math.min(is.w / 3, is.h / 2));
+
+/** UV of (u, v) on box side `side` in a paint island (pixel centres of that side's cell). */
+export function paintIslandUv(is: Island, size: number, side: number, u: number, v: number): [number, number] {
+  const cell = paintCell(is);
+  const col = side % 3;
+  const row = Math.floor(side / 3);
+  return [(is.x + col * cell + 0.5 + clamp01(u) * (cell - 1)) / size, (is.y + row * cell + 0.5 + clamp01(v) * (cell - 1)) / size];
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Rounds up to a multiple of 4, so islands (and the gaps between them) line up with mip-level-2 texels. */
 const grid4 = (v: number) => Math.ceil(v / 4) * 4;
@@ -84,8 +101,6 @@ export function layoutAtlas(kinds: IslandKind[], max = DEFAULT_ATLAS_MAX): Atlas
   }
   throw new Error('Too many parts for one texture.');
 }
-
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** UV of a point in an island: fu, fv from 0 to 1 (pixel centres of the island's first and last column/row). */
 export function islandUv(is: Island, size: number, fu: number, fv: number): [number, number] {
@@ -125,6 +140,10 @@ export function paintAtlas(design: AccessoryDesign, parts: AccessoryPart[], layo
     const solid = is.kind === 'solid' || is.kind === 'pattern' ? new Color(design.palette[part.colorRole]) : null;
     const pattern = is.kind === 'pattern' ? part.pattern : undefined;
     const second = pattern ? new Color(pattern.color) : null;
+    if (is.kind === 'paint') {
+      paintIsland(part, design.palette[part.colorRole], is, size, pixels, mask);
+      return;
+    }
     const x0 = Math.max(0, is.x - BLEED);
     const y0 = Math.max(0, is.y - BLEED);
     const x1 = Math.min(size, is.x + is.w + BLEED);
@@ -150,6 +169,34 @@ export function paintAtlas(design: AccessoryDesign, parts: AccessoryPart[], layo
     }
   });
   return { size, pixels, mask };
+}
+
+/** A paint island, its 8 px dilation included: each pixel takes its nearest cell (clamped) and that cell's colour. */
+function paintIsland(part: AccessoryPart, baseHex: string, is: Island, size: number, pixels: Uint8ClampedArray, mask: Uint8Array | null) {
+  const cell = paintCell(is);
+  const surface = surfaceSampler(part, baseHex);
+  const sides = decodePaint(part.paint);
+  const rgb = [0, 0, 0];
+  const x0 = Math.max(0, is.x - BLEED);
+  const y0 = Math.max(0, is.y - BLEED);
+  const x1 = Math.min(size, is.x + is.w + BLEED);
+  const y1 = Math.min(size, is.y + is.h + BLEED);
+  for (let y = y0; y < y1; y++) {
+    const ly = Math.min(2 * cell - 1, Math.max(0, y - is.y));
+    const row = Math.floor(ly / cell);
+    const fv = (ly - row * cell) / Math.max(1, cell - 1);
+    for (let x = x0; x < x1; x++) {
+      const lx = Math.min(3 * cell - 1, Math.max(0, x - is.x));
+      const col = Math.floor(lx / cell);
+      const fu = (lx - col * cell) / Math.max(1, cell - 1);
+      compositeTexel(surface, sides, row * 3 + col, fu, fv, rgb);
+      const o = (y * size + x) * 4;
+      pixels[o] = rgb[0]!;
+      pixels[o + 1] = rgb[1]!;
+      pixels[o + 2] = rgb[2]!;
+      if (mask && part.material === 'emissive') mask[y * size + x] = 255;
+    }
+  }
 }
 
 /** True when two islands (with half the padding around each) overlap. */

@@ -7,7 +7,7 @@ import { CLASSIC_TEMPLATE_VERSION, CLOTHING_TYPES, isClothingType, type Clothing
  *
  * Changing the shape? Bump CURRENT_SCHEMA_VERSION and add a step to MIGRATIONS.
  */
-export const CURRENT_SCHEMA_VERSION = 12;
+export const CURRENT_SCHEMA_VERSION = 13;
 
 /**
  * 'accessory' (schema v6) = a 3D accessory built in the Accessory Studio (src/modules/accessories).
@@ -216,6 +216,19 @@ export interface PartPattern {
 }
 export const DEFAULT_PART_PATTERN: PartPattern = { kind: 'stripes', color: '#ffffff', scale: 4, rotation: 0 };
 
+/**
+ * Freehand paint of a solid part (schema v13): one PAINT_RES × PAINT_RES layer per box-projection side
+ * (+X, +Y, +Z, −X, −Y, −Z), drawn over the flat/pattern colour. Each side is '' (nothing painted) or a compact
+ * run-length code "rrggbb,rrggbb|<base64url runs>" (src/modules/accessories/paint.ts).
+ */
+export const PAINT_RES = 64;
+export const PAINT_SIDE_COUNT = 6;
+/** Longest accepted code for one side (the worst case, every pixel a new run, is ~11 000 characters). */
+export const MAX_PAINT_SIDE_CHARS = 16_000;
+export interface PartPaint {
+  sides: string[];
+}
+
 export interface AccessoryPart {
   id: string;
   name: string;
@@ -242,6 +255,8 @@ export interface AccessoryPart {
   aura?: AuraShape;
   /** Solid (non-hair, non-aura) parts only (schema v12); absent = flat colour. */
   pattern?: PartPattern;
+  /** Solid parts only (schema v13); absent = nothing painted. */
+  paint?: PartPaint;
 }
 
 export interface AccessoryDesign {
@@ -609,6 +624,9 @@ export const MIGRATIONS: Record<number, Migration> = {
   // 11 → 12 (accessory texture patterns): optional `pattern` on solid accessory parts. Absent = flat colour, so
   // older projects look the same; bumped so older app versions refuse v12 files instead of dropping patterns.
   11: (doc) => doc,
+  // 12 → 13 (freehand texture painting): optional `paint` on solid accessory parts. Absent = unpainted, so older
+  // projects look the same; bumped so older app versions refuse v13 files instead of dropping the paint.
+  12: (doc) => doc,
 };
 
 export function runMigrations(doc: Json, migrations: Record<number, Migration>, target: number): Json {
@@ -856,7 +874,24 @@ export function normalizeAccessoryPart(raw: unknown): AccessoryPart | null {
     ...(isHairKind(kind) ? { hair: normalizeHairShape(raw.hair) } : {}),
     ...(isAuraKind(kind) ? { aura: normalizeAuraShape(raw.aura) } : {}),
     ...(!isHairKind(kind) && !isAuraKind(kind) && isObj(raw.pattern) ? { pattern: normalizePartPattern(raw.pattern) } : {}),
+    ...(() => {
+      const paint = !isHairKind(kind) && !isAuraKind(kind) ? normalizePartPaint(raw.paint) : null;
+      return paint ? { paint } : {};
+    })(),
   };
+}
+
+const PAINT_SIDE_RE = /^[0-9a-f]{6}(,[0-9a-f]{6})*\|[A-Za-z0-9_-]+$/;
+
+/** Cleans a part's paint: malformed sides become '' (blank); null when nothing is painted. */
+export function normalizePartPaint(raw: unknown): PartPaint | null {
+  const list: unknown = isObj(raw) ? raw.sides : null;
+  if (!Array.isArray(list)) return null;
+  const sides = Array.from({ length: PAINT_SIDE_COUNT }, (_, i) => {
+    const s: unknown = list[i];
+    return typeof s === 'string' && s.length <= MAX_PAINT_SIDE_CHARS && PAINT_SIDE_RE.test(s) ? s : '';
+  });
+  return sides.some(Boolean) ? { sides } : null;
 }
 
 export function normalizePartPattern(raw: unknown): PartPattern {

@@ -1,0 +1,1 @@
+{"excludes": ["node_modules", "dist", "dev-dist", "public", "package-lock.json", ".claude", "coverage"], "code_only": true}

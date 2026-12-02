@@ -3,7 +3,10 @@
 Keep this file SHORT. It replaces re-reading old conversations. Update "Now" whenever work starts or finishes.
 
 ## Now
-- Updated: 2026-12-02 09:15 (UTC+8). No worker running.
+- Updated: 2026-12-02 (UTC+8). No worker running.
+- Freehand texture painting (schema v13) built: Edit → Paint on solid accessory parts, 6 box-side 64 px layers
+  (accessories/paint.ts), preview + export atlas 'paint' island. NEXT: owner phone checklist in IMPLEMENTATION_STATUS
+  ("Freehand texture painting"); CI e2e green.
 - ae3547a status showed the warm-up DONE (48/48, 0 failed) yet 11 page-loaded shared chunks "missing": likely Vary mismatch
   (module requests carry Origin). Fix: all cache lookups use ignoreVary. NEXT: confirm E2E green.
 - Deploy now keeps the live version's assets (scripts/keep-previous-assets.mjs) so old open tabs never 404.

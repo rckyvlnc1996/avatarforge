@@ -257,8 +257,9 @@ _Last updated: 2026-12-01_
 ## Roadmap after the first release
 - **3D Accessory Studio phase 1 is built** (see its section below). **Body Morph Studio phase 1 is built** (game
   characters + body-scale preview, see its section below). Still planned: Marketplace body-shape items (not built, no
-  fake morphs; the accessory studio shows an honest info card), layered clothing (cages), freehand texture painting (parametric surface patterns are built, see
-  "Texture patterns" under the 3D Accessory Studio), Rthro-scale limits. Verified facts: docs/ROBLOX_REFERENCES.md → 3D accessories. Originally to verify (Roblox rules change): UGC creator eligibility and upload fees; accessory
+  fake morphs; the accessory studio shows an honest info card), layered clothing (cages), real UV unwrapping (box-projected
+  patterns and freehand painting are built, see "Texture patterns" and "Freehand texture painting" under the 3D
+  Accessory Studio), Rthro-scale limits. Verified facts: docs/ROBLOX_REFERENCES.md → 3D accessories. Originally to verify (Roblox rules change): UGC creator eligibility and upload fees; accessory
   technical requirements (size bounds, triangle and texture limits, attachment points, layered-clothing cages); and
   Marketplace policy on items that alter, imitate or hide body parts. A GLB export is never automatically
   Marketplace-ready. Meanwhile, the 2D **Illusion** templates cover the classic-clothing version of this idea.
@@ -413,10 +414,30 @@ _Last updated: 2026-12-01_
   (atlas.ts) painted by the same function, with the usual 4 px grid, 16 px padding and 8 px edge dilation, so islands
   stay apart at mip level 2. Flat parts keep the 16 px solid island.
 - Schema 11 → 12: optional `pattern` on accessory parts; absent = flat colour, so old projects look the same.
-- Not built: freehand painting (needs real UV unwrapping to be useful — not faked).
+- Freehand painting: built on the same projection in schema v13, see "Freehand texture painting" below.
 - Phone checklist: pick a hat part → Edit → Pattern → each pattern shows on the 3D view; change second colour, repeats
   and rotation live; Undo works; Flat removes it; export GLB and open it in a glTF viewer / Roblox Studio — the pattern
   matches the preview and neighbouring parts don't bleed colour at a distance; reopen the project — pattern kept.
+
+### Freehand texture painting (schema v13, 2026-12-02)
+- Solid parts (not hair/auras): Edit → Paint → "Paint on the 3D view" (or the Paint mode button under the view). One
+  finger paints the selected part; orbiting needs Turn view (paint mode disables orbit). Brush colour, size
+  (Fine/Small/Medium/Large), Eraser, Clear paint (confirmed). A brush bar (colour, eraser) shows under the view while
+  painting. One stroke = one Undo step (existing undo stack).
+- Layout (src/modules/accessories/paint.ts): the pattern's box projection with the six sides kept apart (+X +Y +Z −X −Y
+  −Z); every triangle uses the side its summed vertex normal faces most (painted parts are split per triangle; the
+  welded closed-mesh check is unchanged). Each side has a 64 × 64 px layer drawn over the flat/pattern colour.
+  Touch → raycast on the selected part → triangle's side → part-space point → pixel; strokes interpolate between
+  touches on the same side.
+- Honest limits: seams where box sides meet (a stroke stops at a side's edge; opposite sides are separate layers);
+  64 px per side is coarse on large parts; no soft brush; no UV unwrapping.
+- Storage: `paint.sides` = 6 strings, '' or a palette + base64url run-length code (typically < 2 KB per side).
+  Schema 12 → 13: optional `paint`; absent = unchanged look. Malformed sides are dropped on load.
+- Preview: 3 × 2 cells of 128 px DataTexture (no mipmaps, so cells don't blend). Export: a 192 × 128 'paint' atlas
+  island (3 × 2 cells of 64 px) composited by the same function, with the usual 16 px padding and 8 px dilation.
+- Phone checklist: select a hat part → Edit → Paint → Paint on the 3D view → draw on front and top; change colour and
+  size; Eraser removes; Undo/Redo a stroke; Turn view orbits again; Clear paint asks first; paint over a pattern;
+  reopen the project — paint kept; export GLB and check the paint matches the preview (seams expected at box edges).
 
 ## Anime-inspired template collection ✅
 - 43 more original starters (library now 100): 17 anime-inspired Shirts (gakuran, haori, shrine-maiden-inspired wrap top,

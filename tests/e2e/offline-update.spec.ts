@@ -30,7 +30,7 @@ async function warmedUp(page: Page) {
           (await navigator.serviceWorker.ready).active?.postMessage({ type: 'AF_WARM', force: true });
           const c = await caches.open(cache);
           const missing: string[] = [];
-          for (const u of urls) if (!(await c.match(new URL(u, location.href).href))) missing.push(u);
+          for (const u of urls) if (!(await c.match(new URL(u, location.href).href, { ignoreVary: true }))) missing.push(u);
           // On failure the diff names the files that never arrive (and which caches exist).
           if (!missing.length) return null;
           // The worker's own account of its last run (never-ran / incomplete with the failing file / error).

@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { Button } from './Button';
 import { EmptyState } from './Feedback';
+import { retryScreenLoad } from '../pwa';
 
 /**
  * Whether an error is a failed lazy screen download (a rejected `import()` or Vite's CSS preload), as reported by
@@ -18,7 +19,7 @@ export function isChunkLoadError(error: unknown): boolean {
 
 interface Props {
   children: ReactNode;
-  /** Retry action; defaults to reloading the page (a failed module download is not retried by `import()`). */
+  /** Retry action; defaults to activating a waiting update, then reloading the page (a failed module download is not retried by `import()`). */
   onRetry?: () => void;
 }
 
@@ -45,7 +46,7 @@ export class ScreenLoadBoundary extends Component<Props, { error: Error | null }
           headingLevel={1}
           title={offline ? 'This screen isn’t available offline yet' : 'This screen couldn’t load'}
           action={
-            <Button variant="primary" onClick={this.props.onRetry ?? (() => window.location.reload())}>
+            <Button variant="primary" onClick={this.props.onRetry ?? (() => void retryScreenLoad())}>
               Retry
             </Button>
           }

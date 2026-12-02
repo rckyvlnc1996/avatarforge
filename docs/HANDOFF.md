@@ -3,12 +3,12 @@
 Keep this file SHORT. It replaces re-reading old conversations. Update "Now" whenever work starts or finishes.
 
 ## Now
-- Updated: 2026-12-02 (owner phone time, UTC+8)
-- No worker running. E2E on cbbc40f still fails offline-update: af-assets cache exists but ALL warm files missing
-  (cache may be created by the test's own caches.open, i.e. the worker may never write). Guessing stopped:
-  the worker now answers { type: 'AF_WARM_STATUS' } and the test prints that status on failure.
-  NEXT: read origin/e2e-results error-context for the "worker" field, fix the real cause.
-- Owner prefers LEAN mode when usage is tight: 1–2 workers, small tasks. Human-input items wait; focus on milestones.
+- Updated: 2026-12-02 09:15 (UTC+8). No worker running.
+- ae3547a status showed the warm-up DONE (48/48, 0 failed) yet 11 page-loaded shared chunks "missing": likely Vary mismatch
+  (module requests carry Origin). Fix: all cache lookups use ignoreVary. NEXT: confirm E2E green.
+- Owner hit "This screen couldn't load" on Profile after a deploy: old shell (prompt update) asks for deleted chunks.
+  Retry now activates a waiting update (SKIP_WAITING) before reloading (retryScreenLoad in shared/pwa.ts).
+- Owner prefers LEAN mode when usage is tight. Human-input items wait; focus on milestones.
 
 ## Waiting on the owner
 - Cloud sync is built but OFF until the owner adds GitHub secrets SUPABASE_ACCESS_TOKEN and SUPABASE_DB_PASSWORD, then runs

@@ -59,3 +59,43 @@ export function requestOfflineWarmup(sw: Pick<ServiceWorkerContainer, 'ready'> =
     idle(() => reg.active?.postMessage({ type: 'AF_WARM' }));
   });
 }
+
+/**
+ * Retry for a screen whose code failed to download. After a deploy, an old app shell (kept by the waiting-update
+ * prompt) asks for chunk names the server no longer has, so a plain reload fails again. This checks for a new
+ * version, activates it if one is waiting, then reloads.
+ */
+export async function retryScreenLoad(
+  sw: ServiceWorkerContainer | undefined = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined,
+  reload: () => void = () => window.location.reload(),
+) {
+  try {
+    const reg = await sw?.getRegistration();
+    if (reg) {
+      await reg.update().catch(() => {});
+      const waiting = reg.waiting ?? (reg.installing ? await waitForInstalled(reg.installing) : null);
+      if (waiting && sw) {
+        const switched = new Promise<void>((resolve) => {
+          sw.addEventListener('controllerchange', () => resolve(), { once: true });
+          setTimeout(resolve, 5_000);
+        });
+        waiting.postMessage({ type: 'SKIP_WAITING' });
+        await switched;
+      }
+    }
+  } catch {
+    // Fall through to a plain reload.
+  }
+  reload();
+}
+
+function waitForInstalled(worker: ServiceWorker): Promise<ServiceWorker | null> {
+  return new Promise((resolve) => {
+    const done = () => {
+      if (worker.state === 'installed') resolve(worker);
+      else if (worker.state === 'redundant' || worker.state === 'activated') resolve(null);
+    };
+    worker.addEventListener('statechange', done);
+    setTimeout(() => resolve(null), 10_000);
+  });
+}

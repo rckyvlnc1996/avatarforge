@@ -187,10 +187,10 @@ async function afWarmOnce(force) {
   let lastError = '';
   for (const url of urls) {
     try {
-      if (await cache.match(url)) continue;
+      if (await cache.match(url, { ignoreVary: true })) continue;
       let hit;
       // Unchanged file names mean unchanged content: reuse the previous version's copy.
-      for (const c of old) if (!hit) hit = await c.match(url);
+      for (const c of old) if (!hit) hit = await c.match(url, { ignoreVary: true });
       if (!hit && network) {
         const r = await fetch(url, { priority: 'low', credentials: 'same-origin' });
         if (r.ok) hit = r;
